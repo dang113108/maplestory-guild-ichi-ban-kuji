@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { Reorder, useDragControls } from 'motion/react';
 import type { SectionProps } from '../ManagePage';
 import type { Prize } from '../../types';
-import { Drawer, Field, Panel, useDraft } from '../kit';
+import { Drawer, Field, Panel, SaveBar, useDraft } from '../kit';
 import { safeImg, tierColor, tierMark } from '../../lib/format';
 import { AsyncButton, useBusy } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
@@ -20,16 +21,29 @@ export function PrizesSection({ data, call }: SectionProps) {
   const { ask, confirmLeave } = useUI();
   const [editing, setEditing] = useState<PrizeForm | null>(null);
   const left = data.prizes.reduce((s, p) => s + p.remaining, 0);
-  const [moving, setMoving] = useState(false);
-  const move = async (i: number, dir: -1 | 1) => {
-    const ids = data.prizes.map((p) => p.id);
+  const drawn = data.draws.length;
+  // 順序：拖曳或 ▲▼ 只改草稿，最後按「儲存順序」一次送出
+  const { draft: order, setDraft: setOrder, isDirty: orderDirty, reset: resetOrder } = useDraft<string[]>(
+    data.prizes.map((p) => p.id),
+    'order',
+    '獎品順序',
+  );
+  const [savingOrder, runOrder] = useBusy();
+  const byId = new Map(data.prizes.map((p) => [p.id, p]));
+  const rows = order.map((id) => byId.get(id)).filter((p): p is Prize => !!p);
+  const nudge = (i: number, dir: -1 | 1) => {
+    const ids = [...order];
     [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
-    setMoving(true);
-    try {
-      await call('prize.reorder', { order: ids });
-    } finally {
-      setMoving(false);
-    }
+    setOrder(ids);
+  };
+
+  /** 已有人抽過時，修改獎項前先提醒公平性 */
+  const fairnessOk = async (what: string) => {
+    if (!drawn) return true;
+    return !!(await ask(
+      `已經有 ${drawn} 人抽過這個活動。${what}會改變之後的人抽到各獎項的機率，可能引起公平性疑慮；這次變更會公開在變更紀錄（紅色標示）。確定要繼續？`,
+      [{ label: '我了解，繼續', value: true, tone: 'danger' }],
+    ));
   };
 
   const open = async (p?: Prize) => {
@@ -40,13 +54,18 @@ export function PrizesSection({ data, call }: SectionProps) {
   return (
     <Panel
       title="獎品"
-      desc="順序就是海報上的排列，第一個獎品會放最大；用 ▲▼ 調整順序。數量與順序變更會記錄在公開變更紀錄。"
+      desc="順序就是海報上的排列，第一個獎品會放最大。按住左側 ⠿ 拖曳調整順序，調好後再一次儲存。數量與順序變更會記錄在公開變更紀錄。"
       aside={
         <button className="btn btn--primary" onClick={() => open()}>
           新增獎品
         </button>
       }
     >
+      {drawn > 0 && (
+        <p className="fair-warn" role="note">
+          <b>已有 {drawn} 人抽過。</b>此時新增、刪除獎品或修改數量，會改變之後抽獎的機率，可能有公平性疑慮；所有變更都會以紅色標示公開。調整順序與圖片不影響機率。
+        </p>
+      )}
       {!data.prizes.length ? (
         <div className="blank">
           <p>還沒有獎品</p>
@@ -55,51 +74,31 @@ export function PrizesSection({ data, call }: SectionProps) {
           </button>
         </div>
       ) : (
-        <ul className="prize-rows">
-          {data.prizes.map((p, i) => {
-            const img = safeImg(p.imageUrl);
-            const pct = left ? (p.remaining / left) * 100 : 0;
-            return (
-              <li key={p.id} className={`prize-row ${p.remaining ? '' : 'is-soldout'}`}>
-                <span className="prize-row__badge" style={{ backgroundColor: tierColor(i) }}>
-                  {tierMark(p.tier)}
-                </span>
-                <span className="prize-row__thumb">{img ? <img src={img} alt="" loading="lazy" /> : null}</span>
-                <span className="prize-row__main">
-                  <b>{p.tier}</b> {p.name}
-                </span>
-                <span className="prize-row__num">
-                  剩 <b>{p.remaining}</b> / {p.total}
-                </span>
-                <span className="prize-row__num sub">{pct.toFixed(1)}%</span>
-                <span className="actions">
-                  <span className="order-btns">
-                    <button className="btn btn--small" aria-label="往前移" disabled={moving || i === 0} onClick={() => move(i, -1)}>
-                      ▲
-                    </button>
-                    <button className="btn btn--small" aria-label="往後移" disabled={moving || i === data.prizes.length - 1} onClick={() => move(i, 1)}>
-                      ▼
-                    </button>
-                  </span>
-                  <button className="btn btn--small" onClick={() => open(p)}>
-                    編輯
-                  </button>
-                  <AsyncButton
-                    small
-                    tone="danger"
-                    onClick={async () => {
-                      const ok = await ask(`確定刪除「${p.tier} ${p.name}」？已抽出的紀錄會保留。`, [{ label: '刪除', value: true, tone: 'danger' }]);
-                      if (ok) await call('prize.delete', { prizeId: p.id }, '已刪除獎品');
-                    }}
-                  >
-                    刪除
-                  </AsyncButton>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <Reorder.Group as="ul" axis="y" className="prize-rows" values={order} onReorder={setOrder}>
+          {rows.map((p, i) => (
+            <PrizeRow
+              key={p.id}
+              p={p}
+              index={i}
+              count={rows.length}
+              left={left}
+              onNudge={(dir) => nudge(i, dir)}
+              onEdit={() => open(p)}
+              onDelete={async () => {
+                const ok = await ask(`確定刪除「${p.tier} ${p.name}」？已抽出的紀錄會保留。`, [{ label: '刪除', value: true, tone: 'danger' }]);
+                if (ok && (await fairnessOk('刪除獎品'))) await call('prize.delete', { prizeId: p.id }, '已刪除獎品');
+              }}
+            />
+          ))}
+        </Reorder.Group>
       )}
+      <SaveBar
+        show={orderDirty}
+        busy={savingOrder}
+        onSave={() => runOrder(() => call('prize.reorder', { order }, '已儲存獎品順序', 'order'))}
+        onDiscard={resetOrder}
+        label="儲存順序"
+      />
 
       <Drawer
         open={!!editing}
@@ -112,6 +111,9 @@ export function PrizesSection({ data, call }: SectionProps) {
           <PrizeEditor
             initial={editing}
             onSave={async (f) => {
+              const before = data.prizes.find((x) => x.id === f.prizeId);
+              const affectsOdds = !before || String(before.remaining) !== f.remaining;
+              if (affectsOdds && !(await fairnessOk(before ? '修改剩餘數量' : '新增獎品'))) return;
               await call('prize.save', { ...f, remaining: Number(f.remaining) }, f.prizeId ? '已儲存獎品' : '已新增獎品', 'prize');
               setEditing(null);
             }}
@@ -119,6 +121,62 @@ export function PrizesSection({ data, call }: SectionProps) {
         )}
       </Drawer>
     </Panel>
+  );
+}
+
+function PrizeRow({
+  p,
+  index,
+  count,
+  left,
+  onNudge,
+  onEdit,
+  onDelete,
+}: {
+  p: Prize;
+  index: number;
+  count: number;
+  left: number;
+  onNudge: (dir: -1 | 1) => void;
+  onEdit: () => void;
+  onDelete: () => Promise<void>;
+}) {
+  const controls = useDragControls();
+  const img = safeImg(p.imageUrl);
+  const pct = left ? (p.remaining / left) * 100 : 0;
+  return (
+    <Reorder.Item as="li" value={p.id} dragListener={false} dragControls={controls} className={`prize-row ${p.remaining ? '' : 'is-soldout'}`}>
+      <span className="prize-row__grip" title="拖曳調整順序" aria-hidden="true" onPointerDown={(e) => controls.start(e)}>
+        ⠿
+      </span>
+      <span className="prize-row__badge" style={{ backgroundColor: tierColor(index) }}>
+        {tierMark(p.tier)}
+      </span>
+      <span className="prize-row__thumb">{img ? <img src={img} alt="" loading="lazy" draggable={false} /> : null}</span>
+      <span className="prize-row__main">
+        <b>{p.tier}</b> {p.name}
+      </span>
+      <span className="prize-row__num">
+        剩 <b>{p.remaining}</b> / {p.total}
+      </span>
+      <span className="prize-row__num sub">{pct.toFixed(1)}%</span>
+      <span className="actions">
+        <span className="order-btns">
+          <button className="btn btn--small" aria-label="往前移" disabled={index === 0} onClick={() => onNudge(-1)}>
+            ▲
+          </button>
+          <button className="btn btn--small" aria-label="往後移" disabled={index === count - 1} onClick={() => onNudge(1)}>
+            ▼
+          </button>
+        </span>
+        <button className="btn btn--small" onClick={onEdit}>
+          編輯
+        </button>
+        <AsyncButton small tone="danger" onClick={onDelete}>
+          刪除
+        </AsyncButton>
+      </span>
+    </Reorder.Item>
   );
 }
 

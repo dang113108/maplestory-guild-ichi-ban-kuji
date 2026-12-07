@@ -45,7 +45,11 @@ const users = [
   { discordId: '100000000000000001', name: '副會長', username: 'vice' },
   { discordId: '100000000000000002', name: '小楓', username: 'maple' },
 ];
-const logs = { items: [{ time: iso(now - 7200_000), actorName: ME.name, action: 'prize.update', detail: JSON.stringify({ before: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 3 }, after: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 2 } }) }], total: 1, offset: 0, pageSize: 100 };
+const logs = { items: [
+  { time: iso(now - 1800_000), actorName: '小楓', action: 'draw.redo', detail: JSON.stringify({ name: '小楓', tier: 'C賞', prizeName: '公會限定徽章', times: 1 }) },
+  { time: iso(now - 3600_000), actorName: ME.name, action: 'draw.delete', detail: JSON.stringify({ draw: { name: '小楓', tier: 'A賞', prizeName: '楓葉金幣大抱枕' }, restocked: true, reason: '抽獎時網路中斷，經討論同意重抽', times: 1 }) },
+  { time: iso(now - 7200_000), actorName: ME.name, action: 'prize.update', detail: JSON.stringify({ before: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 3 }, after: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 2 } }) },
+  { time: iso(now - 9000_000), actorName: ME.name, action: 'prize.reorder', detail: JSON.stringify({ after: ['A賞 楓葉金幣大抱枕', 'B賞 菇菇寶貝公仔'] }) }], total: 4, offset: 0, pageSize: 100 };
 
 const adminData = () => ({ event: { ...event(), allowedRoles: roles, closed }, perms: { prize: true, access: true }, prizes, draws: [...(myDraw ? [myDraw] : []), ...draws], admins, users, logs, guildRoles: null });
 

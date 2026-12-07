@@ -1,11 +1,12 @@
 import type { LogPage } from '../types';
-import { actionLabel, prettyJson, summarizeLog } from '../lib/logText';
+import { actionLabel, LEVEL_LABEL, logLevel, prettyJson, summarizeLog } from '../lib/logText';
 import { fmtTime } from '../lib/format';
-import { Pager } from '../ui/controls';
+import { LoadMore, useLogFeed } from '../ui/LogFeed';
 
 /** 管理用的完整 Log：白話摘要＋可展開原始資料 */
 export function LogTable({ page, eventNames, onPage }: { page: LogPage; eventNames?: Record<string, string>; onPage: (offset: number) => Promise<unknown> }) {
   const showEvent = !!eventNames;
+  const feed = useLogFeed(page, onPage);
   return (
     <div className="logs">
       <table className="table">
@@ -25,19 +26,22 @@ export function LogTable({ page, eventNames, onPage }: { page: LogPage; eventNam
               </td>
             </tr>
           )}
-          {page.items.map((l, i) => {
+          {feed.visible.map((l, i) => {
             const s = summarizeLog(l);
+            const lv = logLevel(l);
             return (
-              <tr key={l.time + i}>
+              <tr key={l.time + i} className={`lv--${lv}`}>
                 <td className="sub nowrap">{fmtTime(l.time)}</td>
                 <td>{l.actorName}</td>
                 {showEvent && <td className="sub">{l.eventId ? eventNames![l.eventId] || '（已不存在的活動）' : '—'}</td>}
                 <td>
+                  {LEVEL_LABEL[lv] && <span className={`lv-tag lv-tag--${lv}`}>{LEVEL_LABEL[lv]}</span>}
                   <b>{actionLabel(l.action)}</b>
                   {s && <span>　{s}</span>}
                   <details className="raw">
                     <summary>原始資料</summary>
                     <pre>{prettyJson(l.detail)}</pre>
+                    {l.redo && <pre>{'// 重抽紀錄\n' + prettyJson(l.redo.detail)}</pre>}
                   </details>
                 </td>
               </tr>
@@ -45,7 +49,7 @@ export function LogTable({ page, eventNames, onPage }: { page: LogPage; eventNam
           })}
         </tbody>
       </table>
-      <Pager total={page.total} offset={page.offset} count={page.items.length} pageSize={page.pageSize} onPage={onPage} />
+      <LoadMore feed={feed} />
     </div>
   );
 }

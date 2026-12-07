@@ -677,3 +677,55 @@ a.stub:hover {
   width: 100%;
   resize: vertical;
 }
+
+/* Log 重要程度：紅 = 影響抽獎結果或機率、黃 = 一般設定 */
+.lv-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1.5px solid currentColor;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.5;
+  vertical-align: 1px;
+}
+.lv-tag--high {
+  color: #fff8ec;
+  background: var(--vermilion);
+  border-color: var(--vermilion);
+}
+.lv-tag--mid {
+  color: var(--ink);
+  background: rgba(217, 165, 33, 0.35);
+  border-color: var(--mustard);
+}
+.ledger__row.lv--high,
+tr.lv--high > td {
+  background: rgba(200, 55, 45, 0.08);
+}
+.ledger__row.lv--high {
+  box-shadow: inset 4px 0 0 var(--vermilion);
+  padding-left: 10px;
+  margin-left: -10px;
+}
+.ledger__row.lv--mid {
+  box-shadow: inset 4px 0 0 var(--mustard);
+  padding-left: 10px;
+  margin-left: -10px;
+}
+.ledger__row.lv--low {
+  color: var(--ink-2);
+}
+tr.lv--high > td:first-child {
+  box-shadow: inset 4px 0 0 var(--vermilion);
+}
+tr.lv--mid > td:first-child {
+  box-shadow: inset 4px 0 0 var(--mustard);
+}
+.load-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 14px;
+}

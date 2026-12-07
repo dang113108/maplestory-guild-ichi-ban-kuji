@@ -46,7 +46,7 @@ function permText(x: Perm): string {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** 把 log detail 轉成一句白話摘要 */
-export function summarizeLog(l: LogItem): string {
+export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
   let d: any;
   try {
     d = JSON.parse(l.detail || '{}');
@@ -99,13 +99,19 @@ export function summarizeLog(l: LogItem): string {
     }
     case 'prize.delete':
       return `${p(d)}（剩 ${d.remaining}）`;
-    case 'draw.delete':
-      return (
-        drawText(d.draw) +
-        (d.restocked ? '（獎品放回）' : '') +
-        (d.times ? `，第 ${d.times} 次刪除` : '') +
-        (d.reason ? `。原因：${d.reason}` : '')
-      );
+    case 'draw.delete': {
+      let s = drawText(d.draw) + (d.restocked ? '（獎品放回）' : '') + (d.times ? `，第 ${d.times} 次刪除` : '') + (d.reason ? `。原因：${d.reason}` : '');
+      if (l.redo !== undefined && d.times) {
+        let r: any = null;
+        try {
+          r = l.redo ? JSON.parse(l.redo.detail) : null;
+        } catch {
+          /* 略過 */
+        }
+        s += r ? ` → 重抽結果：${r.tier} ${r.prizeName}（${fmtTime(l.redo!.time)}）` : ' → 尚未重抽';
+      }
+      return s;
+    }
     case 'draw.redo':
       return `第 ${d.times} 次重抽，${d.name} 抽到 ${d.tier} ${d.prizeName}`;
     case 'prize.reorder':
@@ -125,4 +131,72 @@ export function prettyJson(s: string): string {
   } catch {
     return s;
   }
+}
+
+export type LogLevel = 'high' | 'mid' | 'low';
+
+/** 依公平性影響程度分級：high = 動到結果或機率（紅）、mid = 一般設定變更（黃）、low = 例行紀錄 */
+export function logLevel(l: LogItem): LogLevel {
+  switch (l.action) {
+    case 'draw.delete':
+    case 'draw.redo':
+    case 'draws.reset':
+    case 'draws.reset.item':
+    case 'prize.delete':
+    case 'event.setRoles':
+      return 'high';
+    case 'prize.update': {
+      try {
+        const d = JSON.parse(l.detail || '{}');
+        const a = d.before || {};
+        const b = d.after || {};
+        return String(a.remaining) !== String(b.remaining) || a.tier !== b.tier || a.name !== b.name ? 'high' : 'mid';
+      } catch {
+        return 'high';
+      }
+    }
+    case 'prize.create':
+    case 'prize.reorder':
+    case 'event.update':
+    case 'event.close':
+    case 'event.reopen':
+    case 'eventAdmin.save':
+    case 'defaultAdmin.save':
+    case 'sessionAdmin.save':
+    case 'session.revoke':
+    case 'session.revokeUser':
+      return 'mid';
+    default:
+      return 'low';
+  }
+}
+
+export const LEVEL_LABEL: Record<LogLevel, string> = { high: '重要', mid: '設定', low: '' };
+
+/**
+ * 把「重抽結果」併進對應的「刪除抽獎紀錄」那一行（同活動、同名字、同一次）。
+ * 刪除那行會帶 redo：找到就是重抽紀錄，null 代表還沒重抽；對應不到的重抽紀錄（例如在別頁）照常單獨顯示。
+ */
+export function mergeRedo(items: LogItem[]): (LogItem & { redo?: LogItem | null })[] {
+  const parse = (l: LogItem): any => {
+    try {
+      return JSON.parse(l.detail || '{}');
+    } catch {
+      return {};
+    }
+  };
+  const used = new Set<LogItem>();
+  const out = items.map((l) => {
+    if (l.action !== 'draw.delete') return l;
+    const d = parse(l);
+    if (!d.times || !d.draw) return l;
+    const redo = items.find((x) => {
+      if (x.action !== 'draw.redo' || used.has(x) || (x.eventId || '') !== (l.eventId || '')) return false;
+      const r = parse(x);
+      return r.name === d.draw.name && r.times === d.times;
+    });
+    if (redo) used.add(redo);
+    return { ...l, redo: redo || null };
+  });
+  return out.filter((l) => !used.has(l));
 }
