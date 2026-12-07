@@ -32,6 +32,7 @@
     'draws.reset.item': '全部重來（單筆）',
     'session.revoke': '撤銷登入憑證',
     'session.revokeUser': '撤銷某人的全部登入',
+    'sessionAdmin.save': '設定登入管理員',
   };
 
   var state = { me: null, isOwner: false, route: null, ev: null, admin: null, owner: null, adminTab: null, settingsTab: 'create' };
@@ -304,7 +305,8 @@
       '<div class="admins small"><span class="muted">管理員：</span>' + adminsInline(ev.admins) + '</div>' +
       '<div class="event-actions">' +
       (ev.canEnter
-        ? '<a class="btn btn-primary" href="#/event/' + esc(ev.id) + '">' + (ev.isAdmin && ev.status !== 'open' ? '進入管理' : '進入活動') + '</a>'
+        ? '<a class="btn btn-primary" href="#/event/' + esc(ev.id) + '">' +
+          (ev.status === 'open' ? '進入活動' : (ev.isAdmin ? '進入管理' : '查看結果')) + '</a>'
         : '<button class="btn" disabled>' + esc(reason) + '</button>') +
       '</div></div></article>';
   }
@@ -879,7 +881,7 @@
 
   function renderSettings() {
     var d = state.owner;
-    var tabs = [['create', '建立活動'], ['defaults', '預設管理員'], ['logs', '全部 Log']];
+    var tabs = [['create', '建立活動'], ['defaults', '預設管理員'], ['sessionAdmins', '登入管理員'], ['logs', '全部 Log']];
     $('view-settings').innerHTML =
       '<p><a href="#/" class="back">← 回到活動列表</a></p>' +
       '<div class="card"><h2>系統設定</h2><nav class="tabs">' + tabs.map(function (t) {
@@ -907,6 +909,37 @@
           renderSettings();
           toast('已更新預設管理員');
         }).catch(function (e) { if (!/^AUTH_/.test(e.code)) toast(e.message, true); throw e; });
+      });
+    } else if (state.settingsTab === 'sessionAdmins') {
+      var listed = d.sessionAdmins.map(function (a) { return a.discordId; });
+      var cands = d.users.filter(function (u) { return listed.indexOf(u.discordId) < 0 && u.discordId !== state.me.id; });
+      panel.innerHTML =
+        '<p class="muted small">登入管理員可以查看與撤銷<b>擁有者以外</b>所有人的登入憑證。只有擁有者能指派；擁有者本身永遠有這個權限，無法被移除。</p>' +
+        '<ul class="role-list">' + (d.sessionAdmins.length ? d.sessionAdmins.map(function (a) {
+          return '<li><span>' + esc(a.name || a.discordId) + ' <span class="muted">' + esc(a.discordId) + '</span></span>' +
+            '<button class="btn btn-small btn-danger" data-rm="' + esc(a.discordId) + '">移除</button></li>';
+        }).join('') : '<li class="muted">（目前只有擁有者）</li>') + '</ul>' +
+        '<form class="form-row" id="sa-form"><label class="grow">新增成員（需登入過一次）<select name="discordId" required>' +
+        (cands.length ? '<option value="">— 選擇成員 —</option>' + cands.map(function (u) {
+          return '<option value="' + esc(u.discordId) + '">' + esc(u.name) + ' (@' + esc(u.username) + ')</option>';
+        }).join('') : '<option value="">沒有可新增的成員</option>') +
+        '</select></label><div class="form-actions"><button class="btn btn-primary" type="submit">新增</button></div></form>';
+      var saveSa = function (id, enabled) {
+        api('sessionAdmin.save', { discordId: id, enabled: enabled }).then(function (nd) {
+          state.owner = nd;
+          renderSettings();
+          toast('已更新登入管理員');
+        }).catch(function (e) { if (!/^AUTH_/.test(e.code)) toast(e.message, true); });
+      };
+      $('sa-form').onsubmit = function (e) {
+        e.preventDefault();
+        var id = e.target.elements['discordId'].value;
+        if (id) saveSa(id, true);
+      };
+      panel.querySelectorAll('[data-rm]').forEach(function (b) {
+        b.onclick = function () {
+          ask('確定移除這位登入管理員？', [{ label: '移除', value: true, cls: 'btn-danger' }]).then(function (ok) { if (ok) saveSa(b.dataset.rm, false); });
+        };
       });
     } else {
       renderLogsBlock(panel, d.logs, '', true);

@@ -23,6 +23,8 @@ var SHEETS = {
   DRAWS: { name: 'Draws', headers: ['id', 'eventId', 'time', 'discordId', 'name', 'prizeId', 'tier', 'prizeName'] },
   LOGS: { name: 'AuditLog', headers: ['time', 'actorId', 'actorName', 'eventId', 'action', 'detail'] },
   SESSIONS: { name: 'Sessions', headers: ['jti', 'discordId', 'name', 'createdAt', 'expiresAt', 'revokedAt', 'revokedBy'] },
+  // 全站「登入管理員」：只有擁有者能指派，可管理擁有者以外的登入憑證
+  SESSION_ADMINS: { name: 'SessionAdmins', headers: ['discordId', 'name', 'addedBy', 'addedAt'] },
 };
 
 var DISCORD_API = 'https://discord.com/api/v10';
@@ -32,7 +34,7 @@ var RATE = { loginPerMinute: 60, userPerMinute: 60, drawCooldownSec: 3 };
 var ADMIN_MUTATIONS = [
   'event.update', 'prize.save', 'prize.delete', 'draw.delete', 'draws.reset',
   'event.setClosed', 'event.setRoles', 'eventAdmin.save', 'event.create', 'defaultAdmin.save',
-  'sessions.revoke', 'sessions.revokeUser',
+  'sessions.revoke', 'sessions.revokeUser', 'sessionAdmin.save',
 ];
 
 // 公開給所有參加者看的「公平性相關」變更紀錄
@@ -287,6 +289,7 @@ function route_(action, p, user) {
     case 'owner.data': return getOwnerData_(user);
     case 'event.create': return createEvent_(user, p);
     case 'defaultAdmin.save': return saveDefaultAdmin_(user, p);
+    case 'sessionAdmin.save': return saveSessionAdmin_(user, p.discordId, p.enabled === true);
   }
   throw apiError_('BAD_REQUEST', '未知的動作');
 }
@@ -522,20 +525,10 @@ function requirePerm_(user, eventId, kind) {
   return { ev: ev, perms: perms };
 }
 
-/**
- * 能管理登入憑證的人：擁有者，或「尚未結束」活動的權限管理員。
- * 已結束活動的管理員不再保有這個全站權限，避免舊活動的管理員永久握有撤銷權。
- */
+/** 能管理登入憑證的人：擁有者，或擁有者指派的全站「登入管理員」 */
 function canManageSessions_(user) {
   if (isOwner_(user)) return true;
-  var now = Date.now();
-  var liveEvents = {};
-  readRows_(SHEETS.EVENTS).forEach(function (ev) {
-    if (ev.endAt instanceof Date && ev.endAt.getTime() > now) liveEvents[ev.id] = true;
-  });
-  return !!findRow_(SHEETS.EVENT_ADMINS, function (r) {
-    return r.discordId === user.id && r.canAccess === true && liveEvents[r.eventId];
-  });
+  return !!findRow_(SHEETS.SESSION_ADMINS, function (r) { return r.discordId === user.id; });
 }
 
 function requireOwner_(user) {
@@ -580,7 +573,7 @@ function listEvents_(user) {
         startAt: iso_(ev.startAt),
         endAt: iso_(ev.endAt),
         status: status,
-        canEnter: (status === 'open' && hasRole) || perms.any,
+        canEnter: (status !== 'upcoming' && hasRole) || perms.any,
         hasRole: hasRole,
         isAdmin: perms.any,
         admins: listEventAdmins_(ev.id),
@@ -598,7 +591,8 @@ function getEvent_(user, eventId) {
   var hasRole = hasEventRole_(user.roles, ev);
   if (!perms.any) {
     if (!hasRole) throw apiError_('FORBIDDEN', '你沒有參加這個活動的資格');
-    if (status !== 'open') throw apiError_('EVENT_CLOSED', statusMessage_(status));
+    // 尚未開始：不能進入。已結束／已關閉：可唯讀查看結果與公開紀錄（不能抽，抽獎另有檢查）
+    if (status === 'upcoming') throw apiError_('EVENT_CLOSED', statusMessage_(status));
   }
   var myDraw = findRow_(SHEETS.DRAWS, function (d) { return d.eventId === ev.id && d.discordId === user.id; });
   return {
@@ -1059,9 +1053,31 @@ function getOwnerData_(user) {
     defaultAdmins: readRows_(SHEETS.DEFAULT_ADMINS).map(function (r) {
       return { discordId: r.discordId, name: userName_(r.discordId) || r.name, canPrize: r.canPrize === true, canAccess: r.canAccess === true };
     }),
+    sessionAdmins: readRows_(SHEETS.SESSION_ADMINS).map(function (r) {
+      return { discordId: r.discordId, name: userName_(r.discordId) || r.name };
+    }),
     users: listUsers_(),
     logs: readLogs_(function () { return true; }, 0),
   };
+}
+
+/** 擁有者指派／移除全站登入管理員（擁有者本身寫死在 Config，不在這張表裡，也無法被移除） */
+function saveSessionAdmin_(user, discordId, enabled) {
+  requireOwner_(user);
+  var target = String(discordId || '').trim();
+  if (!DISCORD_ID_RE.test(target)) throw apiError_('BAD_REQUEST', 'Discord user ID 格式不正確');
+  if (target === String(CONFIG.OWNER_DISCORD_ID)) throw apiError_('BAD_REQUEST', '擁有者本來就有這個權限，且不能被移除');
+  return withLock_(function () {
+    var row = findRow_(SHEETS.SESSION_ADMINS, function (r) { return r.discordId === target; });
+    if (enabled && !row) {
+      appendObject_(SHEETS.SESSION_ADMINS, { discordId: target, name: userName_(target), addedBy: user.id, addedAt: new Date() });
+    } else if (!enabled && row) {
+      getSheet_(SHEETS.SESSION_ADMINS).deleteRow(row._row);
+      invalidateCache_();
+    }
+    log_(user, '', 'sessionAdmin.save', { target: target, targetName: userName_(target), enabled: enabled });
+    return getOwnerData_(user);
+  });
 }
 
 function createEvent_(user, p) {
