@@ -23,9 +23,7 @@ export function PrizePoster({ prizes, eventName, myPrizeId, headImage }: { prize
         <span>全 {prizes.length} 種</span>
         <span className="poster__count">
           剩 <b>{left}</b> / {total} 張
-        </span>
-        <span>每張籤機率相同</span>
-      </div>
+        </span>      </div>
 
       {!prizes.length ? (
         <p className="empty">管理員還沒有設定獎品</p>

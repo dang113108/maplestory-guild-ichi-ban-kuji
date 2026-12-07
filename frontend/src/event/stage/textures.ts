@@ -125,10 +125,7 @@ export function drawDefaultNet(title: string, scale = 0.5): HTMLCanvasElement {
 
   // 背面
   const bk = f.back;
-  misprint(ctx, '貓尾草一番賞', bk.x + bk.w / 2, bk.y + bk.h / 2 - 0.1 * u, 0.3 * u);
-  ctx.font = `600 ${0.09 * u}px ${SERIF}`;
-  ctx.fillStyle = INK;
-  ctx.fillText('— 每張籤機率相同 —', bk.x + bk.w / 2, bk.y + bk.h / 2 + 0.22 * u);
+  misprint(ctx, '貓尾草一番賞', bk.x + bk.w / 2, bk.y + bk.h / 2, 0.3 * u);
 
   return c;
 }
@@ -292,7 +289,7 @@ export async function makeStageTextures(title: string, theme: Theme = {}): Promi
   try {
     await Promise.all([
       document.fonts.load(`900 64px "Noto Serif TC"`, '一番賞公會抽籤箱貓尾草印次張' + title),
-      document.fonts.load(`600 32px "Noto Serif TC"`, '每張籤機率相同' + title),
+      document.fonts.load(`600 32px "Noto Serif TC"`, title),
     ]);
   } catch {
     /* 字型載不到就用系統字 */

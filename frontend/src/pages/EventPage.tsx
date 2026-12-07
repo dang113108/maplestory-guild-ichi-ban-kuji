@@ -203,9 +203,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
                 <li>拖曳籤箱轉一轉，或按「搖一搖」</li>
                 <li>從箱子裡點一張喜歡的籤</li>
                 <li>撕開封條看結果</li>
-              </ol>
-              <p className="sub">每張籤的機率相同，挑哪張都一樣公平。</p>
-            </div>
+              </ol>            </div>
           )}
         </aside>
       </div>

@@ -63,7 +63,7 @@ function Shell() {
       <footer className="colophon">
         <span>貓尾草公會</span>
         <span className="colophon__rule" />
-        <span>每張籤的機率相同・所有變更公開紀錄</span>
+        <span>所有變更公開紀錄</span>
       </footer>
     </>
   );
