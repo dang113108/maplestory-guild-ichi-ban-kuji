@@ -25,31 +25,43 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
           <p className="cork__empty">還沒有人抽獎，第一張籤等你來貼</p>
         ) : (
           <ul className="cork__list">
-            {shown.map((d) => {
+            {shown.map((d, i) => {
               const key = d.time + d.name;
               const h = hash01(key);
               const idx = tierIndex(d);
-              const fresh = highlightTime === d.time && d.name === myName;
+              const color = idx >= 0 ? tierColor(idx) : 'var(--ink)';
+              const mine = d.name === myName;
+              const fresh = highlightTime === d.time && mine;
+              const tilt = (h - 0.5) * 4;
               return (
                 <motion.li
                   key={key}
-                  className={`pin-ticket ${d.name === myName ? 'is-mine' : ''}`}
-                  style={{ rotate: (h - 0.5) * 9 }}
-                  initial={fresh ? { scale: 1.6, y: -80, opacity: 0, rotate: -20 } : false}
-                  animate={{ scale: 1, y: 0, opacity: 1, rotate: (h - 0.5) * 9 }}
+                  className={`wticket ${mine ? 'is-mine' : ''}`}
+                  style={{ rotate: tilt }}
+                  initial={fresh ? { scale: 1.5, y: -80, opacity: 0, rotate: -12 } : false}
+                  animate={{ scale: 1, y: 0, opacity: 1, rotate: tilt }}
                   transition={{ type: 'spring', stiffness: 260, damping: 16, delay: fresh ? 0.2 : 0 }}
                 >
-                  <span className="pin-ticket__pin" style={{ backgroundColor: ['#c8372d', '#23395b', '#d9a521'][Math.floor(h * 3)] }} />
-                  <span className="pin-ticket__tier" style={{ backgroundColor: idx >= 0 ? tierColor(idx) : 'var(--ink)' }}>
-                    {tierMark(d.tier)}
-                  </span>
-                  <span className="pin-ticket__body">
-                    <span className="pin-ticket__name">{d.name}</span>
-                    <span className="pin-ticket__prize">
-                      {d.tier} {d.prizeName}
-                    </span>
-                    <span className="pin-ticket__time">{fmtTime(d.time)}</span>
-                  </span>
+                  <span className="wticket__pin" style={{ backgroundColor: ['#c8372d', '#23395b', '#d9a521'][Math.floor(h * 3)] }} />
+                  <div className="wticket__paper">
+                    <div className="wticket__main">
+                      <span className="wticket__badge" style={{ backgroundColor: color }}>
+                        <span className="wticket__mark">{tierMark(d.tier)}</span>
+                      </span>
+                      <span className="wticket__info">
+                        {mine && <span className="stamp stamp--open wticket__you">你</span>}
+                        <span className="wticket__name">{d.name}</span>
+                        <span className="wticket__prize">{d.prizeName}</span>
+                        <span className="wticket__date">{fmtTime(d.time)}</span>
+                      </span>
+                    </div>
+                    <div className="wticket__tear">
+                      <span className="wticket__no">No.{String(draws.length - i).padStart(3, '0')}</span>
+                      <b className="wticket__tier" style={{ color }}>
+                        {d.tier}
+                      </b>
+                    </div>
+                  </div>
                 </motion.li>
               );
             })}

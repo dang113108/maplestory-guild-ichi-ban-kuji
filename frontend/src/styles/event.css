@@ -531,73 +531,137 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 22px 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 26px 22px;
 }
 .cork__more {
   text-align: center;
   margin-top: 20px;
 }
-.pin-ticket {
+/* 中獎的籤：和活動一覽的票根同款，右側是撕線票根 */
+.wticket {
   position: relative;
+  filter: drop-shadow(3px 3px 0 var(--ink)) drop-shadow(0 8px 8px rgba(40, 20, 5, 0.35));
+}
+.wticket__paper {
+  --tear: 74px;
   display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 12px 12px 10px;
+  min-height: 118px;
   background: var(--paper);
   background-image: var(--grain);
-  border: 1.5px solid rgba(33, 26, 20, 0.6);
-  box-shadow: 0 6px 10px -4px rgba(40, 20, 5, 0.55);
-}
-.pin-ticket.is-mine {
-  background-color: #fff4c8;
   border: 2px solid var(--ink);
+  /* 撕線兩端的半圓缺口 */
+  -webkit-mask:
+    radial-gradient(circle 10px at calc(100% - var(--tear)) 0, #0000 96%, #000),
+    radial-gradient(circle 10px at calc(100% - var(--tear)) 100%, #0000 96%, #000);
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle 10px at calc(100% - var(--tear)) 0, #0000 96%, #000),
+    radial-gradient(circle 10px at calc(100% - var(--tear)) 100%, #0000 96%, #000);
+  mask-composite: intersect;
 }
-.pin-ticket__pin {
+.wticket.is-mine .wticket__paper {
+  background-color: #fff4c8;
+}
+.wticket__pin {
   position: absolute;
+  z-index: 2;
   top: -7px;
-  left: 50%;
+  left: calc((100% - 74px) / 2);
   width: 14px;
   height: 14px;
   translate: -50% 0;
   border-radius: 50%;
   border: 1.5px solid rgba(0, 0, 0, 0.45);
-  box-shadow:
-    inset -2px -2px 0 rgba(0, 0, 0, 0.25),
-    1px 3px 3px rgba(0, 0, 0, 0.35);
+  box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.25);
 }
-.pin-ticket__tier {
+.wticket__main {
+  flex: 1;
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  min-width: 0;
+}
+.wticket__badge {
+  width: 64px;
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
+  aspect-ratio: 3 / 4;
+  align-self: center;
   border: 2px solid var(--ink);
+  background-image: var(--dots);
+  background-size: 6px 6px;
   display: grid;
   place-items: center;
-  font-family: var(--display);
-  font-size: 18px;
-  color: #fff8ec;
 }
-.pin-ticket__body {
+.wticket__mark {
+  font-family: var(--display);
+  font-size: 30px;
+  color: var(--paper);
+  text-shadow: 2px 2px 0 rgba(33, 26, 20, 0.6);
+}
+.wticket__info {
+  position: relative;
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
-  line-height: 1.35;
 }
-.pin-ticket__name {
-  font-weight: 800;
+.wticket__you {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  font-size: 11px;
+  padding: 0 6px;
+}
+.wticket__name {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 18px;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pin-ticket__prize {
+.wticket__prize {
   font-family: var(--serif);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--ink-2);
 }
-.pin-ticket__time {
+.wticket__date {
   font-size: 11px;
+  letter-spacing: 0.04em;
   color: var(--ink-3);
+}
+.wticket__tear {
+  width: var(--tear);
+  flex-shrink: 0;
+  border-left: 2px dashed var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 4px;
+  background: repeating-linear-gradient(180deg, transparent 0 10px, rgba(33, 26, 20, 0.03) 10px 11px);
+}
+.wticket__no {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+}
+.wticket__tier {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 18px;
+  letter-spacing: 0.15em;
+  max-height: 72px;
+  overflow: hidden;
 }
 
 /* ---------------- 公開變更紀錄 ---------------- */
