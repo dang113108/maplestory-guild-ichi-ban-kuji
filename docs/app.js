@@ -470,13 +470,13 @@
     var list = page.items;
     var shown = page.offset + list.length;
     $('public-log').innerHTML = (list.length
-      ? '<p class="muted small">共 ' + page.total + ' 筆，顯示第 ' + (page.offset + 1) + '～' + shown + ' 筆（新到舊）</p>' +
-        '<ul class="public-log">' + list.map(function (l) {
+      ? '<ul class="public-log">' + list.map(function (l) {
           return '<li><span class="sub">' + esc(fmtTime(l.time)) + '</span> <b>' + esc(l.actorName) + '</b> ' +
             esc(ACTION_LABELS[l.action] || l.action) + (summarizeLog(l) ? '：' + esc(summarizeLog(l)) : '') + '</li>';
         }).join('') + '</ul>'
       : '<p class="muted">目前沒有任何變更</p>') +
       '<div class="pager">' +
+      (page.total > list.length ? '<span class="muted small">' + (page.offset + 1) + '–' + shown + ' / ' + page.total + ' 筆</span>' : '') +
       (page.offset > 0 ? '<button class="btn btn-small" data-poff="' + Math.max(0, page.offset - page.pageSize) + '">← 較新</button>' : '') +
       (shown < page.total ? '<button class="btn btn-small" data-poff="' + shown + '">較舊 →</button>' : '') + '</div>';
     $('public-log').querySelectorAll('[data-poff]').forEach(function (b) {
@@ -525,8 +525,9 @@
         var parts = [];
         if (d.before && d.after) {
           if (d.before.name !== d.after.name) parts.push('名稱「' + d.before.name + '」→「' + d.after.name + '」');
-          if (d.before.startAt !== d.after.startAt) parts.push('開始 ' + fmtTime(d.before.startAt) + ' → ' + fmtTime(d.after.startAt));
-          if (d.before.endAt !== d.after.endAt) parts.push('結束 ' + fmtTime(d.before.endAt) + ' → ' + fmtTime(d.after.endAt));
+          var sameTime = function (a, b) { return fmtTime(a) === fmtTime(b); }; // 只比到分鐘，忽略秒與毫秒
+          if (!sameTime(d.before.startAt, d.after.startAt)) parts.push('開始 ' + fmtTime(d.before.startAt) + ' → ' + fmtTime(d.after.startAt));
+          if (!sameTime(d.before.endAt, d.after.endAt)) parts.push('結束 ' + fmtTime(d.before.endAt) + ' → ' + fmtTime(d.after.endAt));
           if (d.before.description !== d.after.description) parts.push('說明已修改');
           if (d.before.coverUrl !== d.after.coverUrl) parts.push('封面已修改');
         }
@@ -586,7 +587,7 @@
     var d = state.ev;
     var left = d.prizes.reduce(function (s, p) { return s + p.remaining; }, 0);
     var area = $('draw-area');
-    if (d.myDraw) {
+    if (d.myDraw && !state.preview) { // 預覽時顯示「還沒抽過的成員」看到的畫面
       var prize = d.prizes.filter(function (p) { return p.id === d.myDraw.prizeId; })[0];
       area.innerHTML = resultHtml(d.myDraw, prize && prize.imageUrl);
     } else if (d.event.status !== 'open') {
