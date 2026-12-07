@@ -358,6 +358,22 @@
     };
     $('prize-cancel').onclick = resetPrizeForm;
 
+    $('btn-reset-draws').onclick = function () {
+      var n = state.admin ? state.admin.draws.length : 0;
+      if (!n) { toast('目前沒有抽獎紀錄'); return; }
+      ask('要清空全部 ' + n + ' 筆抽獎紀錄，讓所有人重新抽獎嗎？抽出的獎品要放回籤池嗎？', [
+        { label: '清空並放回獎品', value: 'restock', cls: 'btn-primary' },
+        { label: '只清空紀錄', value: 'only', cls: 'btn-danger' },
+      ]).then(function (v) {
+        if (!v) return null;
+        return ask('最後確認：刪除 ' + n + ' 筆紀錄' + (v === 'restock' ? '並放回獎品' : '（獎品不放回）') + '，此操作無法復原。', [
+          { label: '確定全部重來', value: v, cls: 'btn-danger' },
+        ]);
+      }).then(function (v) {
+        if (v) adminCall('admin.resetDraws', { restock: v === 'restock' }, '已全部重來').catch(function () {});
+      });
+    };
+
     $('admin-form').onsubmit = function (e) {
       e.preventDefault();
       var id = e.target.elements['discordId'].value;

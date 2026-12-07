@@ -86,6 +86,7 @@ function route_(action, p, user) {
     case 'admin.savePrize': return savePrize_(p);
     case 'admin.deletePrize': return deletePrize_(p.id);
     case 'admin.deleteDraw': return deleteDraw_(p.id, !!p.restock);
+    case 'admin.resetDraws': return resetDraws_(!!p.restock);
     case 'admin.addAdmin': return addAdmin_(p.discordId, user);
     case 'admin.removeAdmin': return removeAdmin_(p.discordId);
   }
@@ -334,6 +335,24 @@ function deleteDraw_(id, restock) {
       if (prize) getSheet_(SHEETS.PRIZES).getRange(prize._row, 4).setValue(Number(prize.remaining) + 1);
     }
     getSheet_(SHEETS.DRAWS).deleteRow(row._row);
+    return getAdminData_();
+  });
+}
+
+/** 清空所有抽獎紀錄，讓所有人都能重抽；restock = true 時把抽出的獎品全部放回籤池 */
+function resetDraws_(restock) {
+  return withLock_(function () {
+    var draws = readRows_(SHEETS.DRAWS);
+    if (restock) {
+      var back = {};
+      draws.forEach(function (d) { back[d.prizeId] = (back[d.prizeId] || 0) + 1; });
+      var prizeSheet = getSheet_(SHEETS.PRIZES);
+      readRows_(SHEETS.PRIZES).forEach(function (p) {
+        if (back[p.id]) prizeSheet.getRange(p._row, 4).setValue((Number(p.remaining) || 0) + back[p.id]);
+      });
+    }
+    var sh = getSheet_(SHEETS.DRAWS);
+    if (sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);
     return getAdminData_();
   });
 }
