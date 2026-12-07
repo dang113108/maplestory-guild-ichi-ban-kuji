@@ -2,8 +2,9 @@
  * 設定區（這些值都不是機密，可以放進 git）。
  *
  * 機密請放 Apps Script「專案設定 → 指令碼屬性」，不要寫在這裡：
- *   DISCORD_CLIENT_SECRET   Discord Application 的 Client Secret
+ *   DISCORD_CLIENT_SECRET   Discord Application 的 Client Secret（手動新增）
  *   SESSION_SECRET          執行 setup() 時自動產生
+ *   SPREADSHEET_ID          執行 setup() 時自動記錄（綁定的這份試算表）
  */
 var CONFIG = {
   // Discord Developer Portal → 你的 Application → OAuth2 → Client ID
@@ -27,7 +28,4 @@ var CONFIG = {
 
   // 登入有效時間（小時）
   SESSION_HOURS: 72,
-
-  // 存放資料的試算表（clasp create 時一起建立的那份）
-  SPREADSHEET_ID: '1AumImmlgg4dEHOE8SEUsVIgJjMSfVpkDnbBsQC4B0lI',
 };

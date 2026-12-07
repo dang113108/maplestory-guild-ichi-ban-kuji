@@ -20,7 +20,10 @@ var DISCORD_API = 'https://discord.com/api/v10';
 /* ------------------------------------------------------------------ */
 
 function setup() {
-  var ss = getSpreadsheet_();
+  // 從編輯器執行時可取得綁定的試算表，記錄下來供 Web App 使用（ID 不寫進程式碼）
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', ss.getId());
+
   Object.keys(SHEETS).forEach(function (key) {
     var def = SHEETS[key];
     var sh = ss.getSheetByName(def.name) || ss.insertSheet(def.name);
@@ -365,7 +368,9 @@ function removeAdmin_(discordId) {
 /* ------------------------------------------------------------------ */
 
 function getSpreadsheet_() {
-  return SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (!id) throw apiError_('NOT_SETUP', '系統尚未初始化，請管理員先執行 setup()');
+  return SpreadsheetApp.openById(id);
 }
 
 function getSheet_(def) {
