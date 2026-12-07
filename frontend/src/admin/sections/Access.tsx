@@ -12,7 +12,7 @@ export function AccessSection({ data, call }: SectionProps) {
 
   return (
     <>
-      <Panel title="活動開關" desc="關閉後成員仍可查看結果與紀錄，但無法抽獎。開放期間以活動時間為準。">
+      <Panel title="活動開關" desc="關閉後可查看、不能抽。">
         <div className="toggle-card">
           <div>
             <StatusStamp status={ev.status} />
@@ -45,7 +45,7 @@ function RolesPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const save = () => run(() => call('event.setRoles', { roles }, '已儲存身分組設定', 'roles'));
 
   return (
-    <Panel title="可參加的身分組" desc={roles.length ? '擁有任一個身分組的成員可以參加。' : '未設定：伺服器所有成員都可以參加。'}>
+    <Panel title="可參加的身分組" desc={roles.length ? '有任一身分組即可參加。' : '未設定：所有成員可參加。'}>
       {guildRoles ? (
         <ul className="role-pick">
           {guildRoles.map((g) => {
@@ -112,7 +112,7 @@ function RolesPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
               加入清單
             </button>
           </form>
-          <p className="field__hint">身分組 ID：在 Discord 的伺服器設定 → 身分組，對身分組按右鍵 →「複製身分組 ID」（需開啟開發者模式）。</p>
+          <p className="field__hint">身分組 ID：開發者模式下對身分組按右鍵 →「複製身分組 ID」</p>
         </>
       )}
       <SaveBar show={isDirty} busy={busy} onSave={save} onDiscard={reset} label="儲存身分組設定" />

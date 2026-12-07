@@ -3,18 +3,36 @@ import { api } from '../api/client';
 import type { EventSummary, Me } from '../types';
 import { fmtDate, safeImg, STATUS_LABEL } from '../lib/format';
 import { useUI } from '../ui/AppUI';
-import { PermTag, StatusStamp } from '../ui/controls';
+import { StatusStamp } from '../ui/controls';
 import { Loading } from '../App';
+
+interface EventPage {
+  items: EventSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
 
 export function EventListPage({ me }: { me: Me }) {
   const { showError } = useUI();
-  const [events, setEvents] = useState<EventSummary[] | null>(null);
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState<EventPage | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api<EventSummary[]>('events.list').then(setEvents).catch(showError);
-  }, [showError]);
+    setBusy(true);
+    api<EventPage>('events.list', { page })
+      .then(setData)
+      .catch(showError)
+      .finally(() => setBusy(false));
+  }, [page, showError]);
 
-  if (!events) return <Loading />;
+  if (!data) return <Loading />;
+  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  const go = (p: number) => {
+    setPage(p);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <section className="page">
@@ -27,64 +45,77 @@ export function EventListPage({ me }: { me: Me }) {
         )}
       </header>
 
-      {!events.length ? (
+      {!data.items.length ? (
         <p className="empty">目前沒有可以參加的活動</p>
       ) : (
-        <div className="event-grid">
-          {events.map((ev) => (
-            <EventStub key={ev.id} ev={ev} />
+        <div className={`poster-grid ${busy ? 'is-busy' : ''}`}>
+          {data.items.map((ev) => (
+            <EventPoster key={ev.id} ev={ev} />
           ))}
         </div>
+      )}
+
+      {pages > 1 && (
+        <nav className="pager-nums" aria-label="分頁">
+          <button className="btn btn--small" disabled={page === 0 || busy} onClick={() => go(page - 1)}>
+            上一頁
+          </button>
+          {Array.from({ length: pages }, (_, i) => (
+            <button key={i} className={`btn btn--small ${i === page ? 'btn--primary' : 'btn--ghost'}`} disabled={busy} aria-current={i === page ? 'page' : undefined} onClick={() => go(i)}>
+              {i + 1}
+            </button>
+          ))}
+          <button className="btn btn--small" disabled={page >= pages - 1 || busy} onClick={() => go(page + 1)}>
+            下一頁
+          </button>
+        </nav>
       )}
     </section>
   );
 }
 
-/** 活動卡：做成撕線票根的樣子 */
-function EventStub({ ev }: { ev: EventSummary }) {
+/** 活動卡：海報就是主視覺，旁邊只留必要資訊 */
+function EventPoster({ ev }: { ev: EventSummary }) {
   const cover = safeImg(ev.coverUrl);
-  const label = ev.status === 'open' ? '進入抽獎' : ev.isAdmin ? '進入管理' : '查看結果';
-  const reason = ev.status === 'open' ? '沒有參加資格' : STATUS_LABEL[ev.status];
+  const cta = !ev.canEnter ? (ev.status === 'open' ? '沒有參加資格' : STATUS_LABEL[ev.status]) : ev.status === 'open' && !ev.myDraw ? '去抽獎' : ev.isAdmin && ev.status !== 'open' ? '管理' : '看結果';
   const body = (
     <>
-      <div className="stub__main">
-        <div className="stub__cover">{cover ? <img src={cover} alt="" loading="lazy" /> : <span className="stub__cover-mark">賞</span>}</div>
-        <div className="stub__info">
-          <StatusStamp status={ev.status} />
-          <h2 className="stub__title">{ev.name}</h2>
-          <p className="stub__date">
-            {fmtDate(ev.startAt)} — {fmtDate(ev.endAt)}
-          </p>
-          {ev.description && <p className="stub__desc">{ev.description}</p>}
-          <p className="stub__admins">
-            {ev.admins.map((a) => (
-              <span key={a.discordId} className="stub__admin">
-                {a.name || a.discordId}
-                {a.isOwner ? <PermTag kind="owner" /> : null}
-              </span>
-            ))}
-          </p>
-        </div>
-      </div>
-      <div className="stub__tear">
-        <span className="stub__no">No.{String(ev.no || 0).padStart(3, '0')}</span>
-        {ev.myDraw ? (
-          <span className="stub__result">
-            <b>{ev.myDraw.tier}</b>
-            <small>{ev.myDraw.prizeName}</small>
-          </span>
+      <div className="pcard__poster">
+        {cover ? (
+          <img src={cover} alt={ev.name} loading="lazy" />
         ) : (
-          <span className="stub__cta">{ev.canEnter ? label : reason}</span>
+          <div className="pcard__default" aria-hidden="true">
+            <span className="pcard__guild">貓尾草</span>
+            <span className="pcard__name">{ev.name}</span>
+            <span className="pcard__mark">賞</span>
+          </div>
         )}
+        <span className="pcard__stamp">
+          <StatusStamp status={ev.status} />
+        </span>
+        {ev.myDraw && (
+          <span className="pcard__mine">
+            <small>你抽到</small>
+            {ev.myDraw.tier}
+          </span>
+        )}
+      </div>
+      <div className="pcard__meta">
+        <span className="pcard__no">No.{String(ev.no || 0).padStart(3, '0')}</span>
+        <b className="pcard__title">{ev.name}</b>
+        <span className="pcard__date">
+          {fmtDate(ev.startAt)} – {fmtDate(ev.endAt)}
+        </span>
+        <span className="pcard__cta">{cta}</span>
       </div>
     </>
   );
   return ev.canEnter ? (
-    <a className="stub" href={`#/event/${ev.id}`}>
+    <a className="pcard" href={`#/event/${ev.id}`} title={ev.description || ev.name}>
       {body}
     </a>
   ) : (
-    <div className="stub is-disabled" aria-disabled="true">
+    <div className="pcard is-disabled" aria-disabled="true">
       {body}
     </div>
   );

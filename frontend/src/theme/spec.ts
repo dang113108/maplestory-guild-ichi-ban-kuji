@@ -49,7 +49,7 @@ export interface AssetSpec {
   height: number;
   format: string;
   notes: string[];
-  /** 給 AI 生圖用的提示詞（{event} 會換成活動名稱） */
+  /** 提示詞模板：{event} 活動名稱、{size} 尺寸、{window} 正面透明窗說明 */
   prompt: string;
   /** 3D 使用：圖床必須允許跨網域讀取 */
   webgl?: boolean;
@@ -61,73 +61,70 @@ export const ASSET_SPECS: AssetSpec[] = [
   {
     key: 'boxNet',
     label: '籤箱展開圖',
-    where: '活動頁的 3D 籤箱',
+    where: '3D 籤箱',
     width: net.width,
     height: net.height,
-    format: 'PNG（正面要開窗就用透明背景）',
+    format: 'PNG',
     webgl: true,
     notes: [
-      `十字形展開：上排是頂面，中排由左到右是 左側｜正面｜右側｜背面，下排是底面`,
-      `每一面的尺寸：正面／背面 ${net.faces.front.w}×${net.faces.front.h}，左右側 ${net.faces.left.w}×${net.faces.left.h}，頂面／底面 ${net.faces.top.w}×${net.faces.top.h}`,
-      `頂面正中央是直徑 ${Math.round(net.holeR * 2)}px 的抽籤孔，那裡的圖不會顯示`,
-      '正面想看到箱子裡的籤：把窗戶的區域做成透明（範本上的虛線框是建議位置）',
-      '十字形以外的區域不會用到，可以留白',
+      '上排頂面；中排 左側｜正面｜右側｜背面；下排底面',
+      `正面／背面 ${net.faces.front.w}×${net.faces.front.h}、左右側 ${net.faces.left.w}×${net.faces.left.h}、頂面／底面 ${net.faces.top.w}×${net.faces.top.h}`,
+      `頂面中央直徑 ${Math.round(net.holeR * 2)}px 是抽籤孔`,
+      '正面透明窗：該區域透明就能看到箱內的籤',
     ],
     prompt:
-      '請依照附上的展開圖範本，設計一個「{event}」主題的一番賞抽籤紙箱印刷圖。' +
-      '保持完全相同的畫布尺寸與每一面的位置：上排頂面、中排由左到右為左側、正面、右側、背面，下排底面。' +
-      '每一面都要是正立的，相鄰的面圖案可以在摺線處連續。正面上方放大大的活動標題，正面中間的虛線框區域保持透明（之後會看到箱子裡的籤）。' +
-      '頂面中央的圓形是抽籤孔，不要放重要內容。風格：日本一番賞店頭紙箱、印刷質感、鮮明的配色。不要有任何範本上的輔助線或文字說明。',
+      '請依照附上的展開圖範本，設計「{event}」的抽籤紙箱印刷圖，畫布尺寸 {size}。' +
+      '保持每一面的位置不變：上排頂面；中排由左到右為左側、正面、右側、背面；下排底面。每一面都要正立，相鄰面的圖案可在摺線處連續。' +
+      '正面上方放活動標題「{event}」。頂面中央的圓形是抽籤孔，不要放重要內容。不要畫出範本上的輔助線與說明文字。{window}',
   },
   {
     key: 'ticket',
     label: '籤面',
-    where: '籤箱裡的每一張籤',
+    where: '箱內每一張籤',
     width: 680,
     height: 440,
     format: 'PNG 或 JPG',
     webgl: true,
-    notes: ['所有籤都用同一張圖，正反面相同', '籤在畫面上很小，用大色塊與簡單圖案會比細節清楚', '中間有一條摺線的設計會更像真的籤'],
+    notes: ['所有籤共用、正反面相同', '畫面上很小，用大色塊與簡單圖案'],
     prompt:
-      '設計一張「{event}」一番賞的籤紙正面圖，尺寸 680×440 像素，橫式。' +
-      '風格是摺起來的紙籤：大面積的單一底色、一條醒目的斜向色帶或花紋、中央一條垂直的摺線。' +
-      '不要放文字，不要放獎項資訊，圖縮小到 3 公分寬也要看得清楚。',
+      '設計「{event}」抽籤活動的籤紙圖，尺寸 {size}，橫式。' +
+      '摺起來的紙籤：大面積單一底色、一條醒目的色帶或花紋、中央一條垂直摺線。不要文字，縮小到 3 公分寬也要清楚。',
   },
   {
     key: 'seal',
     label: '開籤封條',
-    where: '抽完後要撕開的封條',
+    where: '開籤時撕開的封條',
     width: 680,
     height: 440,
     format: 'PNG 或 JPG',
-    notes: ['使用者會把這張往左撕開，看到底下的結果', '右側 1/4 是手指抓的地方，可以畫撕開的提示或箭頭'],
+    notes: ['往左撕開', '右側 1/4 是手指抓的地方'],
     prompt:
-      '設計一張「{event}」一番賞的封條圖，尺寸 680×440 像素，橫式。' +
-      '看起來像要撕開的紙封條：印刷紙質感、活動的主題圖案、右側邊緣有「撕開」的鋸齒或箭頭提示。不要放獎項資訊。',
+      '設計「{event}」抽籤活動的封條圖，尺寸 {size}，橫式。' +
+      '看起來像要撕開的紙封條，帶活動主題圖案，右側邊緣有鋸齒或箭頭提示「撕開」。不要透露任何獎項。',
   },
   {
     key: 'posterHead',
     label: '海報標題區',
-    where: '獎品海報最上方的主視覺',
+    where: '獎品海報最上方',
     width: 2400,
     height: 800,
     format: 'PNG 或 JPG',
-    notes: ['整張圖會直接當作海報的標題區，請自行把活動名稱放進圖裡', '手機上會等比縮小，重要文字不要太靠邊（左右各留 5%）'],
+    notes: ['活動名稱請放進圖裡', '左右各留 5% 不放重要文字'],
     prompt:
-      '設計「{event}」一番賞獎品海報的標題橫幅，尺寸 2400×800 像素。' +
-      '日本一番賞店頭海報風格：超大的標題文字「{event}」、「一番賞」字樣、主題插圖、強烈的印刷配色與網點質感。左右各留 5% 不放重要文字。',
+      '設計「{event}」獎品海報的標題橫幅，尺寸 {size}。' +
+      '大標題「{event}」、副標「貓尾草 × 新楓之谷：經典版」、主題插圖。左右各留 5% 不放重要文字。',
   },
   {
     key: 'boardBg',
     label: '中獎牆背景',
-    where: '貼大家抽到的籤的牆',
+    where: '中獎牆',
     width: 1024,
     height: 1024,
-    format: 'JPG（可無縫拼接）',
-    notes: ['會重複鋪滿整面牆，請做成上下左右都能無縫拼接的圖', '上面會貼很多籤，背景不要太花，以免看不清楚'],
+    format: 'JPG',
+    notes: ['會重複鋪滿，需可無縫拼接', '背景不要太花'],
     prompt:
-      '產生一張 1024×1024 像素、上下左右都能無縫拼接的材質圖，作為「{event}」活動的中獎公告牆背景。' +
-      '低對比、不搶眼的質感（例如軟木板、布告欄、和紙），可以隱約帶一點主題圖案。',
+      '產生 {size}、上下左右可無縫拼接的材質圖，作為「{event}」的中獎公告牆背景。' +
+      '低對比、不搶眼（例如木板、布告欄、紙張），隱約帶一點主題圖案。不要文字。',
   },
 ];
 
@@ -135,31 +132,118 @@ export function specFor(key: ThemeKey): AssetSpec {
   return ASSET_SPECS.find((s) => s.key === key)!;
 }
 
-/** 所有提示詞共用的畫風說明 */
-export const STYLE_NOTE =
-  '畫風：新楓之谷（MapleStory）風格的 2D 遊戲美術，Q 版可愛的角色比例、明亮飽和的配色、乾淨的描邊，' +
-  '可以使用楓葉、菇菇、史萊姆等楓之谷常見元素，整體要像楓之谷官方活動的宣傳圖。';
+/* ---------------- 提示詞 ---------------- */
 
-/** 組出完整提示詞：模板＋畫風＋本次獎項（有獎項時列出，讓 AI 把獎品畫進主視覺） */
-export function buildPrompt(template: string, eventName: string, prizes: { tier: string; name: string }[] = []): string {
-  const parts = [template.replace(/\{event\}/g, eventName || '公會活動'), STYLE_NOTE];
-  if (prizes.length) parts.push('本次獎項：' + prizes.map((p) => ` ${p.name}`).join('、') + '。可以把這些獎品的樣子融入畫面。');
-  return parts.join('\n');
+export interface PrizeRef {
+  tier: string;
+  name: string;
 }
 
-export function promptFor(spec: AssetSpec, eventName: string, prizes: { tier: string; name: string }[] = []): string {
-  // 籤紙與封條在開籤前不能透露獎項，所以不帶獎品清單
-  const hidePrizes = spec.key === 'ticket' || spec.key === 'seal';
-  return buildPrompt(spec.prompt, eventName, hidePrizes ? [] : prizes);
+/** 風格組合的各個維度；每個活動抽一組，所有素材共用，讓同一活動風格一致、不同活動各有特色 */
+export const STYLE_AXES: { key: string; label: string; options: string[] }[] = [
+  {
+    key: 'scene',
+    label: '場景',
+    options: ['維多利亞島的楓葉森林', '弓箭手村的樹屋與藤蔓', '魔法森林的發光蘑菇', '天空之城的雲朵浮島', '冰原雪域的雪花與冰晶', '勇士之部落的岩山與營火', '玩具城的積木與時鐘塔', '海邊港口的帆船與燈塔'],
+  },
+  {
+    key: 'palette',
+    label: '配色',
+    options: ['楓葉紅＋奶油白＋金黃', '薄荷綠＋天空藍＋白', '夜空深藍＋星光金＋紫', '櫻花粉＋奶茶色＋可可棕', '南瓜橘＋葡萄紫＋黑', '雪白＋冰藍＋銀'],
+  },
+  {
+    key: 'layout',
+    label: '構圖',
+    options: ['置中對稱，主角在正中央', '斜角動態，角色從左下躍向右上', '上下分欄，上方標題、下方角色群像', '滿版插畫，標題壓在上緣', '復古邊框包住主插畫'],
+  },
+  {
+    key: 'finish',
+    label: '質感',
+    options: ['復古印刷網點與紙張質感', '像素點陣風（呼應經典版）', '水彩手繪暈染', '厚塗卡通光影', '剪紙拼貼'],
+  },
+  {
+    key: 'mood',
+    label: '氣氛',
+    options: ['熱鬧歡樂的慶典', '溫馨懷舊', '神秘冒險', '可愛療癒'],
+  },
+];
+
+/** 每個維度選第幾個 */
+export type StyleCombo = number[];
+
+export function comboFromSeed(seed: number): StyleCombo {
+  let s = seed >>> 0 || 1;
+  return STYLE_AXES.map((a) => {
+    s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0;
+    return s % a.options.length;
+  });
 }
 
-/** 活動封面：活動一覽的票根與活動頁標題旁都會用到（直式 3:4） */
+export function comboText(c: StyleCombo): string {
+  return STYLE_AXES.map((a, i) => `${a.label}：${a.options[c[i] % a.options.length]}`).join('；');
+}
+
+export interface PromptCtx {
+  eventName: string;
+  prizes?: PrizeRef[];
+  combo: StyleCombo;
+  /** 籤箱正面要不要透明窗 */
+  transparentWindow?: boolean;
+  /** 活動期間文字，例如 12/7–12/15 */
+  period?: string;
+}
+
+const COLLAB = '這是「貓尾草公會 × 新楓之谷：經典版」的聯名抽獎活動';
+const ART =
+  '畫風：新楓之谷：經典版的 2D 遊戲美術（懷舊、Q 版角色比例、乾淨描邊），可用楓葉、菇菇寶貝、嫩寶、史萊姆等經典元素。';
+
+const WINDOW_ON =
+  '正面中間（範本虛線框）是透明窗：請把這個區域整塊填滿純綠色 #00FF00，不要漸層、陰影、圖案或文字；' +
+  '整張圖的其他地方都不要使用綠色系，讓窗戶與周圍形成強烈對比，方便之後去背成透明。';
+const WINDOW_OFF = '正面全部畫滿圖案，不需要透明窗。';
+
+function prizeLine(prizes: PrizeRef[]): string {
+  return prizes.length ? '本次獎項：' + prizes.map((p) => `${p.tier} ${p.name}`).join('、') + '。' : '';
+}
+
+function fill(template: string, ctx: PromptCtx, size: string): string {
+  return template
+    .replace(/\{event\}/g, ctx.eventName || '公會活動')
+    .replace(/\{size\}/g, size)
+    .replace(/\{window\}/g, ctx.transparentWindow ? WINDOW_ON : WINDOW_OFF);
+}
+
+function assemble(body: string, ctx: PromptCtx, prizes: PrizeRef[]): string {
+  return [COLLAB + '。', body, ART, '風格組合：' + comboText(ctx.combo) + '。', prizeLine(prizes)].filter(Boolean).join('\n');
+}
+
+export function promptFor(spec: AssetSpec, ctx: PromptCtx): string {
+  // 籤紙與封條在開籤前不能透露獎項
+  const hide = spec.key === 'ticket' || spec.key === 'seal';
+  return assemble(fill(spec.prompt, ctx, `${spec.width}×${spec.height} 像素`), ctx, hide ? [] : ctx.prizes || []);
+}
+
+/** 活動封面＝活動的主視覺海報（直式 3:4），活動一覽只會在旁邊放很少的文字 */
 export const COVER_SPEC = {
   width: 900,
   height: 1200,
-  note: '直式 3:4（900×1200 以上），JPG 或 PNG。活動一覽會縮成小張，重要的字與圖請放大、置中。',
-  prompt:
-    '設計一張「{event}」的一番賞海報風格封面，尺寸 900×1200 像素，直式 3:4。' +
-    '日本一番賞店頭海報風格：上方超大的標題「{event}」與「一番賞」字樣、中間是主題插圖或獎品主視覺、' +
-    '強烈的紅黃藍印刷配色、網點與舊紙質感、邊框裝飾。文字與主體集中在中間 80% 範圍內，縮小成小圖時仍清楚可讀。',
+  note: '直式 3:4，900×1200 以上',
 };
+
+export function coverPrompt(ctx: PromptCtx): string {
+  const body =
+    `設計「${ctx.eventName || '公會活動'}」的活動主視覺海報，尺寸 900×1200 像素，直式 3:4。` +
+    '這張海報就是活動的門面，資訊都放在海報裡：' +
+    `最醒目的大標題「${ctx.eventName || '公會活動'}」、副標「貓尾草 × 新楓之谷：經典版」` +
+    (ctx.period ? `、活動期間「${ctx.period}」` : '') +
+    (ctx.prizes?.length ? '、各賞獎品一覽（賞別要清楚標示）' : '') +
+    '。文字與主體集中在中間 85% 範圍，縮成小圖時標題仍清楚可讀。';
+  return assemble(body, ctx, ctx.prizes || []);
+}
+
+export function prizePrompt(ctx: PromptCtx, prize: PrizeRef): string {
+  const body =
+    `為「${ctx.eventName || '公會活動'}」設計獎品「${prize.tier} ${prize.name}」的展示圖，正方形 1024×1024 像素。` +
+    `物品置中、佔畫面約 75%，純白背景、不要地板陰影；左上角放「${prize.tier}」的圓形徽章。`;
+  return assemble(body, ctx, []);
+}

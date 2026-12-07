@@ -15,7 +15,7 @@ var CONFIG = {
 
   // 只允許這個 Discord 伺服器的成員登入
   // （Discord 開啟開發者模式 → 對伺服器圖示按右鍵 → 複製伺服器 ID）
-  GUILD_ID: '1579532622378303681',
+  GUILD_ID: '1080063141641203803',
 
   // 擁有者的 Discord user ID：可建立活動、設定預設管理員，並擁有所有活動的全部權限
   OWNER_DISCORD_ID: '282776073937223690',
@@ -23,7 +23,6 @@ var CONFIG = {
   // 允許的 OAuth 導回網址，要和 Discord Developer Portal 裡登記的完全一致
   ALLOWED_REDIRECT_URIS: [
     'https://kuji.common-cats-tail.fyi/',
-    'https://dang113108.github.io/maplestory-guild-ichi-ban-kuji/', // 搬家過渡期用，新網址確認可用後移除
   ],
 
   // 登入有效時間（小時）。抽獎時會用登入時取得的 Discord 授權即時重新檢查身分組，

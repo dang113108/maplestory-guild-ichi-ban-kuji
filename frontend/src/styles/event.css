@@ -681,7 +681,6 @@
   margin: 0;
   padding: 6px 18px;
   background: #fffdf6;
-  background-image: repeating-linear-gradient(180deg, transparent 0 39px, rgba(63, 127, 166, 0.25) 39px 40px);
   border: 2px solid var(--ink);
   box-shadow: var(--shadow);
 }
@@ -690,8 +689,14 @@
   grid-template-columns: 150px 120px 1fr;
   gap: 12px;
   min-height: 40px;
-  align-items: center;
+  padding: 9px 0;
+  align-items: start;
   font-size: 14px;
+  line-height: 1.6;
+  border-bottom: 1px solid rgba(63, 127, 166, 0.25);
+}
+.ledger__row:last-child {
+  border-bottom: 0;
 }
 .ledger__time {
   color: var(--ink-3);

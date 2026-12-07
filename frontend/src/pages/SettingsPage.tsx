@@ -72,7 +72,7 @@ function CreateEvent() {
       location.hash = `#/event/${r.eventId}/manage/prizes`;
     });
   return (
-    <Panel title="建立活動" desc="新活動建立後是關閉狀態，並自動加入預設管理員。設定好獎品與參加資格後再開放。">
+    <Panel title="建立活動" desc="建立後為關閉狀態，會自動加入預設管理員。">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -102,7 +102,7 @@ function SessionAdmins({ d, me, onData }: { d: OwnerData; me: Me; onData: (d: Ow
     toast('已更新登入管理員');
   };
   return (
-    <Panel title="登入管理員" desc="可以在「登入管理」頁撤銷其他成員的登入（擁有者的登入除外）。">
+    <Panel title="登入管理員" desc="可撤銷擁有者以外的登入。">
       <ul className="role-list">
         <li>
           <span>

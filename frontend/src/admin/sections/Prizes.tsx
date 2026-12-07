@@ -6,6 +6,8 @@ import { Drawer, Field, Panel, SaveBar, useDraft } from '../kit';
 import { safeImg, tierColor, tierMark } from '../../lib/format';
 import { AsyncButton, useBusy } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
+import { prizePrompt } from '../../theme/spec';
+import { usePromptStyle } from '../../theme/promptStyle';
 
 interface PrizeForm {
   prizeId: string;
@@ -29,6 +31,7 @@ export function PrizesSection({ data, call }: SectionProps) {
     '獎品順序',
   );
   const [savingOrder, runOrder] = useBusy();
+  const style = usePromptStyle(data.event.id);
   const byId = new Map(data.prizes.map((p) => [p.id, p]));
   const rows = order.map((id) => byId.get(id)).filter((p): p is Prize => !!p);
   const nudge = (i: number, dir: -1 | 1) => {
@@ -41,8 +44,8 @@ export function PrizesSection({ data, call }: SectionProps) {
   const fairnessOk = async (what: string) => {
     if (!drawn) return true;
     return !!(await ask(
-      `已經有 ${drawn} 人抽過這個活動。${what}會改變之後的人抽到各獎項的機率，可能引起公平性疑慮；這次變更會公開在變更紀錄（紅色標示）。確定要繼續？`,
-      [{ label: '我了解，繼續', value: true, tone: 'danger' }],
+      `已有 ${drawn} 人抽過，${what}會影響之後的機率，並公開標示。確定？`,
+      [{ label: '確定', value: true, tone: 'danger' }],
     ));
   };
 
@@ -54,7 +57,7 @@ export function PrizesSection({ data, call }: SectionProps) {
   return (
     <Panel
       title="獎品"
-      desc="順序就是海報上的排列，第一個獎品會放最大。按住左側 ⠿ 拖曳調整順序，調好後再一次儲存。數量與順序變更會記錄在公開變更紀錄。"
+      desc="拖曳 ⠿ 調整海報上的順序，第一個放最大。"
       aside={
         <button className="btn btn--primary" onClick={() => open()}>
           新增獎品
@@ -63,7 +66,7 @@ export function PrizesSection({ data, call }: SectionProps) {
     >
       {drawn > 0 && (
         <p className="fair-warn" role="note">
-          <b>已有 {drawn} 人抽過。</b>此時新增、刪除獎品或修改數量，會改變之後抽獎的機率，可能有公平性疑慮；所有變更都會以紅色標示公開。調整順序與圖片不影響機率。
+          <b>已有 {drawn} 人抽過。</b>現在新增、刪除或改數量會影響之後的機率，並公開標示。
         </p>
       )}
       {!data.prizes.length ? (
@@ -110,6 +113,8 @@ export function PrizesSection({ data, call }: SectionProps) {
         {editing && (
           <PrizeEditor
             initial={editing}
+            eventName={data.event.name}
+            combo={style.combo}
             onSave={async (f) => {
               const before = data.prizes.find((x) => x.id === f.prizeId);
               const affectsOdds = !before || String(before.remaining) !== f.remaining;
@@ -180,7 +185,8 @@ function PrizeRow({
   );
 }
 
-function PrizeEditor({ initial, onSave }: { initial: PrizeForm; onSave: (f: PrizeForm) => Promise<void> }) {
+function PrizeEditor({ initial, onSave, eventName, combo }: { initial: PrizeForm; onSave: (f: PrizeForm) => Promise<void>; eventName: string; combo: number[] }) {
+  const { toast } = useUI();
   const { draft, patch } = useDraft(initial, 'prize', '獎品');
   const [busy, run] = useBusy();
   const img = safeImg(draft.imageUrl);
@@ -198,12 +204,25 @@ function PrizeEditor({ initial, onSave }: { initial: PrizeForm; onSave: (f: Priz
       <Field label="獎品名稱">
         <input value={draft.name} maxLength={100} required onChange={(e) => patch({ name: e.target.value })} />
       </Field>
-      <Field label="剩餘數量" hint={initial.prizeId ? '改成想要的剩餘張數；已抽出的不受影響' : undefined}>
+      <Field label="剩餘數量" hint={initial.prizeId ? '已抽出的不受影響' : undefined}>
         <input type="number" min={0} step={1} value={draft.remaining} required onChange={(e) => patch({ remaining: e.target.value })} />
       </Field>
-      <Field label="圖片網址" hint="選填，https 開頭。建議正方形 1:1（800×800 以上）、主體置中、白底或透明背景；活動頁會統一放進正方形框內完整顯示">
+      <Field label="圖片網址" hint="選填。正方形 1:1，800×800 以上">
         <input type="url" value={draft.imageUrl} maxLength={500} placeholder="https://" onChange={(e) => patch({ imageUrl: e.target.value })} />
       </Field>
+      <button
+        type="button"
+        className="btn btn--small btn--ghost cover-prompt"
+        disabled={!draft.tier || !draft.name}
+        onClick={() =>
+          navigator.clipboard
+            .writeText(prizePrompt({ eventName, combo }, { tier: draft.tier, name: draft.name }))
+            .then(() => toast('已複製獎品圖提示詞'))
+            .catch(() => toast('無法存取剪貼簿', true))
+        }
+      >
+        複製獎品圖提示詞
+      </button>
       {img && <img className="drawer__preview" src={img} alt="預覽" />}
       <div className="drawer__foot">
         <button type="submit" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy}>

@@ -59,7 +59,11 @@ export async function mockApi(action: string, p: any): Promise<any> {
     case 'me':
       return { user: ME, isOwner: true, canManageSessions: true };
     case 'events.list':
-      return [{ ...event(), no: 1, canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: myDraw && { tier: myDraw.tier, prizeName: myDraw.prizeName } }];
+    {
+      const all = Array.from({ length: 15 }, (_, i) => ({ ...event(), id: i ? 'ev' + (i + 1) : 'ev1', name: i ? `測試活動 ${15 - i}` : event().name, no: 15 - i, canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: i ? null : myDraw && { tier: myDraw.tier, prizeName: myDraw.prizeName } }));
+      const pg = Number(p.page) || 0;
+      return p.page === undefined ? all : { items: all.slice(pg * 12, pg * 12 + 12), total: all.length, page: pg, pageSize: 12 };
+    }
     case 'event.get':
       return {
         event: event(),

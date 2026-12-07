@@ -285,6 +285,52 @@ function sliceNet(base: THREE.Texture): Record<FaceName, THREE.Texture> {
   return out;
 }
 
+/**
+ * 正面透明窗的綠幕去背：AI 產圖通常給不出透明 PNG，所以提示詞請它把窗戶填純綠色 #00FF00。
+ * 只處理正面那一塊，而且要正面有足夠多的純綠色才動手，避免誤傷本來就用綠色的設計。
+ * 圖本身已有透明窗（真的 PNG 透明）時不會有綠色，自然不受影響。
+ */
+export function keyOutWindow(img: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+  const L = netLayout(1);
+  const W = img.naturalWidth;
+  const H = img.naturalHeight;
+  const sx = W / L.width;
+  const sy = H / L.height;
+  const f = L.faces.front;
+  const rx = Math.round(f.x * sx);
+  const ry = Math.round(f.y * sy);
+  const rw = Math.round(f.w * sx);
+  const rh = Math.round(f.h * sy);
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.drawImage(img, 0, 0);
+  let data: ImageData;
+  try {
+    data = ctx.getImageData(rx, ry, rw, rh);
+  } catch {
+    return img; // 不允許讀像素（CORS）就原圖使用
+  }
+  const px = data.data;
+  let green = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i], g = px[i + 1], b = px[i + 2];
+    if (g > 180 && r < 110 && b < 110) green++;
+  }
+  if (green < (px.length / 4) * 0.03) return img;
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i], g = px[i + 1], b = px[i + 2];
+    const spill = g - Math.max(r, b); // 綠得多明顯
+    if (spill > 90 && g > 120) {
+      px[i + 3] = 0;
+    } else if (spill > 40 && g > 90) {
+      // 邊緣半透明並去掉綠色溢色，避免窗框一圈綠邊
+      px[i + 3] = Math.round(px[i + 3] * (1 - (spill - 40) / 50));
+      px[i + 1] = Math.max(r, b);
+    }
+  }
+  ctx.putImageData(data, rx, ry);
+  return c;
+}
+
 export async function makeStageTextures(title: string, theme: Theme = {}): Promise<StageTextures> {
   try {
     await Promise.all([
@@ -305,7 +351,7 @@ export async function makeStageTextures(title: string, theme: Theme = {}): Promi
         : Promise.resolve(null),
     ),
   );
-  const net = toTexture(netImg || drawDefaultNet(title));
+  const net = toTexture(netImg ? keyOutWindow(netImg) : drawDefaultNet(title));
   const ticket = toTexture(ticketImg || drawDefaultTicket());
   return { faces: sliceNet(net), ticket, failed };
 }

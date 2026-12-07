@@ -63,7 +63,7 @@ function route_(action, p, user) {
     case 'sessions.list': return listSessions_(user);
     case 'sessions.revoke': return revokeSessionById_(user, p.jti);
     case 'sessions.revokeUser': return revokeUserSessions_(user, p.discordId);
-    case 'events.list': return listEvents_(user);
+    case 'events.list': return listEvents_(user, p.page);
     case 'event.get': return getEvent_(user, p.eventId);
     case 'event.draw': return drawEvent_(user, p.eventId);
     case 'event.publicLog': return getPublicLogPage_(user, p.eventId, p.offset);

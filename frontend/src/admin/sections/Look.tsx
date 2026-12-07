@@ -3,7 +3,8 @@ import type { SectionProps } from '../ManagePage';
 import { Panel, SaveBar, useDraft } from '../kit';
 import { useBusy } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
-import { ASSET_SPECS, promptFor, type AssetSpec, type Theme, type ThemeKey } from '../../theme/spec';
+import { ASSET_SPECS, promptFor, type AssetSpec, type PromptCtx, type Theme, type ThemeKey } from '../../theme/spec';
+import { StylePicker, usePromptStyle } from '../../theme/promptStyle';
 import { drawDefaultNet, drawDefaultTicket, drawFlatGuide, drawNetGuide, probeWebglImage } from '../../event/stage/textures';
 import { safeImg } from '../../lib/format';
 
@@ -35,30 +36,30 @@ export function LookSection({ data, call }: SectionProps) {
   const { draft, patch, isDirty, reset } = useDraft(normalize(ev.theme), 'look', '外觀');
   const [busy, run] = useBusy();
   const save = () => run(() => call('event.setTheme', { theme: draft }, '已儲存外觀', 'look'));
+  const style = usePromptStyle(ev.id);
 
   return (
     <>
-      <Panel
-        title="外觀"
-        desc="每個部位都可以換成自己的圖，沒設定的部位會使用預設風格。下載規格範本、複製提示詞，交給 AI 或設計師產圖，再把圖片網址貼回來。"
-      >
+      <Panel title="外觀" desc="沒設定的部位使用預設風格。">
         <ol className="look-steps">
           <li>
-            <b>下載範本</b>：範本圖標出每一面的位置與尺寸
+            <b>下載範本</b>
           </li>
           <li>
-            <b>複製提示詞</b>：連同範本一起丟給 AI 生圖
+            <b>複製提示詞</b>，連同範本交給 AI
           </li>
           <li>
-            <b>上傳到圖床</b>：建議 imgur，3D 用的圖需要允許跨網域讀取
+            <b>上傳圖床</b>（3D 用的圖建議 imgur）
           </li>
           <li>
-            <b>貼上網址並儲存</b>：上方預覽會即時更新
+            <b>貼上網址、儲存</b>
           </li>
         </ol>
+        <h4 className="style-picker__title">提示詞風格</h4>
+        <StylePicker style={style} />
       </Panel>
 
-      <Panel title="籤箱預覽" desc="拖曳轉動、按「搖一搖」看看效果。這裡點籤不會抽獎。">
+      <Panel title="籤箱預覽">
         <div className="look-preview">
           <Suspense fallback={<div className="stage stage--loading" />}>
             <KujiStage count={36} title={ev.name} theme={{ boxNet: draft.boxNet, ticket: draft.ticket }} onPick={async () => false} onArrived={() => {}} hint="預覽：點籤不會抽獎" />
@@ -67,7 +68,7 @@ export function LookSection({ data, call }: SectionProps) {
       </Panel>
 
       {ASSET_SPECS.map((spec) => (
-        <AssetCard key={spec.key} spec={spec} eventName={ev.name} prizes={data.prizes} value={draft[spec.key]} onChange={(v) => patch({ [spec.key]: v } as Partial<Record<ThemeKey, string>>)} />
+        <AssetCard key={spec.key} spec={spec} eventName={ev.name} ctx={{ eventName: ev.name, prizes: data.prizes, combo: style.combo }} value={draft[spec.key]} onChange={(v) => patch({ [spec.key]: v } as Partial<Record<ThemeKey, string>>)} />
       ))}
 
       <SaveBar show={isDirty} busy={busy} onSave={save} onDiscard={reset} label="儲存外觀" />
@@ -77,9 +78,10 @@ export function LookSection({ data, call }: SectionProps) {
 
 type Probe = { state: 'idle' } | { state: 'checking' } | { state: 'ok'; width: number; height: number } | { state: 'cors' } | { state: 'broken' };
 
-function AssetCard({ spec, eventName, prizes, value, onChange }: { spec: AssetSpec; eventName: string; prizes: { tier: string; name: string }[]; value: string; onChange: (v: string) => void }) {
+function AssetCard({ spec, eventName, ctx, value, onChange }: { spec: AssetSpec; eventName: string; ctx: PromptCtx; value: string; onChange: (v: string) => void }) {
   const { toast } = useUI();
   const [probe, setProbe] = useState<Probe>({ state: 'idle' });
+  const [windowOn, setWindowOn] = useState(true);
   const url = safeImg(value);
 
   // 網址變了就檢查：能不能載入、3D 能不能用、尺寸比例對不對
@@ -140,6 +142,17 @@ function AssetCard({ spec, eventName, prizes, value, onChange }: { spec: AssetSp
           ))}
         </ul>
 
+        {spec.key === 'boxNet' && (
+          <div className="seg" role="radiogroup" aria-label="正面窗戶">
+            <button type="button" className={windowOn ? 'is-on' : ''} onClick={() => setWindowOn(true)}>
+              正面透明窗
+            </button>
+            <button type="button" className={!windowOn ? 'is-on' : ''} onClick={() => setWindowOn(false)}>
+              不透明
+            </button>
+            {windowOn && <span className="muted small">窗戶畫成純綠色 #00FF00，網站會自動去背</span>}
+          </div>
+        )}
         <div className="asset__tools">
           <button className="btn btn--small" onClick={() => download(spec.key === 'boxNet' ? drawNetGuide() : drawFlatGuide(spec), `${spec.key}-範本-${spec.width}x${spec.height}.png`)}>
             下載規格範本
@@ -153,8 +166,8 @@ function AssetCard({ spec, eventName, prizes, value, onChange }: { spec: AssetSp
             className="btn btn--small"
             onClick={() =>
               navigator.clipboard
-                .writeText(promptFor(spec, eventName, prizes))
-                .then(() => toast('已複製提示詞，記得把範本圖一起附上'))
+                .writeText(promptFor(spec, { ...ctx, transparentWindow: windowOn }))
+                .then(() => toast(spec.key === 'boxNet' ? '已複製，記得附上範本圖' : '已複製提示詞'))
                 .catch(() => toast('無法存取剪貼簿', true))
             }
           >
@@ -185,14 +198,14 @@ function ProbeLine({ probe, webgl, ratioOff, spec, invalid }: { probe: Probe; we
     case 'checking':
       return <p className="probe">檢查圖片中…</p>;
     case 'broken':
-      return <p className="probe probe--bad">讀不到這張圖，請確認網址是圖片本身（通常以 .png / .jpg 結尾）</p>;
+      return <p className="probe probe--bad">讀不到圖片，請用圖片本身的網址（.png / .jpg）</p>;
     case 'cors':
-      return <p className="probe probe--bad">圖片可以開啟，但這個圖床不允許跨網域讀取，3D 無法使用（會顯示預設風格）。建議改用 imgur。</p>;
+      return <p className="probe probe--bad">這個圖床不允許跨網域讀取，3D 無法使用，請改用 imgur</p>;
     case 'ok':
       return (
         <p className={`probe ${ratioOff ? 'probe--warn' : 'probe--ok'}`}>
           {probe.width} × {probe.height} px{webgl ? '・可用於 3D' : ''}
-          {ratioOff && `・比例和規格（${spec.width}×${spec.height}）不同，圖會被拉伸`}
+          {ratioOff && `・比例不符（應為 ${spec.width}×${spec.height}）`}
         </p>
       );
     default:

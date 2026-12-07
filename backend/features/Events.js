@@ -10,36 +10,53 @@ function eventStatus_(ev, now) {
   return 'open';
 }
 
-function listEvents_(user) {
+var EVENT_PAGE_SIZE = 12;
+
+/**
+ * 活動列表（新的在前）。page 有給時分頁回傳 {items, total, page, pageSize}；沒給時回傳全部（相容舊版前端）。
+ * 先用便宜的條件篩出看得到的活動、排序、切頁，只替這一頁的活動查管理員等較貴的資料。
+ */
+function listEvents_(user, page) {
   var now = Date.now();
   var myDraws = {};
   readRows_(SHEETS.DRAWS).forEach(function (d) { if (d.discordId === user.id) myDraws[d.eventId] = d; });
 
-  return readRows_(SHEETS.EVENTS)
+  var visible = readRows_(SHEETS.EVENTS)
     .map(function (ev, i) {
       var perms = permsFor_(user, ev.id);
       var hasRole = hasEventRole_(user.roles, ev);
       if (!hasRole && !perms.any) return null; // 沒資格的活動不顯示
-      var status = eventStatus_(ev, now);
-      var d = myDraws[ev.id];
-      return {
-        id: ev.id,
-        no: i + 1, // 流水號：依建立順序
-        name: ev.name,
-        description: ev.description,
-        coverUrl: ev.coverUrl,
-        startAt: iso_(ev.startAt),
-        endAt: iso_(ev.endAt),
-        status: status,
-        canEnter: (status !== 'upcoming' && hasRole) || perms.any,
-        hasRole: hasRole,
-        isAdmin: perms.any,
-        admins: listEventAdmins_(ev.id),
-        myDraw: d ? { tier: d.tier, prizeName: d.prizeName } : null,
-      };
+      return { ev: ev, no: i + 1, perms: perms, hasRole: hasRole }; // no：流水號，依建立順序
     })
     .filter(Boolean)
-    .sort(function (a, b) { return String(b.startAt).localeCompare(String(a.startAt)); });
+    .sort(function (a, b) { return String(iso_(b.ev.startAt)).localeCompare(String(iso_(a.ev.startAt))); });
+
+  var paged = page !== undefined && page !== null;
+  var size = EVENT_PAGE_SIZE;
+  var pageNo = paged ? Math.max(0, Math.floor(Number(page) || 0)) : 0;
+  var slice = paged ? visible.slice(pageNo * size, pageNo * size + size) : visible;
+
+  var items = slice.map(function (x) {
+    var ev = x.ev;
+    var status = eventStatus_(ev, now);
+    var d = myDraws[ev.id];
+    return {
+      id: ev.id,
+      no: x.no,
+      name: ev.name,
+      description: ev.description,
+      coverUrl: ev.coverUrl,
+      startAt: iso_(ev.startAt),
+      endAt: iso_(ev.endAt),
+      status: status,
+      canEnter: (status !== 'upcoming' && x.hasRole) || x.perms.any,
+      hasRole: x.hasRole,
+      isAdmin: x.perms.any,
+      admins: listEventAdmins_(ev.id),
+      myDraw: d ? { tier: d.tier, prizeName: d.prizeName } : null,
+    };
+  });
+  return paged ? { items: items, total: visible.length, page: pageNo, pageSize: size } : items;
 }
 
 function getEvent_(user, eventId) {

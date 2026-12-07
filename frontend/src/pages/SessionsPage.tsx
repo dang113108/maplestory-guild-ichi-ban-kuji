@@ -7,7 +7,7 @@ import { AsyncButton, PermTag, VisibleTo } from '../ui/controls';
 import { Loading } from '../App';
 import { Panel } from '../admin/kit';
 
-export function SessionsPage({ me }: { me: Me }) {
+export function SessionsPage(_props: { me: Me }) {
   const { ask, toast, showError } = useUI();
   const [list, setList] = useState<SessionRow[] | null>(null);
 
@@ -30,7 +30,7 @@ export function SessionsPage({ me }: { me: Me }) {
           <PermTag kind="owner" /> <PermTag kind="session" />
         </VisibleTo>
       </header>
-      <Panel title="有效的登入" desc={`共 ${list.length} 個。撤銷後該裝置會立刻被登出。${me.isOwner ? '' : '擁有者的登入只有擁有者能撤銷。'}`}>
+      <Panel title="有效的登入" desc={`共 ${list.length} 個，撤銷後立即登出。`}>
         <table className="table">
           <thead>
             <tr>
