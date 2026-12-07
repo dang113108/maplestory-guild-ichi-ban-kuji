@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>公會一番賞</title>
   <link rel="stylesheet" href="style.css" />
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -28,8 +27,9 @@
     <section id="view-login" class="view hidden">
       <div class="card center">
         <h2>歡迎來到公會一番賞</h2>
-        <p>使用 Google 帳號登入，每人可以抽一次。</p>
-        <div id="google-btn" class="google-btn"></div>
+        <p>使用 Discord 帳號登入，每人可以抽一次。</p>
+        <button id="btn-login" class="btn btn-discord btn-big">使用 Discord 登入</button>
+        <p id="login-msg" class="muted"></p>
       </div>
     </section>
 
@@ -94,8 +94,9 @@
 
       <div class="card tab-panel hidden" data-panel="admins">
         <h2>管理員</h2>
+        <p class="muted">只能從登入過的成員中選擇；還沒登入過的人請先請他登入一次。</p>
         <form id="admin-form" class="form-row">
-          <label class="grow">Google 帳號 Email<input name="email" type="email" required placeholder="someone@gmail.com" /></label>
+          <label class="grow">成員<select name="discordId" required></select></label>
           <div class="form-actions"><button type="submit" class="btn btn-primary">新增管理員</button></div>
         </form>
         <ul id="admin-list" class="admin-list"></ul>

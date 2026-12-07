@@ -51,7 +51,12 @@ main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
 }
 .card h2 { margin-top: 0; }
 
-.google-btn { display: inline-block; margin-top: 12px; }
+.btn-discord { background: #5865f2; color: #fff; }
+.btn-discord:hover:not(:disabled) { background: #4752c4; }
+.form-row select {
+  font: inherit; color: var(--text);
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; min-width: 200px; background: #fff;
+}
 
 .btn {
   font: inherit;

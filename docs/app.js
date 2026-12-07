@@ -60,63 +60,103 @@
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  /* ---------------- 登入 ---------------- */
+  /* ---------------- 登入（Discord OAuth2 authorization code） ---------------- */
+
+  var STATE_KEY = 'kuji_oauth_state';
+  // 導回網址：目前頁面去掉 query 與 index.html，需與 Discord 後台登記的一致
+  var REDIRECT_URI = location.origin + location.pathname.replace(/index\.html$/, '');
 
   function getToken() {
-    var t = sessionStorage.getItem(TOKEN_KEY);
+    var t = localStorage.getItem(TOKEN_KEY);
     if (!t) return null;
     try {
-      var payload = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-      if (payload.exp * 1000 < Date.now() + 60000) return null; // 一分鐘內過期就當作過期
+      var b64 = t.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+      var payload = JSON.parse(decodeURIComponent(escape(atob(b64))));
+      if (payload.exp < Date.now() + 60000) return null; // 一分鐘內過期就當作過期
     } catch (e) { return null; }
     return t;
   }
 
-  function initGoogle() {
-    if (!window.google || !google.accounts || !google.accounts.id) {
-      setTimeout(initGoogle, 200);
-      return;
-    }
-    google.accounts.id.initialize({
-      client_id: CFG.GOOGLE_CLIENT_ID,
-      callback: function (resp) {
-        sessionStorage.setItem(TOKEN_KEY, resp.credential);
-        loadMe();
-      },
+  function startLogin() {
+    var arr = new Uint8Array(16);
+    crypto.getRandomValues(arr);
+    var st = Array.prototype.map.call(arr, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    sessionStorage.setItem(STATE_KEY, st);
+    var params = new URLSearchParams({
+      client_id: CFG.DISCORD_CLIENT_ID,
+      response_type: 'code',
+      redirect_uri: REDIRECT_URI,
+      scope: 'identify guilds.members.read',
+      state: st,
+      prompt: 'none',
     });
-    google.accounts.id.renderButton($('google-btn'), { theme: 'filled_blue', size: 'large', text: 'signin_with', locale: 'zh-TW' });
-    if (getToken()) loadMe(); else showLogin();
+    location.href = 'https://discord.com/oauth2/authorize?' + params.toString();
   }
 
-  function showLogin() {
+  /** 處理 Discord 導回來的 ?code=...&state=... */
+  function handleOAuthCallback() {
+    var q = new URLSearchParams(location.search);
+    if (!q.has('code') && !q.has('error')) return false;
+
+    history.replaceState(null, '', REDIRECT_URI); // 清掉網址上的 code
+    var expected = sessionStorage.getItem(STATE_KEY);
+    sessionStorage.removeItem(STATE_KEY);
+
+    if (q.has('error')) {
+      showLogin('已取消 Discord 授權');
+      return true;
+    }
+    if (!expected || q.get('state') !== expected) {
+      showLogin('登入驗證失敗，請重新登入');
+      return true;
+    }
+
+    showView('loading');
+    post({ action: 'login', payload: { code: q.get('code'), redirectUri: REDIRECT_URI } })
+      .then(function (data) {
+        localStorage.setItem(TOKEN_KEY, data.token);
+        loadMe();
+      })
+      .catch(function (e) { showLogin(e.message); });
+    return true;
+  }
+
+  function showLogin(msg) {
     state.me = null;
     $('userbox').classList.add('hidden');
+    $('login-msg').textContent = msg || '';
     showView('login');
   }
 
-  function logout() {
-    sessionStorage.removeItem(TOKEN_KEY);
-    if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
-    showLogin();
+  function logout(msg) {
+    localStorage.removeItem(TOKEN_KEY);
+    showLogin(typeof msg === 'string' ? msg : '');
   }
 
   /* ---------------- API ---------------- */
 
-  function api(action, payload) {
-    var token = getToken();
-    if (!token) { showLogin(); return Promise.reject(new Error('請重新登入')); }
+  function post(body) {
     return fetch(CFG.API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // 避免 CORS 預檢
-      body: JSON.stringify({ action: action, payload: payload || {}, idToken: token }),
+      body: JSON.stringify(body),
     })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (j.ok) return j.data;
-        if (/^AUTH_/.test(j.code)) { logout(); toast(j.error, true); }
         var err = new Error(j.error || '發生錯誤');
         err.code = j.code;
         throw err;
+      });
+  }
+
+  function api(action, payload) {
+    var token = getToken();
+    if (!token) { logout('請重新登入'); return Promise.reject(Object.assign(new Error('請重新登入'), { code: 'AUTH_REQUIRED' })); }
+    return post({ action: action, payload: payload || {}, token: token })
+      .catch(function (e) {
+        if (/^AUTH_/.test(e.code)) logout(e.message);
+        throw e;
       });
   }
 
@@ -126,7 +166,7 @@
     showView('loading');
     return api('me').then(function (me) {
       state.me = me;
-      $('user-pic').src = safeImg(me.user.picture);
+      $('user-pic').src = safeImg(me.user.avatar);
       $('user-name').textContent = me.user.name;
       $('userbox').classList.remove('hidden');
       $('btn-toggle-admin').classList.toggle('hidden', !me.isAdmin);
@@ -135,7 +175,7 @@
       state.view = 'player';
       $('btn-toggle-admin').textContent = '管理後台';
     }).catch(function (e) {
-      if (!/^AUTH_/.test(e.code)) { toast(e.message, true); showLogin(); }
+      if (!/^AUTH_/.test(e.code)) showLogin(e.message);
     });
   }
 
@@ -262,25 +302,33 @@
     $('draw-tbody').innerHTML = d.draws.length ? d.draws.map(function (r) {
       return '<tr>' +
         '<td class="sub">' + fmtTime(r.time) + '</td>' +
-        '<td>' + esc(r.name) + '<div class="sub">' + esc(r.email) + '</div></td>' +
+        '<td>' + esc(r.name) + '<div class="sub">ID ' + esc(r.discordId) + '</div></td>' +
         '<td><b>' + esc(r.tier) + '</b> ' + esc(r.prizeName) + '</td>' +
         '<td class="actions"><button class="btn btn-small btn-danger" data-del-draw="' + esc(r.id) + '">刪除</button></td>' +
         '</tr>';
     }).join('') : '<tr><td colspan="4" class="muted">還沒有人抽獎</td></tr>';
 
-    $('admin-list').innerHTML = [d.owner].concat(d.admins.filter(function (a) { return a !== d.owner; }))
-      .filter(Boolean)
-      .map(function (a) {
-        return '<li><span>' + esc(a) + (a === d.owner ? ' <span class="muted">（擁有者）</span>' : '') + '</span>' +
-          (a === d.owner ? '' : '<button class="btn btn-small btn-danger" data-del-admin="' + esc(a) + '">移除</button>') +
-          '</li>';
-      }).join('');
+    $('admin-list').innerHTML = d.admins.map(function (a) {
+      return '<li><span>' + esc(a.name) +
+        (a.username ? ' <span class="muted">@' + esc(a.username) + '</span>' : '') +
+        (a.isOwner ? ' <span class="muted">（擁有者）</span>' : '') + '</span>' +
+        (a.isOwner ? '' : '<button class="btn btn-small btn-danger" data-del-admin="' + esc(a.discordId) + '" data-name="' + esc(a.name) + '">移除</button>') +
+        '</li>';
+    }).join('');
+
+    var adminIds = d.admins.map(function (a) { return a.discordId; });
+    var candidates = d.users.filter(function (u) { return adminIds.indexOf(u.discordId) < 0; });
+    $('admin-form').elements['discordId'].innerHTML = candidates.length
+      ? '<option value="">— 選擇成員 —</option>' + candidates.map(function (u) {
+        return '<option value="' + esc(u.discordId) + '">' + esc(u.name) + ' (@' + esc(u.username) + ')</option>';
+      }).join('')
+      : '<option value="">沒有可新增的成員</option>';
   }
 
   function resetPrizeForm() {
     var f = $('prize-form');
     f.reset();
-    f.id.value = '';
+    f.elements['id'].value = '';
     $('prize-submit').textContent = '新增獎品';
     $('prize-cancel').classList.add('hidden');
   }
@@ -297,23 +345,24 @@
 
     $('prize-form').onsubmit = function (e) {
       e.preventDefault();
-      var f = e.target;
+      var el = e.target.elements;
       var btn = $('prize-submit');
       btn.disabled = true;
       adminCall('admin.savePrize', {
-        id: f.id.value,
-        tier: f.tier.value,
-        name: f.name.value,
-        remaining: Number(f.remaining.value),
-        imageUrl: f.imageUrl.value,
+        id: el['id'].value,
+        tier: el['tier'].value,
+        name: el['name'].value,
+        remaining: Number(el['remaining'].value),
+        imageUrl: el['imageUrl'].value,
       }, '已儲存').then(resetPrizeForm).catch(function () {}).then(function () { btn.disabled = false; });
     };
     $('prize-cancel').onclick = resetPrizeForm;
 
     $('admin-form').onsubmit = function (e) {
       e.preventDefault();
-      var f = e.target;
-      adminCall('admin.addAdmin', { email: f.email.value }, '已新增管理員').then(function () { f.reset(); }).catch(function () {});
+      var id = e.target.elements['discordId'].value;
+      if (!id) return;
+      adminCall('admin.addAdmin', { discordId: id }, '已新增管理員').catch(function () {});
     };
 
     $('view-admin').addEventListener('click', function (e) {
@@ -325,11 +374,12 @@
         var p = d.prizes.filter(function (x) { return x.id === t.dataset.editPrize; })[0];
         if (!p) return;
         var f = $('prize-form');
-        f.id.value = p.id;
-        f.tier.value = p.tier;
-        f.name.value = p.name;
-        f.remaining.value = p.remaining;
-        f.imageUrl.value = p.imageUrl;
+        var el = f.elements;
+        el['id'].value = p.id;
+        el['tier'].value = p.tier;
+        el['name'].value = p.name;
+        el['remaining'].value = p.remaining;
+        el['imageUrl'].value = p.imageUrl;
         $('prize-submit').textContent = '儲存變更';
         $('prize-cancel').classList.remove('hidden');
         f.scrollIntoView({ behavior: 'smooth' });
@@ -345,8 +395,8 @@
           if (v) adminCall('admin.deleteDraw', { id: t.dataset.delDraw, restock: v === 'restock' }, '已刪除').catch(function () {});
         });
       } else if (t.dataset.delAdmin) {
-        ask('確定移除管理員 ' + t.dataset.delAdmin + '？', [{ label: '移除', value: true, cls: 'btn-danger' }]).then(function (ok) {
-          if (ok) adminCall('admin.removeAdmin', { email: t.dataset.delAdmin }, '已移除').catch(function () {});
+        ask('確定移除管理員 ' + t.dataset.name + '？', [{ label: '移除', value: true, cls: 'btn-danger' }]).then(function (ok) {
+          if (ok) adminCall('admin.removeAdmin', { discordId: t.dataset.delAdmin }, '已移除').catch(function () {});
         });
       }
     });
@@ -354,15 +404,16 @@
 
   /* ---------------- 啟動 ---------------- */
 
-  $('btn-logout').onclick = logout;
+  $('btn-logout').onclick = function () { logout(); };
+  $('btn-login').onclick = startLogin;
   $('btn-draw').onclick = doDraw;
   $('btn-toggle-admin').onclick = toggleAdmin;
   bindAdmin();
 
-  if (/PASTE_/.test(CFG.GOOGLE_CLIENT_ID + CFG.API_URL)) {
-    showView('login');
-    $('google-btn').textContent = '⚠️ 尚未設定 config.js（GOOGLE_CLIENT_ID / API_URL）';
-  } else {
-    initGoogle();
+  if (/PASTE_/.test(CFG.DISCORD_CLIENT_ID + CFG.API_URL)) {
+    showLogin('⚠️ 尚未設定 config.js（DISCORD_CLIENT_ID / API_URL）');
+    $('btn-login').disabled = true;
+  } else if (!handleOAuthCallback()) {
+    if (getToken()) loadMe(); else showLogin();
   }
 })();
