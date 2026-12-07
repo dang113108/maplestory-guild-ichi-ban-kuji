@@ -1,0 +1,38 @@
+/* ------------------------------------------------------------------ */
+/* 權限                                                                 */
+/* ------------------------------------------------------------------ */
+
+function isOwner_(user) {
+  return user.id === String(CONFIG.OWNER_DISCORD_ID);
+}
+
+function permsFor_(user, eventId) {
+  if (isOwner_(user)) return { owner: true, prize: true, access: true, any: true };
+  var row = findRow_(SHEETS.EVENT_ADMINS, function (r) { return r.eventId === eventId && r.discordId === user.id; });
+  var prize = !!(row && row.canPrize === true);
+  var access = !!(row && row.canAccess === true);
+  return { owner: false, prize: prize, access: access, any: prize || access };
+}
+
+function requirePerm_(user, eventId, kind) {
+  var ev = requireEvent_(eventId);
+  var perms = permsFor_(user, ev.id);
+  if (kind === 'any' ? !perms.any : !perms[kind]) throw apiError_('FORBIDDEN', '你沒有這個活動的此項權限');
+  return { ev: ev, perms: perms };
+}
+
+/** 能管理登入憑證的人：擁有者，或擁有者指派的全站「登入管理員」 */
+function canManageSessions_(user) {
+  if (isOwner_(user)) return true;
+  return !!findRow_(SHEETS.SESSION_ADMINS, function (r) { return r.discordId === user.id; });
+}
+
+function requireOwner_(user) {
+  if (!isOwner_(user)) throw apiError_('FORBIDDEN', '只有擁有者可以執行');
+}
+
+function hasEventRole_(roles, ev) {
+  var allowed = parseRoles_(ev.allowedRoles);
+  if (!allowed.length) return true; // 未設定身分組 = 伺服器成員都可以參加
+  return allowed.some(function (r) { return roles.indexOf(r.id) >= 0; });
+}

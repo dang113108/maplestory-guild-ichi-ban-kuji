@@ -241,3 +241,52 @@ a.btn { text-decoration: none; display: inline-block; }
 .pager { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
 .public-log { list-style: none; padding: 0; margin: 0; }
 .public-log li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+
+/* ---------- 按鈕執行中 ---------- */
+.btn.is-busy { position: relative; color: transparent !important; pointer-events: none; }
+.btn.is-busy::after {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 1em; height: 1em; margin: -.5em 0 0 -.5em;
+  border: 2px solid currentColor; border-color: #fff8 #fff8 #fff #fff; border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+.btn:not(.btn-primary):not(.btn-danger):not(.btn-discord).is-busy::after { border-color: var(--border) var(--border) var(--primary) var(--primary); }
+.is-loading { opacity: .5; pointer-events: none; transition: opacity .15s; }
+
+/* ---------- 未儲存 ---------- */
+.unsaved { color: var(--danger); font-size: .85rem; margin-left: 10px; align-self: center; }
+.unsaved::before { content: '● '; }
+.tab.dirty::after { content: ' ●'; color: var(--danger); }
+.tab.active.dirty::after { color: #fff; }
+
+/* ---------- 可見對象、分區 ---------- */
+.tab-meta { margin: -4px 0 12px; }
+.visible-to { font-size: .8rem; color: var(--muted); }
+.visible-to .badge { font-size: .7rem; }
+.admin-section { padding: 4px 0 16px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.admin-section:last-child { border-bottom: 0; }
+.admin-section h3 { margin: 8px 0 10px; }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* ---------- 身分組 ---------- */
+.role-pick { list-style: none; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
+.role-pick label { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.role-pick label:has(input:checked) { border-color: var(--primary); background: #fff3e3; }
+.role-dot { width: 10px; height: 10px; border-radius: 50%; background: #99aab5; flex: none; }
+.role-list li { gap: 10px; }
+.role-label { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; flex: 1; min-width: 0; }
+
+/* ---------- 預覽 ---------- */
+.preview-banner {
+  position: sticky; top: 8px; z-index: 5;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  background: #3a2a1a; color: #fff; padding: 10px 16px; border-radius: var(--radius); margin-bottom: 16px;
+}
+
+/* ---------- Log ---------- */
+.log-filter select { min-width: 160px; }
+.logs td { vertical-align: top; }
+.logs details.raw { margin-top: 4px; }
+.logs details.raw summary { font-size: .8rem; color: var(--muted); }
+.nowrap { white-space: nowrap; }
+.pager { align-items: center; }

@@ -1,0 +1,239 @@
+/* ------------------------------------------------------------------ */
+/* 活動管理                                                             */
+/* ------------------------------------------------------------------ */
+
+function getEventAdminData_(user, eventId) {
+  var ctx = requirePerm_(user, eventId, 'any');
+  var ev = ctx.ev, perms = ctx.perms;
+  var data = {
+    event: Object.assign(publicEvent_(ev, eventStatus_(ev, Date.now())), {
+      allowedRoles: parseRoles_(ev.allowedRoles),
+      closed: ev.closed === true,
+    }),
+    perms: { prize: perms.prize, access: perms.access },
+    prizes: prizeSummary_(ev.id),
+    draws: readRows_(SHEETS.DRAWS).filter(function (d) { return d.eventId === ev.id; }).map(serializeDraw_).reverse(),
+    admins: listEventAdmins_(ev.id),
+  };
+  if (perms.access) {
+    data.users = listUsers_();
+    data.logs = readLogs_(function (l) { return l.eventId === ev.id; }, 0);
+    data.guildRoles = guildRoles_(); // 沒有設定 Bot 時為 null，前端改用手動輸入身分組 ID
+  }
+  return data;
+}
+
+/**
+ * 伺服器的身分組清單（名稱、顏色）。
+ * 一般登入只拿得到「自己有哪些身分組 ID」，要拿到名稱必須用 Bot：
+ * 指令碼屬性設定 DISCORD_BOT_TOKEN，且該 Bot 已加入伺服器（不需要任何權限）。沒設定就回傳 null。
+ */
+function guildRoles_() {
+  var token = PropertiesService.getScriptProperties().getProperty('DISCORD_BOT_TOKEN');
+  if (!token) return null;
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get('groles');
+  if (hit) {
+    try { return JSON.parse(hit); } catch (e) { /* 重新抓 */ }
+  }
+  var res = discordFetch_(DISCORD_API + '/guilds/' + CONFIG.GUILD_ID + '/roles', { headers: { Authorization: 'Bot ' + token } });
+  if (res.status !== 200 || !Array.isArray(res.body)) return null;
+  var guildId = String(CONFIG.GUILD_ID);
+  var roles = res.body
+    .filter(function (r) { return r && DISCORD_ID_RE.test(String(r.id)) && String(r.id) !== guildId && !r.managed; }) // 排除 @everyone 與 Bot 專用身分組
+    .sort(function (a, b) { return (b.position || 0) - (a.position || 0); })
+    .map(function (r) { return { id: String(r.id), name: clip_(cleanText_(r.name), 100), color: Math.max(0, Math.floor(Number(r.color) || 0)) }; });
+  cache.put('groles', JSON.stringify(roles), 300);
+  return roles;
+}
+
+/** 分頁讀取 log：活動的 log 需要該活動的權限管理；全域（eventId 空）需要擁有者，並可用 filter 篩選 */
+function listLogs_(user, eventId, offset, filter) {
+  offset = Math.max(0, Math.floor(Number(offset) || 0));
+  if (!eventId) {
+    requireOwner_(user);
+    var f = filter && typeof filter === 'object' ? filter : {};
+    var fEvent = String(f.eventId || ''); // '' = 全部、'-' = 不屬於任何活動的全站操作
+    var fActor = String(f.actorId || '');
+    var fActions = Array.isArray(f.actions) ? f.actions.slice(0, 30).map(String) : [];
+    return readLogs_(function (l) {
+      if (fEvent === '-' ? l.eventId !== '' : (fEvent && l.eventId !== fEvent)) return false;
+      if (fActor && l.actorId !== fActor) return false;
+      if (fActions.length && fActions.indexOf(l.action) < 0) return false;
+      return true;
+    }, offset);
+  }
+  var ev = requirePerm_(user, eventId, 'access').ev;
+  return readLogs_(function (l) { return l.eventId === ev.id; }, offset);
+}
+
+function updateEvent_(user, p) {
+  var fields = validateEventFields_(p);
+  return withLock_(function () {
+    var ev = requirePerm_(user, p.eventId, 'prize').ev;
+    var before = { name: ev.name, description: ev.description, coverUrl: ev.coverUrl, startAt: iso_(ev.startAt), endAt: iso_(ev.endAt) };
+    setCells_(SHEETS.EVENTS, ev._row, {
+      name: fields.name, description: fields.description, coverUrl: fields.coverUrl, startAt: fields.startAt, endAt: fields.endAt,
+    });
+    log_(user, ev.id, 'event.update', {
+      before: before,
+      after: { name: fields.name, description: fields.description, coverUrl: fields.coverUrl, startAt: iso_(fields.startAt), endAt: iso_(fields.endAt) },
+    });
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
+function savePrize_(user, p) {
+  var tier = str_(p.tier, LIMITS.tier, '賞別');
+  var name = str_(p.name, LIMITS.prizeName, '獎品名稱');
+  var remaining = int_(p.remaining, 0, LIMITS.maxRemaining, '剩餘數量');
+  var imageUrl = url_(p.imageUrl, '圖片網址');
+
+  return withLock_(function () {
+    var ev = requirePerm_(user, p.eventId, 'prize').ev;
+    if (p.prizeId) {
+      var row = findRow_(SHEETS.PRIZES, function (r) { return r.id === String(p.prizeId) && r.eventId === ev.id; });
+      if (!row) throw apiError_('NOT_FOUND', '找不到這個獎品');
+      setCells_(SHEETS.PRIZES, row._row, { tier: tier, name: name, remaining: remaining, imageUrl: imageUrl });
+      log_(user, ev.id, 'prize.update', {
+        prizeId: row.id,
+        before: { tier: row.tier, name: row.name, remaining: row.remaining, imageUrl: row.imageUrl },
+        after: { tier: tier, name: name, remaining: remaining, imageUrl: imageUrl },
+      });
+    } else {
+      var count = readRows_(SHEETS.PRIZES).filter(function (r) { return r.eventId === ev.id; }).length;
+      if (count >= LIMITS.maxPrizes) throw apiError_('BAD_REQUEST', '獎品種類太多了');
+      var id = Utilities.getUuid();
+      appendObject_(SHEETS.PRIZES, { id: id, eventId: ev.id, tier: tier, name: name, remaining: remaining, imageUrl: imageUrl });
+      log_(user, ev.id, 'prize.create', { prizeId: id, tier: tier, name: name, remaining: remaining, imageUrl: imageUrl });
+    }
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
+function deletePrize_(user, eventId, prizeId) {
+  return withLock_(function () {
+    var ev = requirePerm_(user, eventId, 'prize').ev;
+    var row = findRow_(SHEETS.PRIZES, function (r) { return r.id === String(prizeId) && r.eventId === ev.id; });
+    if (!row) throw apiError_('NOT_FOUND', '找不到這個獎品');
+    getSheet_(SHEETS.PRIZES).deleteRow(row._row);
+    invalidateCache_();
+    log_(user, ev.id, 'prize.delete', { prizeId: row.id, tier: row.tier, name: row.name, remaining: row.remaining });
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
+/** 刪除一筆抽獎紀錄，讓這個人可以重抽；restock = true 時把獎品放回籤池 */
+function deleteDraw_(user, eventId, drawId, restock) {
+  return withLock_(function () {
+    var ev = requirePerm_(user, eventId, 'prize').ev;
+    var row = findRow_(SHEETS.DRAWS, function (r) { return r.id === String(drawId) && r.eventId === ev.id; });
+    if (!row) throw apiError_('NOT_FOUND', '找不到這筆紀錄');
+    // 防止管理員刪掉自己的紀錄重抽（擁有者也一樣）
+    if (row.discordId === user.id) throw apiError_('FORBIDDEN', '不能刪除自己的抽獎紀錄，請由其他管理員處理');
+    var restocked = false;
+    if (restock) {
+      var prize = findRow_(SHEETS.PRIZES, function (r) { return r.id === row.prizeId && r.eventId === ev.id; });
+      if (prize) {
+        setCell_(SHEETS.PRIZES, prize._row, 'remaining', (Number(prize.remaining) || 0) + 1);
+        restocked = true;
+      }
+    }
+    getSheet_(SHEETS.DRAWS).deleteRow(row._row);
+    invalidateCache_();
+    log_(user, ev.id, 'draw.delete', { draw: serializeDraw_(row), restocked: restocked });
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
+/** 清空活動所有抽獎紀錄；restock = true 時把抽出的獎品全部放回籤池 */
+function resetDraws_(user, eventId, restock) {
+  return withLock_(function () {
+    var ev = requirePerm_(user, eventId, 'prize').ev;
+    // 操作者自己的紀錄不會被清掉（避免藉全部重來洗掉自己的結果），要刪只能請其他管理員
+    var draws = readRows_(SHEETS.DRAWS).filter(function (d) { return d.eventId === ev.id && d.discordId !== user.id; });
+    if (restock) {
+      var back = {};
+      draws.forEach(function (d) { back[d.prizeId] = (back[d.prizeId] || 0) + 1; });
+      readRows_(SHEETS.PRIZES).forEach(function (p) {
+        if (p.eventId === ev.id && back[p.id]) setCell_(SHEETS.PRIZES, p._row, 'remaining', (Number(p.remaining) || 0) + back[p.id]);
+      });
+    }
+    var sh = getSheet_(SHEETS.DRAWS);
+    draws.slice().sort(function (a, b) { return b._row - a._row; }).forEach(function (d) { sh.deleteRow(d._row); });
+    invalidateCache_();
+    // 每筆被清掉的紀錄各寫一行 log，避免單格字數上限截斷證據
+    log_(user, ev.id, 'draws.reset', { count: draws.length, restock: restock });
+    draws.forEach(function (d) { log_(user, ev.id, 'draws.reset.item', { draw: serializeDraw_(d), restock: restock }); });
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
+function setEventClosed_(user, eventId, closed) {
+  return withLock_(function () {
+    var ev = requirePerm_(user, eventId, 'access').ev;
+    setCell_(SHEETS.EVENTS, ev._row, 'closed', closed);
+    log_(user, ev.id, closed ? 'event.close' : 'event.reopen', {});
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
+function setEventRoles_(user, eventId, roles) {
+  if (!Array.isArray(roles) || roles.length > LIMITS.maxRoles) throw apiError_('BAD_REQUEST', '身分組格式錯誤');
+  var clean = [];
+  roles.forEach(function (r) {
+    var id = String(r && r.id || '').trim();
+    if (!DISCORD_ID_RE.test(id)) throw apiError_('BAD_REQUEST', '身分組 ID 格式不正確：' + clip_(id, 30));
+    if (clean.some(function (c) { return c.id === id; })) return;
+    clean.push({ id: id, label: clip_(cleanText_(r.label), LIMITS.roleLabel) || id });
+  });
+  // 有 Bot 時以伺服器上的真實名稱為準
+  var gr = guildRoles_();
+  if (gr) {
+    clean.forEach(function (c) {
+      var g = gr.filter(function (x) { return x.id === c.id; })[0];
+      if (g) c.label = clip_(g.name, LIMITS.roleLabel);
+    });
+  }
+  return withLock_(function () {
+    var ev = requirePerm_(user, eventId, 'access').ev;
+    var before = parseRoles_(ev.allowedRoles);
+    setCell_(SHEETS.EVENTS, ev._row, 'allowedRoles', JSON.stringify(clean));
+    log_(user, ev.id, 'event.setRoles', { before: before, after: clean });
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
+/** 新增／修改／移除活動管理員（兩種權限都取消 = 移除） */
+function saveEventAdmin_(user, p) {
+  var target = String(p.discordId || '').trim();
+  if (!DISCORD_ID_RE.test(target)) throw apiError_('BAD_REQUEST', 'Discord user ID 格式不正確');
+  if (target === String(CONFIG.OWNER_DISCORD_ID)) throw apiError_('BAD_REQUEST', '擁有者的權限不能修改');
+  if (target === user.id && !isOwner_(user)) throw apiError_('BAD_REQUEST', '不能修改自己的權限');
+  var canPrize = p.canPrize === true, canAccess = p.canAccess === true;
+
+  return withLock_(function () {
+    var ctx = requirePerm_(user, p.eventId, 'access');
+    var ev = ctx.ev;
+    var row = findRow_(SHEETS.EVENT_ADMINS, function (r) { return r.eventId === ev.id && r.discordId === target; });
+    var before = row ? { canPrize: row.canPrize === true, canAccess: row.canAccess === true } : null;
+    // 只能給予／拿掉「自己也擁有」的權限：只有權限管理的人不能動別人的獎項權限，
+    // 避免透過分身或同夥把獎項權限拿到手
+    var prevPrize = !!(before && before.canPrize);
+    if (prevPrize !== canPrize && !ctx.perms.prize) {
+      throw apiError_('FORBIDDEN', '你沒有獎項權限，不能給予或移除別人的獎項權限');
+    }
+    var sh = getSheet_(SHEETS.EVENT_ADMINS);
+    if (!canPrize && !canAccess) {
+      if (row) { sh.deleteRow(row._row); invalidateCache_(); }
+    } else if (row) {
+      setCells_(SHEETS.EVENT_ADMINS, row._row, { canPrize: canPrize, canAccess: canAccess });
+    } else {
+      appendObject_(SHEETS.EVENT_ADMINS, {
+        eventId: ev.id, discordId: target, name: userName_(target), canPrize: canPrize, canAccess: canAccess, addedBy: user.id, addedAt: new Date(),
+      });
+    }
+    log_(user, ev.id, 'eventAdmin.save', { target: target, targetName: userName_(target), before: before, after: { canPrize: canPrize, canAccess: canAccess } });
+    return getEventAdminData_(user, ev.id);
+  });
+}

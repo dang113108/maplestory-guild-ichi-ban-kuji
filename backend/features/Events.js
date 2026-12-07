@@ -1,0 +1,176 @@
+/* ------------------------------------------------------------------ */
+/* 活動（一般使用者）                                                    */
+/* ------------------------------------------------------------------ */
+
+function eventStatus_(ev, now) {
+  if (ev.closed === true) return 'closed';
+  if (!(ev.startAt instanceof Date) || !(ev.endAt instanceof Date)) return 'closed';
+  if (now < ev.startAt.getTime()) return 'upcoming';
+  if (now >= ev.endAt.getTime()) return 'ended';
+  return 'open';
+}
+
+function listEvents_(user) {
+  var now = Date.now();
+  var myDraws = {};
+  readRows_(SHEETS.DRAWS).forEach(function (d) { if (d.discordId === user.id) myDraws[d.eventId] = d; });
+
+  return readRows_(SHEETS.EVENTS)
+    .map(function (ev) {
+      var perms = permsFor_(user, ev.id);
+      var hasRole = hasEventRole_(user.roles, ev);
+      if (!hasRole && !perms.any) return null; // 沒資格的活動不顯示
+      var status = eventStatus_(ev, now);
+      var d = myDraws[ev.id];
+      return {
+        id: ev.id,
+        name: ev.name,
+        description: ev.description,
+        coverUrl: ev.coverUrl,
+        startAt: iso_(ev.startAt),
+        endAt: iso_(ev.endAt),
+        status: status,
+        canEnter: (status !== 'upcoming' && hasRole) || perms.any,
+        hasRole: hasRole,
+        isAdmin: perms.any,
+        admins: listEventAdmins_(ev.id),
+        myDraw: d ? { tier: d.tier, prizeName: d.prizeName } : null,
+      };
+    })
+    .filter(Boolean)
+    .sort(function (a, b) { return String(b.startAt).localeCompare(String(a.startAt)); });
+}
+
+function getEvent_(user, eventId) {
+  var ev = requireEvent_(eventId);
+  var perms = permsFor_(user, ev.id);
+  var status = eventStatus_(ev, Date.now());
+  var hasRole = hasEventRole_(user.roles, ev);
+  if (!perms.any) {
+    if (!hasRole) throw apiError_('FORBIDDEN', '你沒有參加這個活動的資格');
+    // 尚未開始：不能進入。已結束／已關閉：可唯讀查看結果與公開紀錄（不能抽，抽獎另有檢查）
+    if (status === 'upcoming') throw apiError_('EVENT_CLOSED', statusMessage_(status));
+  }
+  var myDraw = findRow_(SHEETS.DRAWS, function (d) { return d.eventId === ev.id && d.discordId === user.id; });
+  return {
+    event: publicEvent_(ev, status),
+    prizes: prizeSummary_(ev.id),
+    admins: listEventAdmins_(ev.id),
+    myDraw: myDraw ? serializeDraw_(myDraw) : null,
+    canDraw: status === 'open' && hasRole && !myDraw,
+    hasRole: hasRole,
+    perms: { prize: perms.prize, access: perms.access },
+    publicLog: publicLog_(ev.id, 0),
+    // 公開每個人的抽獎結果（不含 Discord ID）
+    publicDraws: readRows_(SHEETS.DRAWS)
+      .filter(function (d) { return d.eventId === ev.id; })
+      .map(function (d) { return { time: iso_(d.time), name: d.name, tier: d.tier, prizeName: d.prizeName }; })
+      .reverse(),
+  };
+}
+
+/** 公開的公平性變更紀錄（所有參加者可見）：分頁、可翻到最舊，detail 會移除 Discord ID 與身分組 ID */
+function publicLog_(eventId, offset) {
+  var page = readLogs_(function (l) { return l.eventId === eventId && PUBLIC_LOG_ACTIONS.indexOf(l.action) >= 0; }, offset || 0);
+  page.items = page.items.map(function (l) {
+    return { time: l.time, actorName: l.actorName, action: l.action, detail: sanitizePublicDetail_(l.detail) };
+  });
+  return page;
+}
+
+function getPublicLogPage_(user, eventId, offset) {
+  getEvent_(user, eventId); // 套用和進入活動相同的權限檢查
+  return publicLog_(String(eventId), Math.max(0, Math.floor(Number(offset) || 0)));
+}
+
+/** 公開前移除 detail 裡的 ID 類欄位；身分組只留名稱 */
+function sanitizePublicDetail_(json) {
+  var d;
+  try { d = JSON.parse(json || '{}'); } catch (e) { return '{}'; }
+  var strip = function (o) {
+    if (Array.isArray(o)) return o.map(strip);
+    if (o && typeof o === 'object') {
+      var out = {};
+      Object.keys(o).forEach(function (k) {
+        if (/^(discordId|actorId|target|drawId|prizeId|jti|eventId|id)$/.test(k)) return;
+        out[k] = strip(o[k]);
+      });
+      return out;
+    }
+    return o;
+  };
+  return JSON.stringify(strip(d));
+}
+
+function drawEvent_(user, eventId) {
+  var ev = requireEvent_(eventId);
+  if (eventStatus_(ev, Date.now()) !== 'open') throw apiError_('EVENT_CLOSED', statusMessage_(eventStatus_(ev, Date.now())));
+  if (!hasEventRole_(user.roles, ev)) throw apiError_('FORBIDDEN', '你沒有參加這個活動的資格');
+
+  // 不需要鎖的便宜檢查先做，避免無效請求去打 Discord 或搶鎖
+  if (findRow_(SHEETS.DRAWS, function (d) { return d.eventId === ev.id && d.discordId === user.id; })) {
+    throw apiError_('ALREADY_DRAWN', '你已經抽過這個活動了');
+  }
+  var left = 0;
+  readRows_(SHEETS.PRIZES).forEach(function (p) { if (p.eventId === ev.id) left += Math.max(0, Number(p.remaining) || 0); });
+  if (left <= 0) throw apiError_('SOLD_OUT', '獎品已全部抽完');
+  rateLimit_('draw:' + user.id, 1, RATE.drawCooldownSec, '請稍等幾秒再試');
+
+  // 用 Discord 即時重新檢查身分組（避免登入後被移除身分組仍能抽）
+  if (!hasEventRole_(recheckMember_(user, 0), ev)) throw apiError_('FORBIDDEN', '你目前沒有參加這個活動所需的身分組');
+
+  return withLock_(function () {
+    // 取得鎖之後重新讀取，確保活動狀態與庫存是最新的
+    invalidateCache_();
+    var fresh = requireEvent_(eventId);
+    var status = eventStatus_(fresh, Date.now());
+    if (status !== 'open') throw apiError_('EVENT_CLOSED', statusMessage_(status));
+    if (findRow_(SHEETS.DRAWS, function (d) { return d.eventId === fresh.id && d.discordId === user.id; })) {
+      throw apiError_('ALREADY_DRAWN', '你已經抽過這個活動了');
+    }
+
+    var prizes = readRows_(SHEETS.PRIZES).filter(function (p) { return p.eventId === fresh.id; });
+    var pool = 0;
+    prizes.forEach(function (p) { pool += Math.max(0, Number(p.remaining) || 0); });
+    if (pool <= 0) throw apiError_('SOLD_OUT', '獎品已全部抽完');
+
+    // 一番賞：每張剩下的籤機率相同 → 從籤池中均勻抽一張
+    var ticket = secureRandomInt_(pool);
+    var picked = null;
+    for (var i = 0; i < prizes.length; i++) {
+      ticket -= Math.max(0, Number(prizes[i].remaining) || 0);
+      if (ticket < 0) { picked = prizes[i]; break; }
+    }
+
+    var newRemaining = Number(picked.remaining) - 1;
+    setCell_(SHEETS.PRIZES, picked._row, 'remaining', newRemaining);
+    var record = {
+      id: Utilities.getUuid(),
+      eventId: fresh.id,
+      time: new Date(),
+      discordId: user.id,
+      name: user.name,
+      prizeId: picked.id,
+      tier: picked.tier,
+      prizeName: picked.name,
+    };
+    appendObject_(SHEETS.DRAWS, record);
+    log_(user, fresh.id, 'draw', { drawId: record.id, prizeId: picked.id, tier: picked.tier, prizeName: picked.name, poolBefore: pool });
+
+    // 用鎖內已讀到的獎品資料算回傳值（Draws 因剛寫入需要重讀一次）
+    var drawn = {};
+    readRows_(SHEETS.DRAWS).forEach(function (d) { if (d.eventId === fresh.id) drawn[d.prizeId] = (drawn[d.prizeId] || 0) + 1; });
+    return {
+      draw: serializeDraw_(record),
+      imageUrl: picked.imageUrl || '',
+      prizes: prizes.map(function (p) {
+        var rem = p === picked ? newRemaining : Math.max(0, Number(p.remaining) || 0);
+        return { id: p.id, tier: p.tier, name: p.name, remaining: rem, total: rem + (drawn[p.id] || 0), imageUrl: p.imageUrl || '' };
+      }),
+    };
+  }, '抽獎人數眾多，請稍後再試');
+}
+
+function statusMessage_(status) {
+  return { upcoming: '活動尚未開始', ended: '活動已結束', closed: '活動已關閉' }[status] || '活動目前不開放';
+}

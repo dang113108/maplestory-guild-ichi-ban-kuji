@@ -5,6 +5,7 @@
  *   DISCORD_CLIENT_SECRET   Discord Application 的 Client Secret（手動新增）
  *   SESSION_SECRET          執行 setup() 時自動產生
  *   SPREADSHEET_ID          執行 setup() 時自動記錄（綁定的這份試算表）
+ *   DISCORD_BOT_TOKEN       （選填）Bot token，用來讀取伺服器身分組名稱；Bot 需加入伺服器，不需要任何權限
  *
  * 各活動可參加的身分組，改由後台「權限管理」設定，不再寫在這裡。
  */
