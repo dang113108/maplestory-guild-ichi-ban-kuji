@@ -83,6 +83,23 @@ function updateEvent_(user, p) {
   });
 }
 
+/** 設定活動外觀（各部位的圖片網址）；需要獎項權限 */
+function setEventTheme_(user, eventId, theme) {
+  var src = theme && typeof theme === 'object' ? theme : {};
+  var clean = {};
+  THEME_KEYS.forEach(function (k) {
+    var v = url_(src[k], '圖片網址');
+    if (v) clean[k] = v;
+  });
+  return withLock_(function () {
+    var ev = requirePerm_(user, eventId, 'prize').ev;
+    var before = parseTheme_(ev.theme);
+    setCell_(SHEETS.EVENTS, ev._row, 'theme', JSON.stringify(clean));
+    log_(user, ev.id, 'event.setTheme', { before: before, after: clean });
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
 function savePrize_(user, p) {
   var tier = str_(p.tier, LIMITS.tier, '賞別');
   var name = str_(p.name, LIMITS.prizeName, '獎品名稱');

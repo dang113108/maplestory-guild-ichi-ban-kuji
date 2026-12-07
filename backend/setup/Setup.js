@@ -16,8 +16,12 @@ function setup() {
     var sh = ss.getSheetByName(def.name);
     // 舊版（欄位不同）的表先改名保留，不刪資料
     if (sh) {
-      var cur = sh.getRange(1, 1, 1, sh.getLastColumn() || 1).getValues()[0].join('|');
-      if (cur !== def.headers.join('|') && sh.getLastRow() > 0) {
+      var curCells = sh.getRange(1, 1, 1, sh.getLastColumn() || 1).getValues()[0].map(String);
+      while (curCells.length && curCells[curCells.length - 1] === '') curCells.pop(); // 去掉尾端的空白標題
+      var cur = curCells.join('|');
+      // 只是在最後面新增欄位（例如 Events 加上 theme）：直接補上標題，資料不動
+      var appendedOnly = def.headers.join('|').indexOf(cur + '|') === 0;
+      if (cur !== def.headers.join('|') && sh.getLastRow() > 0 && !appendedOnly) {
         sh.setName(def.name + '_old_' + stamp);
         sh = null;
       }

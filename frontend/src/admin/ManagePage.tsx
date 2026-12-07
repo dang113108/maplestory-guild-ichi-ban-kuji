@@ -1,0 +1,108 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, cancelled } from '../api/client';
+import type { AdminData, Me } from '../types';
+import { useUI } from '../ui/AppUI';
+import { PermTag, StatusStamp } from '../ui/controls';
+import { Loading } from '../App';
+import { Workspace, type NavItem } from './kit';
+import { OverviewSection } from './sections/Overview';
+import { InfoSection } from './sections/Info';
+import { PrizesSection } from './sections/Prizes';
+import { LookSection } from './sections/Look';
+import { DrawsSection } from './sections/Draws';
+import { AccessSection } from './sections/Access';
+import { AdminsSection } from './sections/Admins';
+import { LogsSection } from './sections/Logs';
+
+export type AdminCall = (action: string, payload: Record<string, unknown>, okMsg?: string, dirtyKey?: string) => Promise<AdminData>;
+
+export interface SectionProps {
+  data: AdminData;
+  me: Me;
+  call: AdminCall;
+  setData: (d: AdminData) => void;
+}
+
+type SectionKey = 'overview' | 'info' | 'prizes' | 'look' | 'draws' | 'access' | 'admins' | 'logs';
+
+const SECTIONS: { key: SectionKey; label: string; group: string; need: 'any' | 'prize' | 'access' }[] = [
+  { key: 'overview', label: '總覽', group: '活動', need: 'any' },
+  { key: 'info', label: '活動資訊', group: '活動', need: 'prize' },
+  { key: 'look', label: '外觀', group: '活動', need: 'prize' },
+  { key: 'prizes', label: '獎品', group: '獎品與抽獎', need: 'prize' },
+  { key: 'draws', label: '抽獎紀錄', group: '獎品與抽獎', need: 'any' },
+  { key: 'access', label: '開放與資格', group: '權限', need: 'access' },
+  { key: 'admins', label: '管理員', group: '權限', need: 'access' },
+  { key: 'logs', label: '操作紀錄', group: '權限', need: 'access' },
+];
+
+export function ManagePage({ eventId, section, me }: { eventId: string; section: string; me: Me }) {
+  const { toast, showError, confirmLeave, clearDirty } = useUI();
+  const [data, setData] = useState<AdminData | null>(null);
+
+  useEffect(() => {
+    api<AdminData>('event.adminData', { eventId })
+      .then(setData)
+      .catch((e) => {
+        showError(e);
+        if (!/^AUTH_/.test(e.code)) location.hash = `#/event/${eventId}`;
+      });
+  }, [eventId, showError]);
+
+  const call = useCallback<AdminCall>(
+    async (action, payload, okMsg, dirtyKey) => {
+      if (!(await confirmLeave(dirtyKey))) throw cancelled();
+      const d = await api<AdminData>(action, { ...payload, eventId });
+      clearDirty();
+      setData(d);
+      if (okMsg) toast(okMsg);
+      return d;
+    },
+    [confirmLeave, clearDirty, eventId, toast],
+  );
+
+  if (!data) return <Loading />;
+
+  const allowed = SECTIONS.filter((s) => s.need === 'any' || data.perms[s.need]);
+  const active = allowed.find((s) => s.key === section) || allowed[0];
+  const nav: NavItem[] = allowed.map((s) => ({
+    key: s.key,
+    label: s.label,
+    group: s.group,
+    href: `#/event/${eventId}/manage/${s.key}`,
+    note: s.need === 'any' ? undefined : <PermTag kind={s.need} />,
+  }));
+  const props: SectionProps = { data, me, call, setData };
+
+  return (
+    <Workspace
+      kicker={
+        <>
+          <StatusStamp status={data.event.status} /> 活動管理
+        </>
+      }
+      title={data.event.name}
+      nav={nav}
+      active={active.key}
+      actions={
+        <>
+          <a className="btn btn--ghost" href={`#/event/${eventId}/preview`}>
+            以成員身分預覽
+          </a>
+          <a className="btn" href={`#/event/${eventId}`}>
+            前往活動頁
+          </a>
+        </>
+      }
+    >
+      {active.key === 'overview' && <OverviewSection {...props} />}
+      {active.key === 'info' && <InfoSection {...props} />}
+      {active.key === 'look' && <LookSection {...props} />}
+      {active.key === 'prizes' && <PrizesSection {...props} />}
+      {active.key === 'draws' && <DrawsSection {...props} />}
+      {active.key === 'access' && <AccessSection {...props} />}
+      {active.key === 'admins' && <AdminsSection {...props} />}
+      {active.key === 'logs' && <LogsSection {...props} />}
+    </Workspace>
+  );
+}

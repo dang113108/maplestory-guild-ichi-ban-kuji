@@ -4,7 +4,7 @@
 
 var SHEETS = {
   USERS: { name: 'Users', headers: ['discordId', 'name', 'username', 'avatar', 'lastLogin'] },
-  EVENTS: { name: 'Events', headers: ['id', 'name', 'description', 'coverUrl', 'startAt', 'endAt', 'closed', 'allowedRoles', 'createdBy', 'createdAt'] },
+  EVENTS: { name: 'Events', headers: ['id', 'name', 'description', 'coverUrl', 'startAt', 'endAt', 'closed', 'allowedRoles', 'createdBy', 'createdAt', 'theme'] },
   EVENT_ADMINS: { name: 'EventAdmins', headers: ['eventId', 'discordId', 'name', 'canPrize', 'canAccess', 'addedBy', 'addedAt'] },
   DEFAULT_ADMINS: { name: 'DefaultAdmins', headers: ['discordId', 'name', 'canPrize', 'canAccess', 'addedBy', 'addedAt'] },
   PRIZES: { name: 'Prizes', headers: ['id', 'eventId', 'tier', 'name', 'remaining', 'imageUrl'] },
@@ -21,7 +21,7 @@ var RATE = { loginPerMinute: 60, userPerMinute: 60, drawCooldownSec: 3 };
 // 會改變資料的管理操作：執行前會確認操作者仍是 Discord 伺服器成員
 var ADMIN_MUTATIONS = [
   'event.update', 'prize.save', 'prize.delete', 'draw.delete', 'draws.reset',
-  'event.setClosed', 'event.setRoles', 'eventAdmin.save', 'event.create', 'defaultAdmin.save',
+  'event.setClosed', 'event.setRoles', 'event.setTheme', 'eventAdmin.save', 'event.create', 'defaultAdmin.save',
   'sessions.revoke', 'sessions.revokeUser', 'sessionAdmin.save',
 ];
 
@@ -34,4 +34,7 @@ var PUBLIC_LOG_ACTIONS = [
 // 需要確認操作者仍是伺服器成員的唯讀管理端點
 var ADMIN_READS = ['event.adminData', 'logs.list', 'sessions.list', 'owner.data'];
 var DISCORD_ID_RE = /^\d{15,21}$/;
+
+// 活動外觀：每一項都是圖片網址，沒設定就用預設風格（規格見前端「外觀」頁）
+var THEME_KEYS = ['boxNet', 'ticket', 'seal', 'posterHead', 'boardBg'];
 var LIMITS = { name: 60, tier: 20, prizeName: 100, description: 1000, url: 500, roleLabel: 40, maxRoles: 20, maxPrizes: 100, maxRemaining: 100000 };

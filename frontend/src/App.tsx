@@ -1,0 +1,94 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { api, getToken, handleOAuthCallback, logoutRemote, setAuthLostHandler } from './api/client';
+import type { Me } from './types';
+import { AppUIProvider, useUI } from './ui/AppUI';
+import { Masthead } from './pages/Masthead';
+import { LoginPage } from './pages/LoginPage';
+import { EventListPage } from './pages/EventListPage';
+import { EventPage } from './pages/EventPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { SessionsPage } from './pages/SessionsPage';
+// 管理介面只有管理員會用到，分開載入
+const ManagePage = lazy(() => import('./admin/ManagePage').then((m) => ({ default: m.ManagePage })));
+
+type Boot = { kind: 'loading' } | { kind: 'login'; message?: string } | { kind: 'ready'; me: Me };
+
+export function App() {
+  return (
+    <AppUIProvider>
+      <Shell />
+    </AppUIProvider>
+  );
+}
+
+function Shell() {
+  const { route } = useUI();
+  const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
+
+  useEffect(() => {
+    setAuthLostHandler((message) => setBoot({ kind: 'login', message }));
+    let cancelled = false;
+    const loadMe = () =>
+      api<Me>('me')
+        .then((me) => !cancelled && setBoot({ kind: 'ready', me }))
+        .catch((e) => !cancelled && !/^AUTH_/.test(e.code) && setBoot({ kind: 'login', message: e.message }));
+
+    handleOAuthCallback().then((r) => {
+      if (cancelled || r.kind === 'redirecting') return;
+      if (r.kind === 'error') return setBoot({ kind: 'login', message: r.message });
+      if (r.kind === 'ok' || getToken()) return void loadMe();
+      setBoot({ kind: 'login' });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const me = boot.kind === 'ready' ? boot.me : null;
+
+  return (
+    <>
+      <Masthead
+        me={me}
+        onLogout={() => {
+          logoutRemote();
+          setBoot({ kind: 'login' });
+        }}
+      />
+      <main className="main">
+        {boot.kind === 'loading' && <Loading />}
+        {boot.kind === 'login' && <LoginPage message={boot.message} />}
+        {me && <Routes me={me} route={route} />}
+      </main>
+      <footer className="colophon">
+        <span>貓尾草公會</span>
+        <span className="colophon__rule" />
+        <span>每張籤的機率相同・所有變更公開紀錄</span>
+      </footer>
+    </>
+  );
+}
+
+function Routes({ me, route }: { me: Me; route: string }) {
+  const manage = route.match(/^#\/event\/([A-Za-z0-9-]{1,64})\/manage(?:\/(\w+))?$/);
+  if (manage)
+    return (
+      <Suspense fallback={<Loading />}>
+        <ManagePage key={manage[1]} eventId={manage[1]} section={manage[2] || 'overview'} me={me} />
+      </Suspense>
+    );
+  const ev = route.match(/^#\/event\/([A-Za-z0-9-]{1,64})(\/preview)?$/);
+  if (ev) return <EventPage key={route} eventId={ev[1]} me={me} preview={!!ev[2]} />;
+  const settings = route.match(/^#\/settings(?:\/(\w+))?$/);
+  if (settings && me.isOwner) return <SettingsPage me={me} tab={settings[1] || 'create'} />;
+  if (route === '#/sessions' && me.canManageSessions) return <SessionsPage me={me} />;
+  return <EventListPage me={me} />;
+}
+
+export function Loading() {
+  return (
+    <div className="loading" aria-label="載入中">
+      <span className="loading__ticket" />
+    </div>
+  );
+}

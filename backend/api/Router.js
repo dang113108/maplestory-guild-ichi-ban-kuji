@@ -77,6 +77,7 @@ function route_(action, p, user) {
     case 'draws.reset': return resetDraws_(user, p.eventId, p.restock === true);
     case 'event.setClosed': return setEventClosed_(user, p.eventId, p.closed === true);
     case 'event.setRoles': return setEventRoles_(user, p.eventId, p.roles);
+    case 'event.setTheme': return setEventTheme_(user, p.eventId, p.theme);
     case 'eventAdmin.save': return saveEventAdmin_(user, p);
     case 'logs.list': return listLogs_(user, p.eventId, p.offset, p.filter);
 

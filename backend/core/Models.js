@@ -28,7 +28,20 @@ function publicEvent_(ev, status) {
     startAt: iso_(ev.startAt),
     endAt: iso_(ev.endAt),
     status: status,
+    theme: parseTheme_(ev.theme),
   };
+}
+
+/** 活動外觀：只保留已知欄位且是 https 網址的值 */
+function parseTheme_(json) {
+  var t;
+  try { t = JSON.parse(json || '{}'); } catch (e) { t = {}; }
+  var out = {};
+  THEME_KEYS.forEach(function (k) {
+    var v = t && typeof t[k] === 'string' ? t[k] : '';
+    if (/^https:\/\/[^\s"'<>\\]+$/i.test(v)) out[k] = v;
+  });
+  return out;
 }
 
 function listEventAdmins_(eventId) {

@@ -1,0 +1,307 @@
+/* ================================================================== */
+/* 昭和印刷風：牛皮紙、米白紙、墨色、朱紅、藍、芥末黃；網點與套印偏移       */
+/* ================================================================== */
+
+:root {
+  --kraft: #dccaa6;
+  --kraft-deep: #c9b089;
+  --paper: #f6ecd6;
+  --paper-2: #efe2c6;
+  --ink: #211a14;
+  --ink-2: #4a3f33;
+  --ink-3: #7a6c5a;
+  --vermilion: #c8372d;
+  --vermilion-deep: #9e2a22;
+  --indigo: #23395b;
+  --mustard: #d9a521;
+  --pine: #2f6b4f;
+  --plum: #7a3b5e;
+  --sky: #3f7fa6;
+  --cork: #b98a5a;
+
+  --display: 'Dela Gothic One', 'Noto Serif TC', serif;
+  --serif: 'Noto Serif TC', 'Noto Serif CJK TC', 'PMingLiU', serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif;
+
+  --radius: 3px;
+  --shadow: 3px 3px 0 var(--ink);
+  --shadow-soft: 0 1px 0 rgba(33, 26, 20, 0.08), 0 8px 24px -12px rgba(33, 26, 20, 0.35);
+
+  /* 紙纖維雜訊 */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .17 0 0 0 0 .08 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* 網點 */
+  --dots: radial-gradient(circle at 1px 1px, rgba(33, 26, 20, 0.22) 1px, transparent 1.3px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.65;
+  background-color: var(--kraft);
+  background-image: var(--grain), linear-gradient(180deg, #e3d3b2 0%, var(--kraft) 40%, #d5c29c 100%);
+  background-attachment: fixed;
+}
+
+#root {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+a {
+  color: var(--indigo);
+  text-underline-offset: 3px;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--serif);
+  font-weight: 900;
+  line-height: 1.25;
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--mustard);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--mustard);
+  outline-offset: 2px;
+}
+
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 20px 80px;
+}
+
+.muted {
+  color: var(--ink-3);
+}
+.small {
+  font-size: 0.85em;
+}
+.sub {
+  color: var(--ink-3);
+  font-size: 0.82rem;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.grow {
+  flex: 1;
+}
+
+/* 紙張：米白紙＋纖維 */
+.paper {
+  background-color: var(--paper);
+  background-image: var(--grain);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow);
+}
+
+/* 套印偏移字 */
+.misprint {
+  color: var(--ink);
+  text-shadow: 0.04em 0.03em 0 rgba(200, 55, 45, 0.85);
+}
+
+/* ---------------- 報頭 ---------------- */
+
+.masthead {
+  background: var(--paper);
+  background-image: var(--grain);
+  border-bottom: 2px solid var(--ink);
+  position: relative;
+  z-index: 5;
+}
+
+.masthead__inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.masthead__rule {
+  height: 6px;
+  background: repeating-linear-gradient(90deg, var(--vermilion) 0 40px, var(--indigo) 40px 80px, var(--mustard) 80px 120px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.brand__seal {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--vermilion);
+  border-radius: 6px;
+  color: var(--vermilion);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1.05;
+  text-align: center;
+  transform: rotate(-6deg);
+  background: rgba(200, 55, 45, 0.06);
+}
+
+.brand__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.brand__kicker {
+  font-size: 10px;
+  letter-spacing: 0.28em;
+  color: var(--ink-3);
+}
+
+.brand__title {
+  font-family: var(--display);
+  font-size: 26px;
+  letter-spacing: 0.06em;
+  text-shadow: 1.5px 1px 0 rgba(200, 55, 45, 0.8);
+}
+
+.masthead__nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.navlink {
+  border: none;
+  background: none;
+  padding: 6px 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+.navlink:hover {
+  background: rgba(33, 26, 20, 0.07);
+}
+
+.whoami {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 14px;
+  background: #fffaf0;
+}
+.whoami img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+
+.colophon {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: center;
+  padding: 18px 20px 28px;
+  color: var(--ink-2);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+.colophon__rule {
+  width: 60px;
+  height: 1px;
+  background: var(--ink-2);
+}
+
+/* ---------------- 載入中 ---------------- */
+
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 40vh;
+}
+.loading__ticket {
+  width: 64px;
+  height: 42px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow);
+  position: relative;
+  animation: wobble 0.9s ease-in-out infinite;
+}
+.loading__ticket::after {
+  content: '';
+  position: absolute;
+  inset: 40% -2px auto;
+  height: 8px;
+  background: var(--vermilion);
+  transform: rotate(-20deg);
+}
+@keyframes wobble {
+  0%,
+  100% {
+    transform: rotate(-8deg) translateY(0);
+  }
+  50% {
+    transform: rotate(8deg) translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

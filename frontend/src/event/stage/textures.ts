@@ -1,0 +1,329 @@
+import * as THREE from 'three';
+import { netLayout, type FaceName, type Theme, type ThemeKey, type AssetSpec } from '../../theme/spec';
+
+/* ------------------------------------------------------------------ */
+/* 籤箱與籤的貼圖。                                                     */
+/* 預設風格用 canvas 依照展開圖規格畫出來；活動有自訂圖就改用自訂圖。       */
+/* ------------------------------------------------------------------ */
+
+const INK = '#211a14';
+const VERMILION = '#c8372d';
+const CREAM = '#f6ecd6';
+const KRAFT = '#c49663';
+const SERIF = '"Noto Serif TC", "Noto Serif CJK TC", serif';
+
+function makeCanvas(w: number, h: number) {
+  const c = document.createElement('canvas');
+  c.width = Math.round(w);
+  c.height = Math.round(h);
+  return [c, c.getContext('2d')!] as const;
+}
+
+/** 牛皮紙底＋纖維斑點 */
+function kraft(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, base = KRAFT) {
+  ctx.fillStyle = base;
+  ctx.fillRect(x, y, w, h);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < (w * h) / 110; i++) {
+    ctx.fillStyle = rnd() < 0.5 ? `rgba(70,40,15,${rnd() * 0.12})` : `rgba(255,240,210,${rnd() * 0.12})`;
+    ctx.fillRect(x + rnd() * w, y + rnd() * h, 1 + rnd() * 3, 1 + rnd() * 1.5);
+  }
+}
+
+/** 套印偏移的字：先印朱紅，再錯位印墨色 */
+function misprint(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number) {
+  ctx.font = `900 ${size}px ${SERIF}`;
+  ctx.fillStyle = 'rgba(200,55,45,0.85)';
+  ctx.fillText(text, x + size * 0.035, y + size * 0.025);
+  ctx.fillStyle = INK;
+  ctx.fillText(text, x, y);
+}
+
+function clip(s: string, n: number) {
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}
+
+/* ---------------- 預設：籤箱展開圖 ---------------- */
+
+/** 依規格畫出預設的籤箱展開圖（scale 0.5 給 3D 用，1 給下載） */
+export function drawDefaultNet(title: string, scale = 0.5): HTMLCanvasElement {
+  const L = netLayout(scale);
+  const [c, ctx] = makeCanvas(L.width, L.height);
+  const f = L.faces;
+  const u = scale * 400; // 每個 3D 單位的像素
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // 頂面、底面、背面、兩側：牛皮紙
+  kraft(ctx, f.top.x, f.top.y, f.top.w, f.top.h);
+  kraft(ctx, f.bottom.x, f.bottom.y, f.bottom.w, f.bottom.h, '#b98a57');
+  kraft(ctx, f.back.x, f.back.y, f.back.w, f.back.h, '#bd8c58');
+  kraft(ctx, f.left.x, f.left.y, f.left.w, f.left.h, '#bf8f5a');
+  kraft(ctx, f.right.x, f.right.y, f.right.w, f.right.h, '#bf8f5a');
+  kraft(ctx, f.front.x, f.front.y, f.front.w, f.front.h);
+
+  // 頂面：洞口外的印刷圓環
+  const tc = { x: f.top.x + f.top.w / 2, y: f.top.y + f.top.h / 2 };
+  ctx.strokeStyle = VERMILION;
+  ctx.lineWidth = 0.05 * u;
+  ctx.beginPath();
+  ctx.arc(tc.x, tc.y, L.holeR + 0.14 * u, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.font = `900 ${0.16 * u}px ${SERIF}`;
+  ctx.fillText('↓ 一 次 一 張 ↓', tc.x, f.top.y + 0.17 * u);
+
+  // 正面
+  const fr = f.front;
+  ctx.fillStyle = VERMILION;
+  ctx.fillRect(fr.x, fr.y, fr.w, 0.35 * u);
+  ctx.fillStyle = INK;
+  ctx.fillRect(fr.x, fr.y + 0.35 * u, fr.w, 0.02 * u);
+  ctx.font = `900 ${0.23 * u}px ${SERIF}`;
+  ctx.fillStyle = CREAM;
+  ctx.fillText('一番賞', fr.x + fr.w / 2, fr.y + 0.185 * u);
+  ctx.fillStyle = INK;
+  ctx.fillRect(fr.x, fr.y + fr.h - 0.24 * u, fr.w, 0.015 * u);
+  ctx.font = `600 ${0.085 * u}px ${SERIF}`;
+  ctx.fillText(clip(title, 18), fr.x + fr.w / 2, fr.y + fr.h - 0.12 * u);
+  // 透明窗
+  const w = L.win;
+  ctx.clearRect(w.x, w.y, w.w, w.h);
+  ctx.fillStyle = 'rgba(255,248,235,0.07)';
+  ctx.fillRect(w.x, w.y, w.w, w.h);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 0.015 * u;
+  ctx.strokeRect(w.x, w.y, w.w, w.h);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.beginPath();
+  ctx.moveTo(w.x + 0.07 * u, w.y + 0.025 * u);
+  ctx.lineTo(w.x + 0.27 * u, w.y + 0.025 * u);
+  ctx.lineTo(w.x + 0.025 * u, w.y + 0.27 * u);
+  ctx.lineTo(w.x + 0.025 * u, w.y + 0.07 * u);
+  ctx.closePath();
+  ctx.fill();
+
+  // 兩側：直排大字＋圓章
+  for (const s of [f.left, f.right]) {
+    ctx.fillStyle = INK;
+    ctx.fillRect(s.x + 0.07 * u, s.y + 0.07 * u, s.w - 0.14 * u, 0.015 * u);
+    ctx.fillRect(s.x + 0.07 * u, s.y + s.h - 0.085 * u, s.w - 0.14 * u, 0.015 * u);
+    ['抽', '籤', '箱'].forEach((ch, i) => misprint(ctx, ch, s.x + s.w / 2, s.y + 0.36 * u + i * 0.42 * u, 0.36 * u));
+    const cx = s.x + s.w - 0.27 * u;
+    const cy = s.y + s.h - 0.3 * u;
+    ctx.strokeStyle = VERMILION;
+    ctx.lineWidth = 0.02 * u;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 0.13 * u, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = VERMILION;
+    ctx.font = `900 ${0.095 * u}px ${SERIF}`;
+    ctx.fillText('貓尾', cx, cy - 0.05 * u);
+    ctx.fillText('草印', cx, cy + 0.055 * u);
+  }
+
+  // 背面
+  const bk = f.back;
+  misprint(ctx, '公會一番賞', bk.x + bk.w / 2, bk.y + bk.h / 2 - 0.1 * u, 0.34 * u);
+  ctx.font = `600 ${0.09 * u}px ${SERIF}`;
+  ctx.fillStyle = INK;
+  ctx.fillText('— 每張籤機率相同 —', bk.x + bk.w / 2, bk.y + bk.h / 2 + 0.22 * u);
+
+  return c;
+}
+
+/** 預設的籤面 */
+export function drawDefaultTicket(scale = 0.4): HTMLCanvasElement {
+  const W = 680 * scale;
+  const H = 440 * scale;
+  const [c, ctx] = makeCanvas(W, H);
+  ctx.fillStyle = CREAM;
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate(-0.5);
+  ctx.fillStyle = VERMILION;
+  ctx.fillRect(-W, -H * 0.1, W * 2, H * 0.2);
+  ctx.restore();
+  ctx.setLineDash([W * 0.025, W * 0.025]);
+  ctx.strokeStyle = 'rgba(33,26,20,0.45)';
+  ctx.lineWidth = W * 0.012;
+  ctx.beginPath();
+  ctx.moveTo(W / 2, 0);
+  ctx.lineTo(W / 2, H);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = W * 0.024;
+  ctx.strokeRect(0, 0, W, H);
+  return c;
+}
+
+/* ---------------- 規格範本（給 AI 或設計者參考） ---------------- */
+
+const FACE_LABEL: Record<FaceName, string> = { top: '頂面', left: '左側', front: '正面', right: '右側', back: '背面', bottom: '底面' };
+
+/** 展開圖的規格範本：摺線、尺寸、抽籤孔、建議透明窗 */
+export function drawNetGuide(): HTMLCanvasElement {
+  const L = netLayout(1);
+  const [c, ctx] = makeCanvas(L.width, L.height);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, L.width, L.height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  (Object.keys(L.faces) as FaceName[]).forEach((k, i) => {
+    const r = L.faces[k];
+    ctx.fillStyle = ['#fde9e4', '#e7eef8', '#fff6dc', '#e7eef8', '#eaf4ec', '#f1ece4'][i];
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = '#555';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([24, 14]);
+    ctx.strokeRect(r.x, r.y, r.w, r.h);
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#333';
+    ctx.font = `700 ${Math.min(r.w, r.h) * 0.16}px sans-serif`;
+    ctx.fillText(FACE_LABEL[k], r.x + r.w / 2, r.y + r.h / 2 - Math.min(r.w, r.h) * 0.1);
+    ctx.font = `400 ${Math.min(r.w, r.h) * 0.075}px sans-serif`;
+    ctx.fillText(`${r.w} × ${r.h} px`, r.x + r.w / 2, r.y + r.h / 2 + Math.min(r.w, r.h) * 0.08);
+  });
+  const t = L.faces.top;
+  ctx.strokeStyle = '#c8372d';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(t.x + t.w / 2, t.y + t.h / 2, L.holeR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#c8372d';
+  ctx.font = '600 36px sans-serif';
+  ctx.fillText('抽籤孔（不顯示）', t.x + t.w / 2, t.y + t.h / 2 + L.holeR + 40);
+  const w = L.win;
+  ctx.strokeStyle = '#2f6b4f';
+  ctx.setLineDash([16, 10]);
+  ctx.strokeRect(w.x, w.y, w.w, w.h);
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#2f6b4f';
+  ctx.font = '600 34px sans-serif';
+  ctx.fillText('建議透明窗（可看到箱內的籤）', w.x + w.w / 2, w.y + w.h - 30);
+  ctx.fillStyle = '#888';
+  ctx.font = '400 40px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`籤箱展開圖  ${L.width} × ${L.height} px  —  十字形以外的區域不會用到`, 40, L.height - 60);
+  return c;
+}
+
+/** 其他平面素材的規格範本：尺寸、安全範圍 */
+export function drawFlatGuide(spec: AssetSpec): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(spec.width, spec.height);
+  const s = Math.min(spec.width, spec.height);
+  ctx.fillStyle = '#f4f1ea';
+  ctx.fillRect(0, 0, spec.width, spec.height);
+  ctx.strokeStyle = '#999';
+  ctx.lineWidth = Math.max(2, s * 0.006);
+  ctx.setLineDash([s * 0.03, s * 0.02]);
+  const m = spec.key === 'posterHead' ? spec.width * 0.05 : s * 0.06;
+  ctx.strokeRect(m, m, spec.width - 2 * m, spec.height - 2 * m);
+  ctx.setLineDash([]);
+  if (spec.key === 'seal') {
+    ctx.fillStyle = 'rgba(200,55,45,0.15)';
+    ctx.fillRect(spec.width * 0.75, 0, spec.width * 0.25, spec.height);
+  }
+  if (spec.key === 'ticket') {
+    ctx.strokeStyle = '#c8372d';
+    ctx.beginPath();
+    ctx.moveTo(spec.width / 2, 0);
+    ctx.lineTo(spec.width / 2, spec.height);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#444';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${s * 0.09}px sans-serif`;
+  ctx.fillText(spec.label, spec.width / 2, spec.height / 2 - s * 0.06);
+  ctx.font = `400 ${s * 0.05}px sans-serif`;
+  ctx.fillText(`${spec.width} × ${spec.height} px`, spec.width / 2, spec.height / 2 + s * 0.06);
+  return c;
+}
+
+/* ---------------- 3D 用的貼圖 ---------------- */
+
+function toTexture(src: HTMLCanvasElement | HTMLImageElement) {
+  const t = src instanceof HTMLCanvasElement ? new THREE.CanvasTexture(src) : new THREE.Texture(src);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** 載入自訂圖：必須允許跨網域（CORS），否則 WebGL 不能使用 */
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('load failed'));
+    img.src = url;
+  });
+}
+
+export interface StageTextures {
+  /** 每一面各自一份（共用同一張圖，只是 offset/repeat 不同） */
+  faces: Record<FaceName, THREE.Texture>;
+  ticket: THREE.Texture;
+  /** 自訂圖載入失敗、改用預設的部位 */
+  failed: ThemeKey[];
+}
+
+function sliceNet(base: THREE.Texture): Record<FaceName, THREE.Texture> {
+  const L = netLayout(1);
+  const out = {} as Record<FaceName, THREE.Texture>;
+  (Object.keys(L.faces) as FaceName[]).forEach((k) => {
+    const r = L.faces[k];
+    const t = base.clone();
+    t.repeat.set(r.w / L.width, r.h / L.height);
+    t.offset.set(r.x / L.width, 1 - (r.y + r.h) / L.height);
+    t.needsUpdate = true;
+    out[k] = t;
+  });
+  return out;
+}
+
+export async function makeStageTextures(title: string, theme: Theme = {}): Promise<StageTextures> {
+  try {
+    await Promise.all([
+      document.fonts.load(`900 64px "Noto Serif TC"`, '一番賞公會抽籤箱貓尾草印次張' + title),
+      document.fonts.load(`600 32px "Noto Serif TC"`, '每張籤機率相同' + title),
+    ]);
+  } catch {
+    /* 字型載不到就用系統字 */
+  }
+  const failed: ThemeKey[] = [];
+  const [netImg, ticketImg] = await Promise.all(
+    (['boxNet', 'ticket'] as const).map((k) =>
+      theme[k]
+        ? loadImage(theme[k]!).catch(() => {
+            failed.push(k);
+            return null;
+          })
+        : Promise.resolve(null),
+    ),
+  );
+  const net = toTexture(netImg || drawDefaultNet(title));
+  const ticket = toTexture(ticketImg || drawDefaultTicket());
+  return { faces: sliceNet(net), ticket, failed };
+}
+
+/** 測試圖片能不能被 3D 使用（管理介面用） */
+export async function probeWebglImage(url: string): Promise<{ ok: boolean; width?: number; height?: number }> {
+  try {
+    const img = await loadImage(url);
+    // 能畫到 canvas 並讀回像素才代表 CORS 正常
+    const [c, ctx] = makeCanvas(4, 4);
+    ctx.drawImage(img, 0, 0, 4, 4);
+    ctx.getImageData(0, 0, 1, 1);
+    void c;
+    return { ok: true, width: img.naturalWidth, height: img.naturalHeight };
+  } catch {
+    return { ok: false };
+  }
+}

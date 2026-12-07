@@ -1,0 +1,109 @@
+/* 只在 `npm run dev` 並加上 ?mock 時使用的假後端，正式版不會打包進去 */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+const now = Date.now();
+const iso = (ms: number) => new Date(ms).toISOString();
+const ME = { id: '282776073937223690', name: '測試擁有者', avatar: '' };
+
+const prizes = [
+  { id: 'p1', tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 1, total: 2, imageUrl: '' },
+  { id: 'p2', tier: 'B賞', name: '菇菇寶貝公仔', remaining: 3, total: 4, imageUrl: '' },
+  { id: 'p3', tier: 'C賞', name: '公會限定徽章', remaining: 8, total: 10, imageUrl: '' },
+  { id: 'p4', tier: 'D賞', name: '貓尾草貼紙組', remaining: 20, total: 24, imageUrl: '' },
+  { id: 'p5', tier: 'E賞', name: '收藏卡', remaining: 0, total: 6, imageUrl: '' },
+];
+const draws: any[] = Array.from({ length: 11 }, (_, i) => ({
+  id: 'd' + i,
+  eventId: 'ev1',
+  time: iso(now - (i + 1) * 3600_000),
+  discordId: '1000000000000000' + String(i).padStart(2, '0'),
+  name: ['小楓', '菇菇', '阿草', '貓貓', '路人甲', '冒險者', '星星', '藍蝸牛', '綠水靈', '肥肥', '弓箭手'][i],
+  prizeId: prizes[i % 5].id,
+  tier: prizes[i % 5].tier,
+  prizeName: prizes[i % 5].name,
+}));
+let theme: Record<string, string> = {};
+let myDraw: any = null;
+let closed = false;
+let roles = [{ id: '1579532622378303999', label: '公會成員' }];
+
+const event = () => ({
+  id: 'ev1',
+  name: '2026 冬季公會一番賞',
+  description: '感謝大家這一季的努力！每人一抽，抽完為止。',
+  coverUrl: '',
+  startAt: iso(now - 86400_000),
+  endAt: iso(now + 7 * 86400_000),
+  status: closed ? 'closed' : 'open',
+  theme,
+});
+const admins = [
+  { discordId: ME.id, name: ME.name, canPrize: true, canAccess: true, isOwner: true },
+  { discordId: '100000000000000001', name: '副會長', canPrize: true, canAccess: false, isOwner: false },
+];
+const users = [
+  { discordId: '100000000000000001', name: '副會長', username: 'vice' },
+  { discordId: '100000000000000002', name: '小楓', username: 'maple' },
+];
+const logs = { items: [{ time: iso(now - 7200_000), actorName: ME.name, action: 'prize.update', detail: JSON.stringify({ before: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 3 }, after: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 2 } }) }], total: 1, offset: 0, pageSize: 100 };
+
+const adminData = () => ({ event: { ...event(), allowedRoles: roles, closed }, perms: { prize: true, access: true }, prizes, draws: [...(myDraw ? [myDraw] : []), ...draws], admins, users, logs, guildRoles: null });
+
+export async function mockApi(action: string, p: any): Promise<any> {
+  await new Promise((r) => setTimeout(r, 250));
+  switch (action) {
+    case 'me':
+      return { user: ME, isOwner: true, canManageSessions: true };
+    case 'events.list':
+      return [{ ...event(), canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: myDraw && { tier: myDraw.tier, prizeName: myDraw.prizeName } }];
+    case 'event.get':
+      return {
+        event: event(),
+        prizes,
+        admins,
+        myDraw,
+        canDraw: !myDraw,
+        hasRole: true,
+        perms: { prize: true, access: true },
+        publicLog: logs,
+        publicDraws: [...(myDraw ? [myDraw] : []), ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName })),
+      };
+    case 'event.draw': {
+      await new Promise((r) => setTimeout(r, 700));
+      const pool = prizes.flatMap((x) => Array(x.remaining).fill(x));
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      picked.remaining--;
+      myDraw = { id: 'me', eventId: 'ev1', time: iso(Date.now()), discordId: ME.id, name: ME.name, prizeId: picked.id, tier: picked.tier, prizeName: picked.name };
+      return { draw: myDraw, imageUrl: picked.imageUrl, prizes };
+    }
+    case 'event.adminData':
+      return adminData();
+    case 'event.setTheme':
+      theme = Object.fromEntries(Object.entries(p.theme || {}).filter(([, v]) => v)) as Record<string, string>;
+      return adminData();
+    case 'event.setClosed':
+      closed = !!p.closed;
+      return adminData();
+    case 'event.setRoles':
+      roles = p.roles;
+      return adminData();
+    case 'draw.delete':
+      if (p.drawId === 'me') myDraw = null;
+      return adminData();
+    case 'prize.save': {
+      const x = prizes.find((q) => q.id === p.prizeId);
+      if (x) Object.assign(x, { tier: p.tier, name: p.name, remaining: p.remaining, imageUrl: p.imageUrl });
+      else prizes.push({ id: 'p' + Date.now(), tier: p.tier, name: p.name, remaining: p.remaining, total: p.remaining, imageUrl: p.imageUrl });
+      return adminData();
+    }
+    case 'owner.data':
+      return { defaultAdmins: admins.slice(1), sessionAdmins: [], users, events: [{ id: 'ev1', name: event().name }], logs };
+    case 'logs.list':
+    case 'event.publicLog':
+      return logs;
+    case 'sessions.list':
+      return [{ jti: 'j1', discordId: ME.id, name: ME.name, createdAt: iso(now), expiresAt: iso(now + 6 * 3600_000), isOwner: true, isMine: true, canRevoke: true }];
+    default:
+      return adminData();
+  }
+}

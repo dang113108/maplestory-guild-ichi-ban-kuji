@@ -1,0 +1,125 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useMotionValue, useTransform } from 'motion/react';
+import type { Draw } from '../types';
+import { fmtTime, safeImg, tierColor, tierMark } from '../lib/format';
+
+/* ------------------------------------------------------------------ */
+/* 開籤：把封條往左撕開，露出賞別。                                        */
+/* ------------------------------------------------------------------ */
+
+export function TicketReveal({ draw, imageUrl, tierIndex, sealImage, onClose }: { draw: Draw; imageUrl: string; tierIndex: number; sealImage?: string; onClose: () => void }) {
+  const [peeled, setPeeled] = useState(false);
+  const x = useMotionValue(0);
+  const rotate = useTransform(x, [-260, 0], [-14, 0]);
+  const shadow = useTransform(x, [-260, 0], [0.5, 0]);
+  const img = safeImg(imageUrl);
+  const color = tierColor(tierIndex);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && peeled) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [peeled, onClose]);
+
+  return (
+    <motion.div className="reveal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+      <div className="reveal__inner">
+        <p className="reveal__kicker">{peeled ? '恭喜！' : '往左撕開封條'}</p>
+
+        <motion.div className="reveal__ticket" initial={{ scale: 0.6, rotate: -8, y: 60 }} animate={{ scale: 1, rotate: -2, y: 0 }} transition={{ type: 'spring', stiffness: 220, damping: 18 }}>
+          {/* 底層：結果 */}
+          <div className="reveal__result">
+            <div className="reveal__tier" style={{ backgroundColor: color }}>
+              {tierMark(draw.tier)}
+            </div>
+            <div className="reveal__text">
+              <span className="reveal__tiername">{draw.tier}</span>
+              <span className="reveal__prize">{draw.prizeName}</span>
+              <span className="reveal__time">{fmtTime(draw.time)}</span>
+            </div>
+            {img && <img className="reveal__img" src={img} alt="" />}
+          </div>
+
+          {/* 上層：封條 */}
+          <AnimatePresence>
+            {!peeled && (
+              <motion.button
+                type="button"
+                className={`reveal__seal ${sealImage ? 'reveal__seal--custom' : ''}`}
+                aria-label="撕開封條"
+                drag="x"
+                dragConstraints={{ left: -320, right: 0 }}
+                dragElastic={0.08}
+                dragSnapToOrigin
+                style={{ x, rotate, ...(sealImage ? { backgroundImage: `url("${sealImage}")` } : {}) }}
+                onDragEnd={(_, info) => {
+                  if (info.offset.x < -110 || info.velocity.x < -500) setPeeled(true);
+                }}
+                onClick={() => setPeeled(true)}
+                exit={{ x: -560, rotate: -32, opacity: 0, transition: { duration: 0.45, ease: [0.3, 0.7, 0.4, 1] } }}
+              >
+                {!sealImage && (
+                  <>
+                    <span className="reveal__seal-band" />
+                    <span className="reveal__seal-text">一番賞</span>
+                    <span className="reveal__seal-tab">← 撕</span>
+                  </>
+                )}
+                <motion.span className="reveal__seal-shade" style={{ opacity: shadow }} />
+              </motion.button>
+            )}
+          </AnimatePresence>
+        </motion.div>
+
+        {peeled && <Confetti />}
+
+        <div className="reveal__actions">
+          {peeled ? (
+            <motion.button className="btn btn--primary btn--big" onClick={onClose} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }} autoFocus>
+              貼到中獎牆
+            </motion.button>
+          ) : (
+            <button className="btn btn--ghost" onClick={() => setPeeled(true)}>
+              直接打開
+            </button>
+          )}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+const CONFETTI_COLORS = ['#c8372d', '#23395b', '#d9a521', '#2f6b4f', '#f6ecd6'];
+
+function Confetti() {
+  const pieces = useMemo(
+    () =>
+      Array.from({ length: 36 }, (_, i) => ({
+        id: i,
+        x: (Math.random() - 0.5) * 700,
+        y: 260 + Math.random() * 280,
+        r: (Math.random() - 0.5) * 720,
+        d: 1.1 + Math.random() * 0.9,
+        delay: Math.random() * 0.15,
+        c: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        w: 6 + Math.random() * 8,
+      })),
+    [],
+  );
+  return (
+    <div className="confetti" aria-hidden="true">
+      {pieces.map((p) => (
+        <motion.span
+          key={p.id}
+          className="confetti__bit"
+          style={{ backgroundColor: p.c, width: p.w, height: p.w * 0.6 }}
+          initial={{ x: 0, y: -40, rotate: 0, opacity: 1 }}
+          animate={{ x: p.x, y: p.y, rotate: p.r, opacity: 0 }}
+          transition={{ duration: p.d, delay: p.delay, ease: [0.2, 0.6, 0.4, 1] }}
+        />
+      ))}
+    </div>
+  );
+}

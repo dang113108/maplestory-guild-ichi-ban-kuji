@@ -1,53 +1,17 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src https: data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'" />
-  <meta name="referrer" content="no-referrer" />
-  <title>公會一番賞</title>
-  <link rel="stylesheet" href="style.css?v=8" />
-</head>
-<body>
-  <header class="topbar">
-    <a href="#/" class="brand">🍁 公會一番賞</a>
-    <div id="userbox" class="userbox hidden">
-      <img id="user-pic" alt="" />
-      <span id="user-name"></span>
-      <a href="#/sessions" id="link-sessions" class="btn btn-ghost hidden">登入管理</a>
-      <a href="#/settings" id="link-settings" class="btn btn-ghost hidden">系統設定</a>
-      <button id="btn-logout" class="btn btn-ghost">登出</button>
-    </div>
-  </header>
-
-  <main id="app">
-    <section id="view-loading" class="view"><div class="spinner"></div></section>
-
-    <section id="view-login" class="view hidden">
-      <div class="card center">
-        <h2>歡迎來到公會一番賞</h2>
-        <p>使用 Discord 帳號登入，選擇活動參加抽獎。</p>
-        <button id="btn-login" class="btn btn-discord btn-big">使用 Discord 登入</button>
-        <p id="login-msg" class="muted"></p>
-      </div>
-    </section>
-
-    <section id="view-events" class="view hidden"></section>
-    <section id="view-event" class="view hidden"></section>
-    <section id="view-settings" class="view hidden"></section>
-    <section id="view-sessions" class="view hidden"></section>
-  </main>
-
-  <div id="modal" class="modal hidden">
-    <div class="modal-box">
-      <p id="modal-msg"></p>
-      <div class="modal-actions" id="modal-actions"></div>
-    </div>
-  </div>
-
-  <div id="toast" class="toast hidden"></div>
-
-  <script src="config.js?v=8"></script>
-  <script src="app.js?v=8"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src https: data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#efe4cf" />
+    <title>公會一番賞</title>
+    <script type="module" crossorigin src="./assets/index-BdbmvMLe.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BLXQ4ufn.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-Br1dCKDW.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
 </html>

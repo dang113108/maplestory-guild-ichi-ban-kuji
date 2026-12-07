@@ -1,0 +1,25 @@
+import { startLogin } from '../api/client';
+
+export function LoginPage({ message }: { message?: string }) {
+  return (
+    <section className="login">
+      <div className="login__poster paper">
+        <p className="login__kicker">會員限定・每人一抽</p>
+        <h1 className="login__title misprint">
+          公會
+          <br />
+          一番賞
+        </h1>
+        <p className="login__sub">用 Discord 帳號登入，選擇活動參加抽獎。</p>
+        <button className="btn btn--discord btn--big" onClick={() => startLogin(false)}>
+          使用 Discord 登入
+        </button>
+        {message && <p className="login__msg">{message}</p>}
+        <div className="login__stub" aria-hidden="true">
+          <span>No.</span>
+          <span className="login__stub-num">0001</span>
+        </div>
+      </div>
+    </section>
+  );
+}
