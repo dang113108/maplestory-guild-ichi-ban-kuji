@@ -21,7 +21,8 @@ var CONFIG = {
 
   // 允許的 OAuth 導回網址，要和 Discord Developer Portal 裡登記的完全一致
   ALLOWED_REDIRECT_URIS: [
-    'https://dang113108.github.io/maplestory-guild-ichi-ban-kuji/',
+    'https://kuji.common-cats-tail.fyi/',
+    'https://dang113108.github.io/maplestory-guild-ichi-ban-kuji/', // 搬家過渡期用，新網址確認可用後移除
   ],
 
   // 登入有效時間（小時）。抽獎時會用登入時取得的 Discord 授權即時重新檢查身分組，
