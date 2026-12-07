@@ -23,7 +23,7 @@ export function InfoSection({ data, call }: SectionProps) {
           save();
         }}
       >
-        <EventFields v={draft} onChange={patch} />
+        <EventFields v={draft} onChange={patch} prizes={data.prizes} />
       </form>
       <SaveBar show={isDirty} busy={busy} onSave={save} onDiscard={reset} />
     </Panel>

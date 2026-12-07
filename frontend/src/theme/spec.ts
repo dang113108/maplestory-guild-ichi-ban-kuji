@@ -135,8 +135,22 @@ export function specFor(key: ThemeKey): AssetSpec {
   return ASSET_SPECS.find((s) => s.key === key)!;
 }
 
-export function promptFor(spec: AssetSpec, eventName: string): string {
-  return spec.prompt.replace(/\{event\}/g, eventName || '公會活動');
+/** 所有提示詞共用的畫風說明 */
+export const STYLE_NOTE =
+  '畫風：新楓之谷（MapleStory）風格的 2D 遊戲美術，Q 版可愛的角色比例、明亮飽和的配色、乾淨的描邊，' +
+  '可以使用楓葉、菇菇、史萊姆等楓之谷常見元素，整體要像楓之谷官方活動的宣傳圖。';
+
+/** 組出完整提示詞：模板＋畫風＋本次獎項（有獎項時列出，讓 AI 把獎品畫進主視覺） */
+export function buildPrompt(template: string, eventName: string, prizes: { tier: string; name: string }[] = []): string {
+  const parts = [template.replace(/\{event\}/g, eventName || '公會活動'), STYLE_NOTE];
+  if (prizes.length) parts.push('本次獎項：' + prizes.map((p) => ` ${p.name}`).join('、') + '。可以把這些獎品的樣子融入畫面。');
+  return parts.join('\n');
+}
+
+export function promptFor(spec: AssetSpec, eventName: string, prizes: { tier: string; name: string }[] = []): string {
+  // 籤紙與封條在開籤前不能透露獎項，所以不帶獎品清單
+  const hidePrizes = spec.key === 'ticket' || spec.key === 'seal';
+  return buildPrompt(spec.prompt, eventName, hidePrizes ? [] : prizes);
 }
 
 /** 活動封面：活動一覽的票根與活動頁標題旁都會用到（直式 3:4） */

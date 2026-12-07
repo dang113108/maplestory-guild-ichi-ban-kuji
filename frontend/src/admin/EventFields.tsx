@@ -1,5 +1,5 @@
 import { Field } from './kit';
-import { COVER_SPEC } from '../theme/spec';
+import { buildPrompt, COVER_SPEC } from '../theme/spec';
 import { useUI } from '../ui/AppUI';
 
 export interface EventForm {
@@ -11,11 +11,11 @@ export interface EventForm {
 }
 
 /** 活動名稱、時間、封面、說明 */
-export function EventFields({ v, onChange }: { v: EventForm; onChange: (p: Partial<EventForm>) => void }) {
+export function EventFields({ v, onChange, prizes = [] }: { v: EventForm; onChange: (p: Partial<EventForm>) => void; prizes?: { tier: string; name: string }[] }) {
   const { toast } = useUI();
   const copyPrompt = () =>
     navigator.clipboard
-      .writeText(COVER_SPEC.prompt.replace(/\{event\}/g, v.name || '公會活動'))
+      .writeText(buildPrompt(COVER_SPEC.prompt, v.name, prizes))
       .then(() => toast('已複製封面的 AI 提示詞'))
       .catch(() => toast('無法複製，請手動選取', true));
   return (

@@ -67,7 +67,7 @@ export function LookSection({ data, call }: SectionProps) {
       </Panel>
 
       {ASSET_SPECS.map((spec) => (
-        <AssetCard key={spec.key} spec={spec} eventName={ev.name} value={draft[spec.key]} onChange={(v) => patch({ [spec.key]: v } as Partial<Record<ThemeKey, string>>)} />
+        <AssetCard key={spec.key} spec={spec} eventName={ev.name} prizes={data.prizes} value={draft[spec.key]} onChange={(v) => patch({ [spec.key]: v } as Partial<Record<ThemeKey, string>>)} />
       ))}
 
       <SaveBar show={isDirty} busy={busy} onSave={save} onDiscard={reset} label="儲存外觀" />
@@ -77,7 +77,7 @@ export function LookSection({ data, call }: SectionProps) {
 
 type Probe = { state: 'idle' } | { state: 'checking' } | { state: 'ok'; width: number; height: number } | { state: 'cors' } | { state: 'broken' };
 
-function AssetCard({ spec, eventName, value, onChange }: { spec: AssetSpec; eventName: string; value: string; onChange: (v: string) => void }) {
+function AssetCard({ spec, eventName, prizes, value, onChange }: { spec: AssetSpec; eventName: string; prizes: { tier: string; name: string }[]; value: string; onChange: (v: string) => void }) {
   const { toast } = useUI();
   const [probe, setProbe] = useState<Probe>({ state: 'idle' });
   const url = safeImg(value);
@@ -153,7 +153,7 @@ function AssetCard({ spec, eventName, value, onChange }: { spec: AssetSpec; even
             className="btn btn--small"
             onClick={() =>
               navigator.clipboard
-                .writeText(promptFor(spec, eventName))
+                .writeText(promptFor(spec, eventName, prizes))
                 .then(() => toast('已複製提示詞，記得把範本圖一起附上'))
                 .catch(() => toast('無法存取剪貼簿', true))
             }
