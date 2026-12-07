@@ -176,7 +176,7 @@
 }
 .page-title {
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 900;
   font-size: clamp(28px, 4vw, 40px);
   letter-spacing: 0.06em;
   text-shadow: 2px 1.5px 0 rgba(200, 55, 45, 0.8);
@@ -189,7 +189,7 @@
 }
 .section-title {
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 900;
   font-size: 26px;
   letter-spacing: 0.08em;
 }
@@ -455,7 +455,7 @@ details.raw pre {
 }
 .login__title {
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 900;
   font-size: clamp(56px, 12vw, 84px);
   line-height: 1.02;
   letter-spacing: 0.04em;
@@ -538,6 +538,7 @@ a.stub:hover {
 }
 .stub__cover-mark {
   font-family: var(--display);
+  font-weight: 900;
   font-size: 48px;
   color: var(--paper);
 }
@@ -638,7 +639,7 @@ a.stub:hover {
 }
 .stub__result b {
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 900;
   font-size: 22px;
   color: var(--vermilion);
 }

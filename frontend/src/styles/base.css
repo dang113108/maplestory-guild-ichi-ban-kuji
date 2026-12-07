@@ -19,7 +19,9 @@
   --sky: #3f7fa6;
   --cork: #b98a5a;
 
-  --display: 'Dela Gothic One', 'Noto Serif TC', serif;
+  /* 中文標題：Noto Serif TC 900（完整繁體字）；Dela Gothic One 只載入拉丁字，用在賞別字母與數字 */
+  --display: 'Noto Serif TC', 'Noto Serif CJK TC', serif;
+  --mark: 'Dela Gothic One', 'Noto Serif TC', sans-serif;
   --serif: 'Noto Serif TC', 'Noto Serif CJK TC', 'PMingLiU', serif;
   --sans: system-ui, -apple-system, 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif;
 
@@ -204,6 +206,7 @@ textarea {
 
 .brand__title {
   font-family: var(--display);
+  font-weight: 900;
   font-size: 26px;
   letter-spacing: 0.06em;
   text-shadow: 1.5px 1px 0 rgba(200, 55, 45, 0.8);

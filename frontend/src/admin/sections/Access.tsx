@@ -105,13 +105,14 @@ function RolesPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
             <Field label="名稱">
               <input value={add.label} maxLength={40} required onChange={(e) => setAdd({ ...add, label: e.target.value })} />
             </Field>
-            <Field label="身分組 ID" hint="在 Discord 對身分組按右鍵 → 複製 ID">
+            <Field label="身分組 ID">
               <input value={add.id} inputMode="numeric" required onChange={(e) => setAdd({ ...add, id: e.target.value })} />
             </Field>
             <button type="submit" className="btn">
               加入清單
             </button>
           </form>
+          <p className="field__hint">身分組 ID：在 Discord 的伺服器設定 → 身分組，對身分組按右鍵 →「複製身分組 ID」（需開啟開發者模式）。</p>
         </>
       )}
       <SaveBar show={isDirty} busy={busy} onSave={save} onDiscard={reset} label="儲存身分組設定" />

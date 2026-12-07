@@ -23,6 +23,8 @@ export interface SectionProps {
   setData: (d: AdminData) => void;
 }
 
+const SHOW_PREVIEW = false;
+
 type SectionKey = 'overview' | 'info' | 'prizes' | 'look' | 'draws' | 'access' | 'admins' | 'logs';
 
 const SECTIONS: { key: SectionKey; label: string; group: string; need: 'any' | 'prize' | 'access' }[] = [
@@ -86,9 +88,12 @@ export function ManagePage({ eventId, section, me }: { eventId: string; section:
       active={active.key}
       actions={
         <>
-          <a className="btn btn--ghost" href={`#/event/${eventId}/preview`}>
-            以成員身分預覽
-          </a>
+          {/* 預覽模式暫時隱藏：活動頁與成員看到的幾乎相同。功能保留，網址 #/event/<id>/preview 仍可用；要恢復就把 SHOW_PREVIEW 改成 true */}
+          {SHOW_PREVIEW && (
+            <a className="btn btn--ghost" href={`#/event/${eventId}/preview`}>
+              以成員身分預覽
+            </a>
+          )}
           <a className="btn" href={`#/event/${eventId}`}>
             前往活動頁
           </a>

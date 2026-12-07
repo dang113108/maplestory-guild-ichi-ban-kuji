@@ -24,7 +24,7 @@
 }
 .ws__title {
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 900;
   font-size: clamp(26px, 3.6vw, 36px);
   letter-spacing: 0.04em;
   text-shadow: 2px 1.5px 0 rgba(200, 55, 45, 0.75);
@@ -176,6 +176,7 @@
 }
 .stat__value {
   font-family: var(--display);
+  font-weight: 900;
   font-size: 26px;
   line-height: 1.2;
 }
@@ -318,7 +319,8 @@
   display: grid;
   place-items: center;
   color: #fff8ec;
-  font-family: var(--display);
+  font-family: var(--mark);
+  font-weight: 400;
 }
 .prize-row__thumb {
   width: 48px;
@@ -408,7 +410,8 @@
   position: absolute;
   top: 6px;
   left: 10px;
-  font-family: var(--display);
+  font-family: var(--mark);
+  font-weight: 400;
   font-size: 22px;
   line-height: 1;
   color: var(--vermilion);
@@ -477,6 +480,7 @@
   background-image: radial-gradient(circle at 1px 1px, rgba(255, 240, 220, 0.3) 1.2px, transparent 1.5px);
   background-size: 8px 8px;
   font-family: var(--display);
+  font-weight: 900;
   font-size: 28px;
 }
 .asset__default--boardBg {

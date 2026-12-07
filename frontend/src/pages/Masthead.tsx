@@ -12,10 +12,7 @@ export function Masthead({ me, onLogout }: { me: Me | null; onLogout: () => void
             <br />
             草印
           </span>
-          <span className="brand__text">
-            <span className="brand__kicker">GUILD ICHIBAN KUJI</span>
-            <span className="brand__title">貓尾草一番賞</span>
-          </span>
+          <span className="brand__title">貓尾草一番賞</span>
         </a>
         {me && (
           <nav className="masthead__nav">

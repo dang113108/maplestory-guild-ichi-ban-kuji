@@ -2,7 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/noto-serif-tc/900.css';
 import '@fontsource/noto-serif-tc/600.css';
-import '@fontsource/dela-gothic-one/400.css';
+// 只載入拉丁字（賞別字母、數字用）；它沒有「貓」等繁體字，中文一律用 Noto Serif TC
+import '@fontsource/dela-gothic-one/latin-400.css';
 import './styles/base.css';
 import './styles/components.css';
 import './styles/event.css';

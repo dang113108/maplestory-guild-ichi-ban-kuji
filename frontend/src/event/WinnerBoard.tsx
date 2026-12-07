@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import type { Draw, Prize } from '../types';
 import { fmtTime, hash01, tierColor, tierMark } from '../lib/format';
 
-const PAGE = 48;
+const PAGE = 30;
 
 /** 中獎牆：軟木板上用圖釘釘著每個人的籤 */
 export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: { draws: Draw[]; prizes: Prize[]; myName: string; highlightTime?: string; bgImage?: string }) {

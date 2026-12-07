@@ -42,7 +42,7 @@
 }
 .hero__title {
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 900;
   font-size: clamp(32px, 5.5vw, 58px);
   letter-spacing: 0.04em;
   line-height: 1.1;
@@ -176,6 +176,7 @@
 }
 .flatbox__label {
   font-family: var(--display);
+  font-weight: 900;
   font-size: 56px;
   color: var(--vermilion);
 }
@@ -203,7 +204,8 @@
   letter-spacing: 0.2em;
 }
 .counter__num {
-  font-family: var(--display);
+  font-family: var(--mark);
+  font-weight: 400;
   font-size: 48px;
   line-height: 1;
   color: var(--mustard);
@@ -253,7 +255,8 @@
   border-radius: 50%;
   border: 3px solid var(--ink);
   color: #fff8ec;
-  font-family: var(--display);
+  font-family: var(--mark);
+  font-weight: 400;
   font-size: 34px;
 }
 .my-ticket__name {
@@ -304,7 +307,7 @@
 }
 .poster__title {
   font-family: var(--display);
-  font-weight: 400;
+  font-weight: 900;
   font-size: clamp(48px, 9vw, 100px);
   line-height: 1;
   color: var(--paper);
@@ -383,7 +386,8 @@
   padding-top: 12px;
 }
 .prize__mark {
-  font-family: var(--display);
+  font-family: var(--mark);
+  font-weight: 400;
   font-size: 26px;
   line-height: 1;
 }
@@ -412,6 +416,7 @@
 }
 .prize__noimg {
   font-family: var(--display);
+  font-weight: 900;
   font-size: 40px;
   color: rgba(33, 26, 20, 0.25);
 }
@@ -474,6 +479,7 @@
   border: 5px double var(--vermilion);
   color: var(--vermilion);
   font-family: var(--display);
+  font-weight: 900;
   font-size: clamp(22px, 3vw, 34px);
   letter-spacing: 0.15em;
   white-space: nowrap;
@@ -499,7 +505,7 @@
 
 .cork {
   position: relative;
-  padding: 28px 22px;
+  padding: 22px 16px;
   border: 10px solid #6b4a2b;
   border-image: linear-gradient(135deg, #7a5532, #5a3c22) 1;
   background-color: var(--cork);
@@ -531,8 +537,8 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 26px 22px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 16px 14px;
 }
 .cork__more {
   text-align: center;
@@ -544,9 +550,9 @@
   filter: drop-shadow(3px 3px 0 var(--ink)) drop-shadow(0 8px 8px rgba(40, 20, 5, 0.35));
 }
 .wticket__paper {
-  --tear: 74px;
+  --tear: 46px;
   display: flex;
-  min-height: 118px;
+  min-height: 72px;
   background: var(--paper);
   background-image: var(--grain);
   border: 2px solid var(--ink);
@@ -567,7 +573,7 @@
   position: absolute;
   z-index: 2;
   top: -7px;
-  left: calc((100% - 74px) / 2);
+  left: calc((100% - 46px) / 2);
   width: 14px;
   height: 14px;
   translate: -50% 0;
@@ -578,12 +584,12 @@
 .wticket__main {
   flex: 1;
   display: flex;
-  gap: 12px;
-  padding: 12px;
+  gap: 8px;
+  padding: 8px;
   min-width: 0;
 }
 .wticket__badge {
-  width: 64px;
+  width: 36px;
   flex-shrink: 0;
   aspect-ratio: 3 / 4;
   align-self: center;
@@ -594,8 +600,9 @@
   place-items: center;
 }
 .wticket__mark {
-  font-family: var(--display);
-  font-size: 30px;
+  font-family: var(--mark);
+  font-weight: 400;
+  font-size: 18px;
   color: var(--paper);
   text-shadow: 2px 2px 0 rgba(33, 26, 20, 0.6);
 }
@@ -609,15 +616,15 @@
 }
 .wticket__you {
   position: absolute;
-  top: -4px;
-  right: -6px;
-  font-size: 11px;
+  top: -2px;
+  right: -4px;
+  font-size: 10px;
   padding: 0 6px;
 }
 .wticket__name {
   font-family: var(--serif);
   font-weight: 900;
-  font-size: 18px;
+  font-size: 14px;
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -626,13 +633,16 @@
 .wticket__prize {
   font-family: var(--serif);
   font-weight: 600;
-  font-size: 14px;
+  font-size: 12px;
   line-height: 1.3;
   color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .wticket__date {
-  font-size: 11px;
-  letter-spacing: 0.04em;
+  font-size: 10px;
+  letter-spacing: 0.02em;
   color: var(--ink-3);
 }
 .wticket__tear {
@@ -643,14 +653,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 4px;
+  padding: 6px 2px;
   background: repeating-linear-gradient(180deg, transparent 0 10px, rgba(33, 26, 20, 0.03) 10px 11px);
 }
 .wticket__no {
   font-family: var(--serif);
   font-weight: 900;
-  font-size: 11px;
-  letter-spacing: 0.1em;
+  font-size: 9px;
+  letter-spacing: 0.02em;
   color: var(--ink-3);
 }
 .wticket__tier {
@@ -658,9 +668,9 @@
   text-orientation: upright;
   font-family: var(--serif);
   font-weight: 900;
-  font-size: 18px;
-  letter-spacing: 0.15em;
-  max-height: 72px;
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  max-height: 44px;
   overflow: hidden;
 }
 
@@ -716,6 +726,7 @@
 .reveal__kicker {
   margin: 0;
   font-family: var(--display);
+  font-weight: 900;
   font-size: 28px;
   letter-spacing: 0.12em;
   color: var(--paper);
@@ -746,7 +757,8 @@
   border: 3px solid var(--ink);
   display: grid;
   place-items: center;
-  font-family: var(--display);
+  font-family: var(--mark);
+  font-weight: 400;
   font-size: 46px;
   color: #fff8ec;
   box-shadow: 3px 3px 0 var(--ink);
@@ -815,6 +827,7 @@
   display: grid;
   place-items: center;
   font-family: var(--display);
+  font-weight: 900;
   font-size: clamp(44px, 12vw, 64px);
   color: var(--paper);
   text-shadow:
@@ -916,6 +929,10 @@
     padding: 6px 0;
   }
   .cork__list {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .cork {
+    padding: 18px 10px;
   }
 }
