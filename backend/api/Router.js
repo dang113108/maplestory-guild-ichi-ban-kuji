@@ -56,7 +56,8 @@ function doPost(e) {
 function route_(action, p, user) {
   switch (action) {
     // 一般使用者
-    case 'me': return { user: publicUser_(user), isOwner: isOwner_(user), canManageSessions: canManageSessions_(user) };
+    case 'me': return { user: publicUser_(user), isOwner: isOwner_(user), canManageSessions: canManageSessions_(user), uploadEnabled: uploadConfigured_() };
+    case 'upload.ticket': return uploadTicket_(user, p.eventId ? String(p.eventId) : '', p.kind);
     case 'logout': return logoutSession_(user);
 
     // 登入憑證管理（擁有者；或任一活動的權限管理員，但不能動擁有者的憑證）

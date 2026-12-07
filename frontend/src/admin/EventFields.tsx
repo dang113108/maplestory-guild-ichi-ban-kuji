@@ -1,6 +1,7 @@
 import { Field } from './kit';
 import { coverPrompt, COVER_SPEC } from '../theme/spec';
 import { usePromptStyle } from '../theme/promptStyle';
+import { ImageToolButton } from '../ui/ImageTool';
 import { useUI } from '../ui/AppUI';
 
 export interface EventForm {
@@ -46,9 +47,16 @@ export function EventFields({
       </Field>
       <Field label="封面圖網址" hint={`選填。活動的主視覺海報，${COVER_SPEC.note}`}>
         <input type="url" value={v.coverUrl} maxLength={500} placeholder="https://" onChange={(e) => onChange({ coverUrl: e.target.value })} />
-        <button type="button" className="btn btn--small btn--ghost cover-prompt" onClick={copyPrompt}>
-          複製海報提示詞
-        </button>
+        <span className="url-tools">
+          <ImageToolButton
+            target={{ width: COVER_SPEC.width, height: COVER_SPEC.height, label: '活動海報', kind: 'cover', eventId: eventId === 'new' ? '' : eventId }}
+            currentUrl={v.coverUrl}
+            onUrl={(u) => onChange({ coverUrl: u })}
+          />
+          <button type="button" className="btn btn--small btn--ghost" onClick={copyPrompt}>
+            複製海報提示詞
+          </button>
+        </span>
       </Field>
       <Field label="開始時間">
         <input type="datetime-local" value={v.startAt} required onChange={(e) => onChange({ startAt: e.target.value })} />

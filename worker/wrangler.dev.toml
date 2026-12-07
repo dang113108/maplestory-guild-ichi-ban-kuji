@@ -1,0 +1,19 @@
+# 本機測試用（沒有 routes，wrangler dev 才不會把 Origin 改寫成正式網域）：npm run dev
+name = "kuji-img"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "kuji-images"
+
+[vars]
+ALLOWED_ORIGINS = "https://kuji.common-cats-tail.fyi"
+PUBLIC_BASE = "https://img.common-cats-tail.fyi"
+# 硬上限：確保永遠在 R2 免費額度內（免費 10 GB；這裡只用一半）
+MAX_TOTAL_BYTES = "5368709120"
+MAX_UPLOADS_PER_DAY = "300"
+MAX_FILE_BYTES = "5242880"
+
+# 機密不放這裡：用 `npx wrangler secret put UPLOAD_SECRET` 設定（與 GAS 指令碼屬性 UPLOAD_SECRET 相同）

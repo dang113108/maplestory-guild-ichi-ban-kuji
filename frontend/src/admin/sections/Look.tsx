@@ -5,6 +5,7 @@ import { useBusy } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
 import { ASSET_SPECS, promptFor, type AssetSpec, type PromptCtx, type Theme, type ThemeKey } from '../../theme/spec';
 import { StylePicker, usePromptStyle } from '../../theme/promptStyle';
+import { ImageToolButton } from '../../ui/ImageTool';
 import { drawDefaultNet, drawDefaultTicket, drawFlatGuide, drawNetGuide, probeWebglImage } from '../../event/stage/textures';
 import { safeImg } from '../../lib/format';
 
@@ -68,7 +69,7 @@ export function LookSection({ data, call }: SectionProps) {
       </Panel>
 
       {ASSET_SPECS.map((spec) => (
-        <AssetCard key={spec.key} spec={spec} eventName={ev.name} ctx={{ eventName: ev.name, prizes: data.prizes, combo: style.combo }} value={draft[spec.key]} onChange={(v) => patch({ [spec.key]: v } as Partial<Record<ThemeKey, string>>)} />
+        <AssetCard key={spec.key} spec={spec} eventId={ev.id} eventName={ev.name} ctx={{ eventName: ev.name, prizes: data.prizes, combo: style.combo }} value={draft[spec.key]} onChange={(v) => patch({ [spec.key]: v } as Partial<Record<ThemeKey, string>>)} />
       ))}
 
       <SaveBar show={isDirty} busy={busy} onSave={save} onDiscard={reset} label="儲存外觀" />
@@ -78,7 +79,7 @@ export function LookSection({ data, call }: SectionProps) {
 
 type Probe = { state: 'idle' } | { state: 'checking' } | { state: 'ok'; width: number; height: number } | { state: 'cors' } | { state: 'broken' };
 
-function AssetCard({ spec, eventName, ctx, value, onChange }: { spec: AssetSpec; eventName: string; ctx: PromptCtx; value: string; onChange: (v: string) => void }) {
+function AssetCard({ spec, eventId, eventName, ctx, value, onChange }: { spec: AssetSpec; eventId: string; eventName: string; ctx: PromptCtx; value: string; onChange: (v: string) => void }) {
   const { toast } = useUI();
   const [probe, setProbe] = useState<Probe>({ state: 'idle' });
   const [windowOn, setWindowOn] = useState(true);
@@ -186,6 +187,13 @@ function AssetCard({ spec, eventName, ctx, value, onChange }: { spec: AssetSpec;
             )}
           </span>
         </label>
+        <div className="url-tools">
+          <ImageToolButton
+            target={{ width: spec.width, height: spec.height, label: spec.label, kind: spec.key, eventId, greenScreen: spec.key === 'boxNet' && windowOn }}
+            currentUrl={url}
+            onUrl={onChange}
+          />
+        </div>
         <ProbeLine probe={probe} webgl={!!spec.webgl} ratioOff={ratioOff} spec={spec} invalid={!!value && !url} />
       </div>
     </section>

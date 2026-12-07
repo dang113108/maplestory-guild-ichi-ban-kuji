@@ -5,6 +5,7 @@
  *   DISCORD_CLIENT_SECRET   Discord Application 的 Client Secret（手動新增）
  *   SESSION_SECRET          執行 setup() 時自動產生
  *   SPREADSHEET_ID          執行 setup() 時自動記錄（綁定的這份試算表）
+ *   UPLOAD_SECRET           （選填）圖片上傳票的簽章金鑰，與 Cloudflare Worker 的 UPLOAD_SECRET 相同
  *   DISCORD_BOT_TOKEN       （選填）Bot token，用來讀取伺服器身分組名稱；Bot 需加入伺服器，不需要任何權限
  *
  * 各活動可參加的身分組，改由後台「權限管理」設定，不再寫在這裡。
@@ -24,6 +25,10 @@ var CONFIG = {
   ALLOWED_REDIRECT_URIS: [
     'https://kuji.common-cats-tail.fyi/',
   ],
+
+  // 圖片上傳服務（Cloudflare Worker）的網址，例如 'https://img.common-cats-tail.fyi'。
+  // 空白 = 不開放上傳。另需在指令碼屬性設定 UPLOAD_SECRET（與 Worker 的 secret 相同）。
+  UPLOAD_URL: '',
 
   // 登入有效時間（小時）。抽獎時會用登入時取得的 Discord 授權即時重新檢查身分組，
   // 該授權最多只能暫存 6 小時，所以這裡不要超過 6。

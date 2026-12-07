@@ -1,3 +1,4 @@
+import { b64url, hmacSha256 } from './hmac';
 /* 只在 `npm run dev` 並加上 ?mock 時使用的假後端，正式版不會打包進去 */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -57,7 +58,12 @@ export async function mockApi(action: string, p: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 250));
   switch (action) {
     case 'me':
-      return { user: ME, isOwner: true, canManageSessions: true };
+      return { user: ME, isOwner: true, canManageSessions: true, uploadEnabled: true };
+    case 'upload.ticket': {
+      // 本機 wrangler dev 的 Worker（.dev.vars 的 UPLOAD_SECRET）
+      const body = b64url(JSON.stringify({ v: 1, e: p.eventId || '_new', k: p.kind, u: ME.id, exp: Math.floor(Date.now() / 1000) + 600, n: String(Math.random()) }));
+      return { ticket: body + '.' + b64url(hmacSha256('dev-upload-secret', body)), uploadUrl: location.origin + '/__img' };
+    }
     case 'events.list':
     {
       const all = Array.from({ length: 15 }, (_, i) => ({ ...event(), id: i ? 'ev' + (i + 1) : 'ev1', name: i ? `測試活動 ${15 - i}` : event().name, no: 15 - i, canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: i ? null : myDraw && { tier: myDraw.tier, prizeName: myDraw.prizeName } }));

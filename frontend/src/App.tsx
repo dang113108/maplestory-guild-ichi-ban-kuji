@@ -1,3 +1,4 @@
+import { setCurrentMe } from './lib/session';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, getToken, handleOAuthCallback, logoutRemote, setAuthLostHandler } from './api/client';
 import type { Me } from './types';
@@ -30,7 +31,10 @@ function Shell() {
     let cancelled = false;
     const loadMe = () =>
       api<Me>('me')
-        .then((me) => !cancelled && setBoot({ kind: 'ready', me }))
+        .then((me) => {
+          setCurrentMe(me);
+          if (!cancelled) setBoot({ kind: 'ready', me });
+        })
         .catch((e) => !cancelled && !/^AUTH_/.test(e.code) && setBoot({ kind: 'login', message: e.message }));
 
     handleOAuthCallback().then((r) => {

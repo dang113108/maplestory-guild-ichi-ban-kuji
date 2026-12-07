@@ -8,6 +8,7 @@ import { AsyncButton, useBusy } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
 import { prizePrompt } from '../../theme/spec';
 import { usePromptStyle } from '../../theme/promptStyle';
+import { ImageToolButton } from '../../ui/ImageTool';
 
 interface PrizeForm {
   prizeId: string;
@@ -114,6 +115,7 @@ export function PrizesSection({ data, call }: SectionProps) {
           <PrizeEditor
             initial={editing}
             eventName={data.event.name}
+            eventId={data.event.id}
             combo={style.combo}
             onSave={async (f) => {
               const before = data.prizes.find((x) => x.id === f.prizeId);
@@ -185,7 +187,7 @@ function PrizeRow({
   );
 }
 
-function PrizeEditor({ initial, onSave, eventName, combo }: { initial: PrizeForm; onSave: (f: PrizeForm) => Promise<void>; eventName: string; combo: number[] }) {
+function PrizeEditor({ initial, onSave, eventName, eventId, combo }: { initial: PrizeForm; onSave: (f: PrizeForm) => Promise<void>; eventName: string; eventId: string; combo: number[] }) {
   const { toast } = useUI();
   const { draft, patch } = useDraft(initial, 'prize', '獎品');
   const [busy, run] = useBusy();
@@ -210,9 +212,15 @@ function PrizeEditor({ initial, onSave, eventName, combo }: { initial: PrizeForm
       <Field label="圖片網址" hint="選填。正方形 1:1，800×800 以上">
         <input type="url" value={draft.imageUrl} maxLength={500} placeholder="https://" onChange={(e) => patch({ imageUrl: e.target.value })} />
       </Field>
+      <span className="url-tools">
+      <ImageToolButton
+        target={{ width: 1024, height: 1024, label: '獎品圖', kind: 'prize', eventId }}
+        currentUrl={draft.imageUrl}
+        onUrl={(u) => patch({ imageUrl: u })}
+      />
       <button
         type="button"
-        className="btn btn--small btn--ghost cover-prompt"
+        className="btn btn--small btn--ghost"
         disabled={!draft.tier || !draft.name}
         onClick={() =>
           navigator.clipboard
@@ -223,6 +231,7 @@ function PrizeEditor({ initial, onSave, eventName, combo }: { initial: PrizeForm
       >
         複製獎品圖提示詞
       </button>
+      </span>
       {img && <img className="drawer__preview" src={img} alt="預覽" />}
       <div className="drawer__foot">
         <button type="submit" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy}>

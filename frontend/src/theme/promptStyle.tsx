@@ -40,9 +40,9 @@ export function StylePicker({ style }: { style: ReturnType<typeof usePromptStyle
   return (
     <div className="style-picker">
       {STYLE_AXES.map((a, i) => (
-        <button key={a.key} type="button" className="style-chip" title="點一下換下一個" onClick={() => style.cycle(i)}>
+        <button key={a.key} type="button" className="style-chip" title={`${a.options[style.combo[i] % a.options.length]}（點一下換下一個）`} onClick={() => style.cycle(i)}>
           <small>{a.label}</small>
-          {a.options[style.combo[i] % a.options.length]}
+          <span className="style-chip__v">{a.options[style.combo[i] % a.options.length]}</span>
         </button>
       ))}
       <button type="button" className="btn btn--small" onClick={style.reroll}>

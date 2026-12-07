@@ -881,3 +881,123 @@ a.pcard:hover .pcard__cta {
   gap: 6px;
   margin-top: 32px;
 }
+/* ---------------- 圖片工具 ---------------- */
+.imgtool {
+  width: min(960px, 96vw);
+  max-width: none;
+  max-height: 94vh;
+  overflow: auto;
+}
+.imgtool__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.imgtool__head h3 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 900;
+}
+.imgtool__head small {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.imgtool__drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 16px;
+  border: 2px dashed var(--ink-3);
+  text-align: center;
+}
+.imgtool__url {
+  display: flex;
+  gap: 6px;
+  width: min(460px, 100%);
+}
+.imgtool__url input {
+  flex: 1;
+}
+.imgtool__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 18px;
+  align-items: start;
+}
+.imgtool__stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.imgtool__canvas {
+  max-width: 100%;
+  height: auto;
+  border: 2px solid var(--ink);
+  cursor: grab;
+  touch-action: none;
+  /* 棋盤格：看得出哪裡是透明 */
+  background-color: #fff;
+  background-image: linear-gradient(45deg, #ddd 25%, transparent 25%), linear-gradient(-45deg, #ddd 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ddd 75%),
+    linear-gradient(-45deg, transparent 75%, #ddd 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+.imgtool__canvas:active {
+  cursor: grabbing;
+}
+.imgtool__canvas.is-picking {
+  cursor: crosshair;
+}
+.imgtool__side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.imgtool__side h4 {
+  margin: 0 0 6px;
+  font-family: var(--serif);
+  font-weight: 900;
+}
+.imgtool__row {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.imgtool__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.imgtool__keys {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.imgtool__keys button {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--ink);
+  cursor: pointer;
+}
+.imgtool__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .imgtool__body {
+    grid-template-columns: 1fr;
+  }
+}
+.url-tools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}

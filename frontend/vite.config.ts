@@ -11,7 +11,7 @@ const CSP = [
   "style-src 'self'",
   "font-src 'self'",
   'img-src https: data: blob:',
-  'connect-src https://script.google.com https://script.googleusercontent.com',
+  'connect-src https://script.google.com https://script.googleusercontent.com https://img.common-cats-tail.fyi',
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');
@@ -32,6 +32,10 @@ function cspPlugin(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [react(), cspPlugin()],
+  server: {
+    // 開發用：把本機 wrangler dev 的圖片 Worker 掛在同一個來源（區網直接連 8787 會被防火牆擋）
+    proxy: { '/__img': { target: 'http://127.0.0.1:8787', rewrite: (p) => p.replace(/^\/__img/, '') } },
+  },
   build: {
     // 直接輸出到 GitHub Pages 使用的 docs/
     outDir: '../docs',

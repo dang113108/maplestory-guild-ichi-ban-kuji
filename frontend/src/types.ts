@@ -12,6 +12,8 @@ export interface Me {
   user: User;
   isOwner: boolean;
   canManageSessions: boolean;
+  /** 後端已設定 Cloudflare 圖片上傳 */
+  uploadEnabled?: boolean;
 }
 
 export interface AdminEntry {

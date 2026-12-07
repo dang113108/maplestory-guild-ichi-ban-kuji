@@ -658,15 +658,25 @@
   font-weight: 900;
 }
 .style-picker {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
   gap: 8px;
-  align-items: center;
+  align-items: stretch;
+}
+@media (max-width: 760px) {
+  .style-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .style-chip {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
+  min-width: 0;
+  height: 58px;
+  overflow: hidden;
+  text-align: left;
+  line-height: 1.3;
   padding: 4px 10px;
   border: 1.5px solid var(--ink);
   background: var(--paper);
@@ -707,4 +717,10 @@
 }
 .seg .muted {
   margin-left: 10px;
+}
+.style-chip__v {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
