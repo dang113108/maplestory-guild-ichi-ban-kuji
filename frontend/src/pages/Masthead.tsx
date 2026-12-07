@@ -14,7 +14,7 @@ export function Masthead({ me, onLogout }: { me: Me | null; onLogout: () => void
           </span>
           <span className="brand__text">
             <span className="brand__kicker">GUILD ICHIBAN KUJI</span>
-            <span className="brand__title">公會一番賞</span>
+            <span className="brand__title">貓尾草一番賞</span>
           </span>
         </a>
         {me && (

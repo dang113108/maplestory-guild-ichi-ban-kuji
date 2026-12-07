@@ -6,7 +6,7 @@ export function LoginPage({ message }: { message?: string }) {
       <div className="login__poster paper">
         <p className="login__kicker">會員限定・每人一抽</p>
         <h1 className="login__title misprint">
-          公會
+          貓尾草
           <br />
           一番賞
         </h1>

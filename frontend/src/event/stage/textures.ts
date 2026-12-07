@@ -125,7 +125,7 @@ export function drawDefaultNet(title: string, scale = 0.5): HTMLCanvasElement {
 
   // 背面
   const bk = f.back;
-  misprint(ctx, '公會一番賞', bk.x + bk.w / 2, bk.y + bk.h / 2 - 0.1 * u, 0.34 * u);
+  misprint(ctx, '貓尾草一番賞', bk.x + bk.w / 2, bk.y + bk.h / 2 - 0.1 * u, 0.3 * u);
   ctx.font = `600 ${0.09 * u}px ${SERIF}`;
   ctx.fillStyle = INK;
   ctx.fillText('— 每張籤機率相同 —', bk.x + bk.w / 2, bk.y + bk.h / 2 + 0.22 * u);
