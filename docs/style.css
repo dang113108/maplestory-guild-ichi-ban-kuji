@@ -51,8 +51,6 @@ main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
 }
 .card h2 { margin-top: 0; }
 
-.btn-discord { background: #5865f2; color: #fff; }
-.btn-discord:hover:not(:disabled) { background: #4752c4; }
 .form-row select {
   font: inherit; color: var(--text);
   padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; min-width: 200px; background: #fff;
@@ -72,6 +70,8 @@ main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
 .btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
 .btn-ghost { background: transparent; border-color: var(--border); }
 .btn-danger { background: var(--danger); color: #fff; }
+.btn-discord { background: #5865f2; color: #fff; }
+.btn-discord:hover:not(:disabled) { background: #4752c4; }
 .btn-small { padding: 4px 12px; font-size: .9rem; }
 .btn-big { font-size: 1.3rem; padding: 14px 40px; margin-top: 20px; }
 

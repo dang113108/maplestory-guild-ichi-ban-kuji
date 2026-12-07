@@ -18,6 +18,7 @@
   var ACTION_LABELS = {
     'draw': '抽獎',
     'event.create': '建立活動',
+    'event.migrate': '舊資料轉換',
     'event.update': '修改活動資訊',
     'event.close': '手動關閉活動',
     'event.reopen': '重新開放活動',
