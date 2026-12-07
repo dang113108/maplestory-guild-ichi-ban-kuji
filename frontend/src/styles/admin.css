@@ -612,3 +612,17 @@
     gap: 0;
   }
 }
+
+.order-btns {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 6px;
+}
+.order-btns .btn {
+  padding-inline: 8px;
+}
+
+.cover-prompt {
+  margin-top: 6px;
+  align-self: flex-start;
+}

@@ -73,7 +73,8 @@ function route_(action, p, user) {
     case 'event.update': return updateEvent_(user, p);
     case 'prize.save': return savePrize_(user, p);
     case 'prize.delete': return deletePrize_(user, p.eventId, p.prizeId);
-    case 'draw.delete': return deleteDraw_(user, p.eventId, p.drawId, p.restock === true);
+    case 'draw.delete': return deleteDraw_(user, p.eventId, p.drawId, p.restock === true, p.reason);
+    case 'prize.reorder': return reorderPrizes_(user, p.eventId, p.order);
     case 'draws.reset': return resetDraws_(user, p.eventId, p.restock === true);
     case 'event.setClosed': return setEventClosed_(user, p.eventId, p.closed === true);
     case 'event.setRoles': return setEventRoles_(user, p.eventId, p.roles);

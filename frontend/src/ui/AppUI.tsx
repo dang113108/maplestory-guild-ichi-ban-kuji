@@ -19,6 +19,8 @@ interface Dirty {
 
 interface UI {
   ask<T>(message: string, buttons: AskButton<T>[], cancelLabel?: string): Promise<T | null>;
+  /** 確認視窗＋必填文字欄（例如刪除原因）；取消時回傳 null */
+  askText<T>(message: string, field: { label: string; placeholder?: string; maxLength?: number }, buttons: AskButton<T>[]): Promise<{ value: T; text: string } | null>;
   toast(message: string, error?: boolean): void;
   showError(e: unknown): void;
   dirty: Dirty | null;
@@ -42,6 +44,7 @@ interface Dialog {
   buttons: AskButton<unknown>[];
   cancelLabel: string;
   resolve: (v: unknown) => void;
+  field?: { label: string; placeholder?: string; maxLength?: number };
 }
 
 export function AppUIProvider({ children }: { children: ReactNode }) {
@@ -55,6 +58,20 @@ export function AppUIProvider({ children }: { children: ReactNode }) {
   const ask = useCallback(<T,>(message: string, buttons: AskButton<T>[], cancelLabel = '取消') => {
     return new Promise<T | null>((resolve) => {
       setDialog({ message, buttons: buttons as AskButton<unknown>[], cancelLabel, resolve: resolve as (v: unknown) => void });
+    });
+  }, []);
+
+  const [fieldText, setFieldText] = useState('');
+  const askText = useCallback(<T,>(message: string, field: { label: string; placeholder?: string; maxLength?: number }, buttons: AskButton<T>[]) => {
+    setFieldText('');
+    return new Promise<{ value: T; text: string } | null>((resolve) => {
+      setDialog({
+        message,
+        field,
+        buttons: buttons as AskButton<unknown>[],
+        cancelLabel: '取消',
+        resolve: (v) => resolve(v === null ? null : (v as { value: T; text: string })),
+      });
     });
   }, []);
 
@@ -136,8 +153,8 @@ export function AppUIProvider({ children }: { children: ReactNode }) {
   }, [route, clearDirty]);
 
   const value = useMemo<UI>(
-    () => ({ ask, toast, showError, dirty, markDirty, clearDirty, confirmLeave, route }),
-    [ask, toast, showError, dirty, markDirty, clearDirty, confirmLeave, route],
+    () => ({ ask, askText, toast, showError, dirty, markDirty, clearDirty, confirmLeave, route }),
+    [ask, askText, toast, showError, dirty, markDirty, clearDirty, confirmLeave, route],
   );
 
   const close = (v: unknown) => {
@@ -163,13 +180,31 @@ export function AppUIProvider({ children }: { children: ReactNode }) {
               onClick={(e) => e.stopPropagation()}
             >
               <p className="modal__msg">{dialog.message}</p>
+              {dialog.field && (
+                <label className="field modal__field">
+                  <span className="field__label">{dialog.field.label}</span>
+                  <textarea
+                    rows={2}
+                    value={fieldText}
+                    maxLength={dialog.field.maxLength}
+                    placeholder={dialog.field.placeholder}
+                    onChange={(e) => setFieldText(e.target.value)}
+                    autoFocus
+                  />
+                </label>
+              )}
               <div className="modal__actions">
                 {dialog.buttons.map((b) => (
-                  <button key={b.label} className={`btn ${b.tone === 'danger' ? 'btn--danger' : 'btn--primary'}`} onClick={() => close(b.value)}>
+                  <button
+                    key={b.label}
+                    className={`btn ${b.tone === 'danger' ? 'btn--danger' : 'btn--primary'}`}
+                    disabled={!!dialog.field && !fieldText.trim()}
+                    onClick={() => close(dialog.field ? { value: b.value, text: fieldText.trim() } : b.value)}
+                  >
                     {b.label}
                   </button>
                 ))}
-                <button className="btn btn--ghost" onClick={() => close(null)} autoFocus>
+                <button className="btn btn--ghost" onClick={() => close(null)} autoFocus={!dialog.field}>
                   {dialog.cancelLabel}
                 </button>
               </div>

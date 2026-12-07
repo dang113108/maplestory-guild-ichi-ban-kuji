@@ -669,3 +669,11 @@ a.stub:hover {
     font-size: 13px;
   }
 }
+
+.modal__field {
+  margin: -8px 0 18px;
+}
+.modal__field textarea {
+  width: 100%;
+  resize: vertical;
+}

@@ -140,14 +140,15 @@ function deletePrize_(user, eventId, prizeId) {
   });
 }
 
-/** 刪除一筆抽獎紀錄，讓這個人可以重抽；restock = true 時把獎品放回籤池 */
-function deleteDraw_(user, eventId, drawId, restock) {
+/** 刪除一筆抽獎紀錄，讓這個人可以重抽；restock = true 時把獎品放回籤池。
+ *  必須填原因；原因、原本抽到的獎品、這個人第幾次被刪都會寫進公開變更紀錄，所以自己的紀錄也可以刪 */
+function deleteDraw_(user, eventId, drawId, restock, reason) {
   return withLock_(function () {
     var ev = requirePerm_(user, eventId, 'prize').ev;
     var row = findRow_(SHEETS.DRAWS, function (r) { return r.id === String(drawId) && r.eventId === ev.id; });
     if (!row) throw apiError_('NOT_FOUND', '找不到這筆紀錄');
-    // 防止管理員刪掉自己的紀錄重抽（擁有者也一樣）
-    if (row.discordId === user.id) throw apiError_('FORBIDDEN', '不能刪除自己的抽獎紀錄，請由其他管理員處理');
+    var why = str_(reason, LIMITS.reason, '刪除原因');
+    var times = countDrawDeletes_(ev.id, row.discordId) + 1;
     var restocked = false;
     if (restock) {
       var prize = findRow_(SHEETS.PRIZES, function (r) { return r.id === row.prizeId && r.eventId === ev.id; });
@@ -158,7 +159,41 @@ function deleteDraw_(user, eventId, drawId, restock) {
     }
     getSheet_(SHEETS.DRAWS).deleteRow(row._row);
     invalidateCache_();
-    log_(user, ev.id, 'draw.delete', { draw: serializeDraw_(row), restocked: restocked });
+    log_(user, ev.id, 'draw.delete', { draw: serializeDraw_(row), restocked: restocked, reason: why, times: times });
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
+/** 這個人在這個活動被刪過幾次抽獎紀錄（單筆刪除） */
+function countDrawDeletes_(eventId, discordId) {
+  var n = 0;
+  readRows_(SHEETS.LOGS).forEach(function (l) {
+    if (l.eventId !== eventId || l.action !== 'draw.delete') return;
+    try { if (JSON.parse(l.detail).draw.discordId === discordId) n++; } catch (e) { /* 舊格式略過 */ }
+  });
+  return n;
+}
+
+/** 調整獎品顯示順序：order 是這個活動全部獎品 id 的新順序。直接把各列資料依新順序寫回原本那幾列 */
+function reorderPrizes_(user, eventId, order) {
+  return withLock_(function () {
+    var ev = requirePerm_(user, eventId, 'prize').ev;
+    var rows = readRows_(SHEETS.PRIZES).filter(function (r) { return r.eventId === ev.id; });
+    var ids = Array.isArray(order) ? order.map(String) : [];
+    var sameSet = ids.length === rows.length && rows.every(function (r) { return ids.indexOf(r.id) >= 0; });
+    if (!sameSet) throw apiError_('BAD_REQUEST', '獎品清單已變動，請重新整理後再試');
+    var byId = {};
+    rows.forEach(function (r) { byId[r.id] = r; });
+    var slots = rows.map(function (r) { return r._row; }).sort(function (a, b) { return a - b; });
+    ids.forEach(function (id, i) {
+      var r = byId[id];
+      setCells_(SHEETS.PRIZES, slots[i], { id: r.id, eventId: r.eventId, tier: r.tier, name: r.name, remaining: r.remaining, imageUrl: r.imageUrl });
+    });
+    invalidateCache_();
+    log_(user, ev.id, 'prize.reorder', {
+      before: rows.map(function (r) { return r.tier + ' ' + r.name; }),
+      after: ids.map(function (id) { return byId[id].tier + ' ' + byId[id].name; }),
+    });
     return getEventAdminData_(user, ev.id);
   });
 }

@@ -16,7 +16,7 @@ function listEvents_(user) {
   readRows_(SHEETS.DRAWS).forEach(function (d) { if (d.discordId === user.id) myDraws[d.eventId] = d; });
 
   return readRows_(SHEETS.EVENTS)
-    .map(function (ev) {
+    .map(function (ev, i) {
       var perms = permsFor_(user, ev.id);
       var hasRole = hasEventRole_(user.roles, ev);
       if (!hasRole && !perms.any) return null; // 沒資格的活動不顯示
@@ -24,6 +24,7 @@ function listEvents_(user) {
       var d = myDraws[ev.id];
       return {
         id: ev.id,
+        no: i + 1, // 流水號：依建立順序
         name: ev.name,
         description: ev.description,
         coverUrl: ev.coverUrl,
@@ -156,6 +157,8 @@ function drawEvent_(user, eventId) {
     };
     appendObject_(SHEETS.DRAWS, record);
     log_(user, fresh.id, 'draw', { drawId: record.id, prizeId: picked.id, tier: picked.tier, prizeName: picked.name, poolBefore: pool });
+    var deletes = countDrawDeletes_(fresh.id, user.id);
+    if (deletes > 0) log_(user, fresh.id, 'draw.redo', { name: user.name, tier: picked.tier, prizeName: picked.name, times: deletes });
 
     // 用鎖內已讀到的獎品資料算回傳值（Draws 因剛寫入需要重讀一次）
     var drawn = {};

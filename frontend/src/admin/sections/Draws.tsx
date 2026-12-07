@@ -5,14 +5,14 @@ import { AsyncButton } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
 
 export function DrawsSection({ data, me, call }: SectionProps) {
-  const { ask } = useUI();
+  const { ask, askText } = useUI();
   const canEdit = data.perms.prize;
   const myId = me.user.id;
 
   return (
     <Panel
       title="抽獎紀錄"
-      desc={canEdit ? '刪除紀錄後該成員可以重新抽獎；刪除會記錄在公開變更紀錄。自己的紀錄需要由其他管理員處理。' : '刪除紀錄需要獎項權限。'}
+      desc={canEdit ? '刪除紀錄後該成員可以重新抽獎。刪除需要填原因，原因、原本的結果、重抽的結果與第幾次重抽都會公開在變更紀錄。' : '刪除紀錄需要獎項權限。'}
       aside={
         canEdit &&
         data.draws.length > 0 && (
@@ -64,25 +64,23 @@ export function DrawsSection({ data, me, call }: SectionProps) {
                 </td>
                 {canEdit && (
                   <td className="actions">
-                    {own ? (
-                      <span className="muted small" title="自己的紀錄需由其他管理員刪除">
-                        —
-                      </span>
-                    ) : (
-                      <AsyncButton
-                        small
-                        tone="danger"
-                        onClick={async () => {
-                          const v = await ask(`刪除「${r.name}」抽到的 ${r.tier} ${r.prizeName}？刪除後他可以重新抽。要把獎品放回籤池嗎？`, [
+                    <AsyncButton
+                      small
+                      tone="danger"
+                      onClick={async () => {
+                        const r2 = await askText(
+                          `刪除「${r.name}」抽到的 ${r.tier} ${r.prizeName}？刪除後${own ? '你' : '他'}可以重新抽。\n原因、原本的結果與之後重抽的結果都會公開在變更紀錄。`,
+                          { label: '刪除原因（必填，會公開）', placeholder: '例如：抽獎時網路中斷，經討論同意重抽', maxLength: 200 },
+                          [
                             { label: '刪除並放回獎品', value: 'restock', tone: 'primary' },
                             { label: '只刪除紀錄', value: 'only', tone: 'danger' },
-                          ]);
-                          if (v) await call('draw.delete', { drawId: r.id, restock: v === 'restock' }, '已刪除');
-                        }}
-                      >
-                        刪除
-                      </AsyncButton>
-                    )}
+                          ],
+                        );
+                        if (r2) await call('draw.delete', { drawId: r.id, restock: r2.value === 'restock', reason: r2.text }, '已刪除');
+                      }}
+                    >
+                      刪除
+                    </AsyncButton>
                   </td>
                 )}
               </tr>

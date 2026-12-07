@@ -31,8 +31,8 @@ export function EventListPage({ me }: { me: Me }) {
         <p className="empty">目前沒有可以參加的活動</p>
       ) : (
         <div className="event-grid">
-          {events.map((ev, i) => (
-            <EventStub key={ev.id} ev={ev} index={i} />
+          {events.map((ev) => (
+            <EventStub key={ev.id} ev={ev} />
           ))}
         </div>
       )}
@@ -41,7 +41,7 @@ export function EventListPage({ me }: { me: Me }) {
 }
 
 /** 活動卡：做成撕線票根的樣子 */
-function EventStub({ ev, index }: { ev: EventSummary; index: number }) {
+function EventStub({ ev }: { ev: EventSummary }) {
   const cover = safeImg(ev.coverUrl);
   const label = ev.status === 'open' ? '進入抽獎' : ev.isAdmin ? '進入管理' : '查看結果';
   const reason = ev.status === 'open' ? '沒有參加資格' : STATUS_LABEL[ev.status];
@@ -67,7 +67,7 @@ function EventStub({ ev, index }: { ev: EventSummary; index: number }) {
         </div>
       </div>
       <div className="stub__tear">
-        <span className="stub__no">No.{String(index + 1).padStart(3, '0')}</span>
+        <span className="stub__no">No.{String(ev.no || 0).padStart(3, '0')}</span>
         {ev.myDraw ? (
           <span className="stub__result">
             <b>{ev.myDraw.tier}</b>

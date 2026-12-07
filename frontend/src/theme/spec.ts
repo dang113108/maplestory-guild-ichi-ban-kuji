@@ -138,3 +138,14 @@ export function specFor(key: ThemeKey): AssetSpec {
 export function promptFor(spec: AssetSpec, eventName: string): string {
   return spec.prompt.replace(/\{event\}/g, eventName || '公會活動');
 }
+
+/** 活動封面：活動一覽的票根與活動頁標題旁都會用到（直式 3:4） */
+export const COVER_SPEC = {
+  width: 900,
+  height: 1200,
+  note: '直式 3:4（900×1200 以上），JPG 或 PNG。活動一覽會縮成小張，重要的字與圖請放大、置中。',
+  prompt:
+    '設計一張「{event}」的一番賞海報風格封面，尺寸 900×1200 像素，直式 3:4。' +
+    '日本一番賞店頭海報風格：上方超大的標題「{event}」與「一番賞」字樣、中間是主題插圖或獎品主視覺、' +
+    '強烈的紅黃藍印刷配色、網點與舊紙質感、邊框裝飾。文字與主體集中在中間 80% 範圍內，縮小成小圖時仍清楚可讀。',
+};

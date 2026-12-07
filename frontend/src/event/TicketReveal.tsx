@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useMotionValue, useTransform } from 'motion/react';
 import type { Draw } from '../types';
-import { fmtTime, safeImg, tierColor, tierMark } from '../lib/format';
+import { fmtTime, tierColor, tierMark } from '../lib/format';
 
 /* ------------------------------------------------------------------ */
 /* 開籤：把封條往左撕開，露出賞別。                                        */
 /* ------------------------------------------------------------------ */
 
-export function TicketReveal({ draw, imageUrl, tierIndex, sealImage, onClose }: { draw: Draw; imageUrl: string; tierIndex: number; sealImage?: string; onClose: () => void }) {
+// 開籤時不顯示獎品圖片（只顯示賞別與名稱）；imageUrl 保留在型別中以便日後恢復
+export function TicketReveal({ draw, tierIndex, sealImage, onClose }: { draw: Draw; imageUrl?: string; tierIndex: number; sealImage?: string; onClose: () => void }) {
   const [peeled, setPeeled] = useState(false);
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-260, 0], [-14, 0]);
   const shadow = useTransform(x, [-260, 0], [0.5, 0]);
-  const img = safeImg(imageUrl);
   const color = tierColor(tierIndex);
 
   useEffect(() => {
@@ -39,7 +39,6 @@ export function TicketReveal({ draw, imageUrl, tierIndex, sealImage, onClose }: 
               <span className="reveal__prize">{draw.prizeName}</span>
               <span className="reveal__time">{fmtTime(draw.time)}</span>
             </div>
-            {img && <img className="reveal__img" src={img} alt="" />}
           </div>
 
           {/* 上層：封條 */}

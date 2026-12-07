@@ -55,7 +55,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
     case 'me':
       return { user: ME, isOwner: true, canManageSessions: true };
     case 'events.list':
-      return [{ ...event(), canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: myDraw && { tier: myDraw.tier, prizeName: myDraw.prizeName } }];
+      return [{ ...event(), no: 1, canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: myDraw && { tier: myDraw.tier, prizeName: myDraw.prizeName } }];
     case 'event.get':
       return {
         event: event(),
@@ -87,7 +87,11 @@ export async function mockApi(action: string, p: any): Promise<any> {
     case 'event.setRoles':
       roles = p.roles;
       return adminData();
+    case 'prize.reorder':
+      prizes.sort((a, b) => p.order.indexOf(a.id) - p.order.indexOf(b.id));
+      return adminData();
     case 'draw.delete':
+      logs.items.unshift({ time: iso(Date.now()), actorName: ME.name, action: 'draw.delete', detail: JSON.stringify({ draw: { name: ME.name, tier: myDraw?.tier, prizeName: myDraw?.prizeName }, restocked: p.restock, reason: p.reason, times: 1 }) } as never);
       if (p.drawId === 'me') myDraw = null;
       return adminData();
     case 'prize.save': {

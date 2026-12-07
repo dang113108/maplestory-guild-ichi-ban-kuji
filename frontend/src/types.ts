@@ -34,6 +34,8 @@ export interface EventInfo {
 }
 
 export interface EventSummary extends EventInfo {
+  /** 流水號（依建立順序） */
+  no: number;
   canEnter: boolean;
   hasRole: boolean;
   isAdmin: boolean;

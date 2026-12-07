@@ -15,6 +15,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'prize.update': '修改獎品',
   'prize.delete': '刪除獎品',
   'draw.delete': '刪除抽獎紀錄',
+  'draw.redo': '重抽結果',
+  'prize.reorder': '調整獎品順序',
   'draws.reset': '全部重來',
   'draws.reset.item': '全部重來（單筆）',
   'session.revoke': '撤銷登入憑證',
@@ -26,8 +28,8 @@ export const ACTION_LABELS: Record<string, string> = {
 export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
   { key: 'draw', label: '抽獎', actions: ['draw'] },
   { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.update', 'event.close', 'event.reopen'] },
-  { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete'] },
-  { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draws.reset', 'draws.reset.item'] },
+  { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
+  { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item'] },
   { key: 'perm', label: '權限', actions: ['event.setRoles', 'eventAdmin.save', 'defaultAdmin.save', 'sessionAdmin.save'] },
   { key: 'session', label: '登入憑證', actions: ['session.revoke', 'session.revokeUser'] },
 ];
@@ -98,7 +100,16 @@ export function summarizeLog(l: LogItem): string {
     case 'prize.delete':
       return `${p(d)}（剩 ${d.remaining}）`;
     case 'draw.delete':
-      return drawText(d.draw) + (d.restocked ? '（獎品放回）' : '');
+      return (
+        drawText(d.draw) +
+        (d.restocked ? '（獎品放回）' : '') +
+        (d.times ? `，第 ${d.times} 次刪除` : '') +
+        (d.reason ? `。原因：${d.reason}` : '')
+      );
+    case 'draw.redo':
+      return `第 ${d.times} 次重抽，${d.name} 抽到 ${d.tier} ${d.prizeName}`;
+    case 'prize.reorder':
+      return (d.after || []).join(' → ');
     case 'draws.reset':
       return `${d.count} 筆${d.restock ? '，獎品全部放回' : ''}`;
     case 'draws.reset.item':

@@ -20,6 +20,17 @@ export function PrizesSection({ data, call }: SectionProps) {
   const { ask, confirmLeave } = useUI();
   const [editing, setEditing] = useState<PrizeForm | null>(null);
   const left = data.prizes.reduce((s, p) => s + p.remaining, 0);
+  const [moving, setMoving] = useState(false);
+  const move = async (i: number, dir: -1 | 1) => {
+    const ids = data.prizes.map((p) => p.id);
+    [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
+    setMoving(true);
+    try {
+      await call('prize.reorder', { order: ids });
+    } finally {
+      setMoving(false);
+    }
+  };
 
   const open = async (p?: Prize) => {
     if (!(await confirmLeave())) return;
@@ -29,7 +40,7 @@ export function PrizesSection({ data, call }: SectionProps) {
   return (
     <Panel
       title="獎品"
-      desc="順序就是海報上的排列，第一個獎品會放最大。數量變更會記錄在公開變更紀錄。"
+      desc="順序就是海報上的排列，第一個獎品會放最大；用 ▲▼ 調整順序。數量與順序變更會記錄在公開變更紀錄。"
       aside={
         <button className="btn btn--primary" onClick={() => open()}>
           新增獎品
@@ -62,6 +73,14 @@ export function PrizesSection({ data, call }: SectionProps) {
                 </span>
                 <span className="prize-row__num sub">{pct.toFixed(1)}%</span>
                 <span className="actions">
+                  <span className="order-btns">
+                    <button className="btn btn--small" aria-label="往前移" disabled={moving || i === 0} onClick={() => move(i, -1)}>
+                      ▲
+                    </button>
+                    <button className="btn btn--small" aria-label="往後移" disabled={moving || i === data.prizes.length - 1} onClick={() => move(i, 1)}>
+                      ▼
+                    </button>
+                  </span>
                   <button className="btn btn--small" onClick={() => open(p)}>
                     編輯
                   </button>
@@ -124,7 +143,7 @@ function PrizeEditor({ initial, onSave }: { initial: PrizeForm; onSave: (f: Priz
       <Field label="剩餘數量" hint={initial.prizeId ? '改成想要的剩餘張數；已抽出的不受影響' : undefined}>
         <input type="number" min={0} step={1} value={draft.remaining} required onChange={(e) => patch({ remaining: e.target.value })} />
       </Field>
-      <Field label="圖片網址" hint="選填，https 開頭；建議正方形">
+      <Field label="圖片網址" hint="選填，https 開頭。建議正方形 1:1（800×800 以上）、主體置中、白底或透明背景；活動頁會統一放進正方形框內完整顯示">
         <input type="url" value={draft.imageUrl} maxLength={500} placeholder="https://" onChange={(e) => patch({ imageUrl: e.target.value })} />
       </Field>
       {img && <img className="drawer__preview" src={img} alt="預覽" />}
