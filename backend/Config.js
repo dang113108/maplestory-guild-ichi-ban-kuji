@@ -5,20 +5,18 @@
  *   DISCORD_CLIENT_SECRET   Discord Application 的 Client Secret（手動新增）
  *   SESSION_SECRET          執行 setup() 時自動產生
  *   SPREADSHEET_ID          執行 setup() 時自動記錄（綁定的這份試算表）
+ *
+ * 各活動可參加的身分組，改由後台「權限管理」設定，不再寫在這裡。
  */
 var CONFIG = {
   // Discord Developer Portal → 你的 Application → OAuth2 → Client ID
   DISCORD_CLIENT_ID: '1579533166417420308',
 
-  // 只允許這個 Discord 伺服器的成員抽獎；留空字串則任何 Discord 帳號都能登入
+  // 只允許這個 Discord 伺服器的成員登入
   // （Discord 開啟開發者模式 → 對伺服器圖示按右鍵 → 複製伺服器 ID）
   GUILD_ID: '1579532622378303681',
 
-  // 只允許擁有其中任一身分組的成員；空陣列則不限身分組
-  REQUIRED_ROLE_IDS: ['1579532678007365763'],
-
-  // 擁有者的 Discord user ID（永遠是管理員、不能被移除）
-  // （開發者模式 → 對自己的頭像按右鍵 → 複製使用者 ID）
+  // 擁有者的 Discord user ID：可建立活動、設定預設管理員，並擁有所有活動的全部權限
   OWNER_DISCORD_ID: '282776073937223690',
 
   // 允許的 OAuth 導回網址，要和 Discord Developer Portal 裡登記的完全一致
@@ -26,6 +24,7 @@ var CONFIG = {
     'https://dang113108.github.io/maplestory-guild-ichi-ban-kuji/',
   ],
 
-  // 登入有效時間（小時）
-  SESSION_HOURS: 72,
+  // 登入有效時間（小時）。抽獎時會用登入時取得的 Discord 授權即時重新檢查身分組，
+  // 該授權最多只能暫存 6 小時，所以這裡不要超過 6。
+  SESSION_HOURS: 6,
 };
