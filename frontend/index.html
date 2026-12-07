@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>公會一番賞</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>🍁 公會一番賞</h1>
+    <div id="userbox" class="userbox hidden">
+      <img id="user-pic" alt="" referrerpolicy="no-referrer" />
+      <span id="user-name"></span>
+      <button id="btn-toggle-admin" class="btn btn-ghost hidden">管理後台</button>
+      <button id="btn-logout" class="btn btn-ghost">登出</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 載入中 -->
+    <section id="view-loading" class="view">
+      <div class="spinner"></div>
+    </section>
+
+    <!-- 登入 -->
+    <section id="view-login" class="view hidden">
+      <div class="card center">
+        <h2>歡迎來到公會一番賞</h2>
+        <p>使用 Google 帳號登入，每人可以抽一次。</p>
+        <div id="google-btn" class="google-btn"></div>
+      </div>
+    </section>
+
+    <!-- 抽獎 -->
+    <section id="view-player" class="view hidden">
+      <div class="card">
+        <h2>獎品一覽</h2>
+        <p class="muted" id="pool-summary"></p>
+        <div id="prize-board" class="prize-board"></div>
+      </div>
+
+      <div class="card center" id="draw-area">
+        <div id="draw-ready" class="hidden">
+          <div class="ticket" id="ticket">
+            <div class="ticket-inner">
+              <div class="ticket-front">籤</div>
+              <div class="ticket-back" id="ticket-back"></div>
+            </div>
+          </div>
+          <button id="btn-draw" class="btn btn-primary btn-big">抽一張！</button>
+        </div>
+        <div id="draw-done" class="hidden"></div>
+        <div id="draw-soldout" class="hidden"><h2>獎品已全部抽完 🎉</h2></div>
+      </div>
+    </section>
+
+    <!-- 管理後台 -->
+    <section id="view-admin" class="view hidden">
+      <nav class="tabs">
+        <button class="tab active" data-tab="prizes">獎品</button>
+        <button class="tab" data-tab="draws">抽獎紀錄</button>
+        <button class="tab" data-tab="admins">管理員</button>
+      </nav>
+
+      <div class="card tab-panel" data-panel="prizes">
+        <h2>獎品設定</h2>
+        <form id="prize-form" class="form-row">
+          <input type="hidden" name="id" />
+          <label>賞別<input name="tier" placeholder="A賞" required maxlength="20" /></label>
+          <label class="grow">獎品名稱<input name="name" placeholder="獎品名稱" required maxlength="100" /></label>
+          <label>剩餘數量<input name="remaining" type="number" min="0" step="1" required /></label>
+          <label class="grow">圖片網址（選填）<input name="imageUrl" type="url" placeholder="https://..." /></label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="prize-submit">新增獎品</button>
+            <button type="button" class="btn btn-ghost hidden" id="prize-cancel">取消編輯</button>
+          </div>
+        </form>
+        <table class="table">
+          <thead><tr><th>賞別</th><th>名稱</th><th>剩餘 / 總數</th><th></th></tr></thead>
+          <tbody id="prize-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card tab-panel hidden" data-panel="draws">
+        <h2>抽獎紀錄 <span class="muted" id="draw-count"></span></h2>
+        <p class="muted">刪除紀錄後，該成員就可以重新抽獎。</p>
+        <table class="table">
+          <thead><tr><th>時間</th><th>成員</th><th>獎品</th><th></th></tr></thead>
+          <tbody id="draw-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card tab-panel hidden" data-panel="admins">
+        <h2>管理員</h2>
+        <form id="admin-form" class="form-row">
+          <label class="grow">Google 帳號 Email<input name="email" type="email" required placeholder="someone@gmail.com" /></label>
+          <div class="form-actions"><button type="submit" class="btn btn-primary">新增管理員</button></div>
+        </form>
+        <ul id="admin-list" class="admin-list"></ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- 確認視窗 -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <p id="modal-msg"></p>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
