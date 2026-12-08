@@ -26,6 +26,26 @@ migrations_dir = "migrations"
 UPLOAD_URL = "https://img.common-cats-tail.fyi"
 SESSION_DAYS = "7"
 
+# 壓測環境（--env test）：獨立的 Worker、資料庫、網址；只放假帳號，用完可整個刪掉
+[env.test]
+name = "kuji-app-test"
+routes = [{ pattern = "penguin-test.common-cats-tail.fyi", custom_domain = true }]
+
+[env.test.assets]
+directory = "loadtest/public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/", "/index.html", "/api", "/api/*", "/auth/*"]
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "kuji-test"
+database_id = "5e52a368-e4fd-4b06-9206-ee4cc3f991eb"
+migrations_dir = "migrations"
+
+[env.test.vars]
+SESSION_DAYS = "7"
+
 # 機密（npx wrangler secret put <名稱>），不放這裡：
 #   SESSION_SECRET            登入憑證與 OAuth state 的簽章金鑰（隨機 64 字元以上）
 #   TOKEN_ENC_KEY             加密 Discord access token 的 AES-256 金鑰（base64，32 bytes）
