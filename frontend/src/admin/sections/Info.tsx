@@ -16,7 +16,7 @@ export function InfoSection({ data, call }: SectionProps) {
     );
 
   return (
-    <Panel title="活動資訊" desc="名稱、時間與說明的修改會記錄在公開變更紀錄。">
+    <Panel title="活動資訊" desc="修改會寫入公開變更紀錄。">
       <form
         onSubmit={(e) => {
           e.preventDefault();

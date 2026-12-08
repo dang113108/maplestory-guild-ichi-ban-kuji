@@ -226,7 +226,7 @@ export function TicketReveal({
             </div>
           ) : peeled && leaving ? (
             <div className="reveal__leave" role="alertdialog" aria-label="還沒廣播">
-              <p>{msgTyped ? '留言還沒送出，確定不廣播？' : '還沒留言廣播，確定不留言？'}</p>
+              <p>{msgTyped ? '留言還沒送出，確定不廣播？' : '還沒留言，確定不廣播？'}</p>
               <div className="reveal__btns">
                 <button
                   className="btn btn--primary"
@@ -310,7 +310,7 @@ function MessageBox({ initial, onSend, onSent, onTyped }: { initial: string; onS
               value={text}
               rows={2}
               maxLength={120}
-              placeholder="留言上特效廣播（選填，最多三行）"
+              placeholder="留言廣播（選填，最多 3 行）"
               aria-label="留言（會公開顯示在特效廣播，最多三行）"
               onChange={(e) => {
                 setText(e.target.value);

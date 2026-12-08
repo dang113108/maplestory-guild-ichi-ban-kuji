@@ -13,7 +13,7 @@ export function VariantChooser({ choices, count = 1, distinct = false, onChoose 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const list = choices.filter((c) => c.remaining > 0 && safeImg(c.imageUrl));
-  if (!list.length) return <p className="vchoose__empty">目前沒有可以挑的款式，請聯絡管理員</p>;
+  if (!list.length) return <p className="vchoose__empty">沒有可挑的款式，請聯絡管理員</p>;
   const n = (id: string) => picked.filter((x) => x === id).length;
   const full = picked.length >= count;
   const add = (c: Choice) => {

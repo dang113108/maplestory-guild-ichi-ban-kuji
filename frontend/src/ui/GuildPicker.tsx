@@ -22,7 +22,7 @@ export function GuildPicker({ info, onPick, onClose }: { info: GuildInfo; onPick
         <p className="modal__msg" id="gpick-title">
           你同時屬於好幾個公會，要代表哪一個？
         </p>
-        <p className="gpick__note">中獎時名字前會顯示這個公會。之後點右上角的公會圖示可以再換。</p>
+        <p className="gpick__note">中獎時名字前會顯示此公會，之後可點右上角圖示切換。</p>
         <div className="gpick__list">
           {info.choices.map((k) => {
             const g = guildOf(k);

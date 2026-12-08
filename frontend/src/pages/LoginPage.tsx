@@ -11,7 +11,6 @@ export function LoginPage({ message }: { message?: string }) {
           <br />
           一番賞
         </h1>
-        <p className="login__sub">用 Discord 帳號登入，選擇活動參加抽獎。</p>
         <button className="btn btn--discord btn--big" onClick={() => startLogin(false)}>
           使用 Discord 登入
         </button>

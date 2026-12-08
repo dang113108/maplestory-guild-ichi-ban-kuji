@@ -51,7 +51,7 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
         {!draws.length ? (
           <p className="cork__empty">還沒有人抽獎，第一張籤等你來貼</p>
         ) : needle && !hits ? (
-          <p className="cork__empty">找不到「{filter.q.trim()}」抽到的籤</p>
+          <p className="cork__empty">找不到「{filter.q.trim()}」的籤</p>
         ) : (
           // 篩選時只列出這個人有抽到的賞
           groups

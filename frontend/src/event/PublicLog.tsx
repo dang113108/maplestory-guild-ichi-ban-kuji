@@ -18,7 +18,7 @@ export function PublicLog({ eventId, page, onPage }: { eventId: string; page: Lo
         </button>
       </header>
       {!open ? null : !page.items.length ? (
-        <p className="empty">目前沒有任何變更</p>
+        <p className="empty">目前沒有變更</p>
       ) : (
         <ol className="ledger__list">
           {feed.visible.map((l, i) => {

@@ -64,7 +64,7 @@ export function SessionsPage(_props: { me: Me }) {
                         small
                         tone="danger"
                         onClick={async () => {
-                          if (!(await ask('撤銷後該裝置會立刻被登出。確定撤銷？', [{ label: '撤銷', value: true, tone: 'danger' }]))) return;
+                          if (!(await ask('確定撤銷？該裝置會立刻登出。', [{ label: '撤銷', value: true, tone: 'danger' }]))) return;
                           setList(await api<SessionRow[]>('sessions.revoke', { jti: s.jti }));
                           toast('已撤銷');
                         }}

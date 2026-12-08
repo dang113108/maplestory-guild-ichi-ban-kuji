@@ -121,7 +121,6 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
           搖一搖
         </button>
       </div>
-      {count > MAX_SIM && <p className="stage__note">籤箱內顯示 {MAX_SIM} 張，實際剩餘 {count} 張</p>}
     </div>
   );
 }

@@ -54,10 +54,10 @@ export function EventFields({
         label="活動海報"
         hint={
           isNew
-            ? `選填。活動的主視覺海報，${COVER_SPEC.note}。建立活動、設好獎品後，再到「活動資訊」複製海報提示詞，海報才會列出獎品。`
+            ? `選填，${COVER_SPEC.note}。設好獎品後再到「活動資訊」複製提示詞，才會帶出獎項。`
             : prizes.length
-              ? `選填。活動的主視覺海報，${COVER_SPEC.note}`
-              : `選填。活動的主視覺海報，${COVER_SPEC.note}。建議先到「獎品」設好獎項再複製提示詞，海報才會列出獎品。`
+              ? `選填，${COVER_SPEC.note}`
+              : `選填，${COVER_SPEC.note}。先到「獎品」設好獎項再複製提示詞，才會帶出獎項。`
         }
       >
         <input type="url" value={v.coverUrl} maxLength={500} placeholder="上傳後自動填入" onChange={(e) => onChange({ coverUrl: e.target.value })} />

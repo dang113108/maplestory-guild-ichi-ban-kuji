@@ -47,7 +47,7 @@ export function EventListPage({ me }: { me: Me }) {
       </header>
 
       {!data.items.length ? (
-        <p className="empty">目前沒有可以參加的活動</p>
+        <p className="empty">目前沒有可參加的活動</p>
       ) : (
         <div className={`poster-grid ${busy ? 'is-busy' : ''}`}>
           {data.items.map((ev, i) => (

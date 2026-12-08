@@ -128,7 +128,7 @@ export function PrizesSection({ data, call }: SectionProps) {
   return (
     <Panel
       title="獎品"
-      desc="由上到下是 1 獎、2 獎…，最大的獎請放第一個。拖曳 ⠿ 或按 ▲▼ 調整順序。"
+      desc="由上到下是 1 獎、2 獎…（最大獎放最上面），拖曳 ⠿ 或按 ▲▼ 排序。"
       aside={
         <button className="btn btn--primary" onClick={() => open()}>
           新增獎品
@@ -142,7 +142,7 @@ export function PrizesSection({ data, call }: SectionProps) {
       )}
       {data.prizes.length > 1 && (
         <p className="rank-note" role="note">
-          <b>1 獎</b>：海報最大格、開籤時的大獎特效、中獎牆金色「頭獎」。<b>2 獎</b>：中獎牆銀色「二獎」。<b>SP 賞</b>：固定排在最後。
+          <b>1 獎</b>：海報最大格、大獎特效、金色「頭獎」／<b>2 獎</b>：銀色「二獎」／<b>SP 賞</b>：固定排最後
         </p>
       )}
       {!data.prizes.length ? (
@@ -406,7 +406,7 @@ function PrizeEditor({
             <input type="checkbox" checked={draft.sp} onChange={(e) => patch({ sp: e.target.checked })} />
             <span>
               <b>SP 賞</b>
-              <small>固定排在獎品列表最後面</small>
+              <small>固定排在最後</small>
             </span>
           </label>
         </section>
@@ -456,7 +456,7 @@ function PrizeEditor({
             }}
             options={[
               { value: 'single', label: '只有一種', desc: '大家抽到的都一樣' },
-              { value: 'multi', label: '有多種款式', desc: '例如 3 種吊飾，每款各有數量' },
+              { value: 'multi', label: '有多種款式', desc: '每款各有數量' },
             ]}
           />
           {!multi ? (
@@ -473,8 +473,8 @@ function PrizeEditor({
                 value={draft.secret ? 'secret' : 'public'}
                 onChange={(v) => patch({ secret: v === 'secret' })}
                 options={[
-                  { value: 'public', label: '公開', desc: '獎池直接顯示獎品圖（封面）' },
-                  { value: 'secret', label: '抽到才揭曉', desc: '獎池只顯示封面或問號，抽到才看到獎品圖' },
+                  { value: 'public', label: '公開', desc: '獎池直接顯示封面' },
+                  { value: 'secret', label: '抽到才揭曉', desc: '抽到前只顯示封面或問號' },
                 ]}
               />
               {draft.secret && (
@@ -545,10 +545,10 @@ function PrizeEditor({
               <Choice
                 name="款式怎麼給"
                 value={draft.choose ? 'choose' : 'random'}
-                onChange={(v) => (lockPending ? toast(`還有 ${pending} 人還沒挑款式，等他們挑完才能改`, true) : patch({ choose: v === 'choose' }))}
+                onChange={(v) => (lockPending ? toast(`還有 ${pending} 人沒挑款式，挑完才能改`, true) : patch({ choose: v === 'choose' }))}
                 options={[
                   { value: 'random', label: '隨機給', desc: '依各款剩餘數量隨機' },
-                  { value: 'choose', label: '抽到的人自己挑', desc: '從還有剩的款式挑' },
+                  { value: 'choose', label: '抽到的人自己挑', desc: '開籤時當場挑，沒挑就隨機' },
                 ]}
               />
               {per > 1 && (
@@ -557,8 +557,8 @@ function PrizeEditor({
                   value={draft.distinct ? 'distinct' : 'repeat'}
                   onChange={(v) => patch({ distinct: v === 'distinct' })}
                   options={[
-                    { value: 'repeat', label: '可以同款', desc: `${per} 個可能有重複的款式` },
-                    { value: 'distinct', label: '每個都不同款', desc: `${per} 個一定是不同款式` },
+                    { value: 'repeat', label: '可以同款', desc: '可能重複' },
+                    { value: 'distinct', label: '每個都不同款', desc: '不會重複' },
                   ]}
                 />
               )}
@@ -577,9 +577,9 @@ function PrizeEditor({
               value={draft.reveal}
               onChange={(reveal) => patch({ reveal })}
               options={[
-                { value: 'public', label: '公開', desc: '顯示每款的圖片和剩餘數量' },
+                { value: 'public', label: '公開', desc: '每款圖片和剩餘數量' },
                 { value: 'hidden', label: '不公開', desc: '只顯示封面和有幾款' },
-                { value: 'teaser', label: '不公開，顯示問號', desc: '每款用問號或預覽圖代替，看得到剩幾個' },
+                { value: 'teaser', label: '不公開，顯示問號', desc: '每款用問號代替，看得到剩幾個' },
               ]}
             />
           </section>

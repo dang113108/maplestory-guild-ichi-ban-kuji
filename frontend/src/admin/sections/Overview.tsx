@@ -14,9 +14,9 @@ export function OverviewSection({ data }: SectionProps) {
 
   const todo: { text: string; href: string }[] = [];
   if (!data.prizes.length) todo.push({ text: '還沒有設定獎品', href: base + 'prizes' });
-  if (ev.closed && data.perms.access) todo.push({ text: '活動目前是手動關閉，成員無法抽獎', href: base + 'access' });
-  if (ev.closed && !data.perms.access) todo.push({ text: '活動目前是手動關閉，成員無法抽獎', href: base + 'overview' });
-  if (!ev.allowedRoles.length && data.perms.access) todo.push({ text: '沒有限制身分組：伺服器所有成員都能參加', href: base + 'access' });
+  if (ev.closed && data.perms.access) todo.push({ text: '活動手動關閉中，無法抽獎', href: base + 'access' });
+  if (ev.closed && !data.perms.access) todo.push({ text: '活動手動關閉中，無法抽獎', href: base + 'overview' });
+  if (!ev.allowedRoles.length && data.perms.access) todo.push({ text: '沒限制身分組，伺服器成員都能參加', href: base + 'access' });
   if (data.prizes.length && left === 0) todo.push({ text: '獎品已全部抽完', href: base + 'prizes' });
 
   return (

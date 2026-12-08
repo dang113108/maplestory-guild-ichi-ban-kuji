@@ -103,7 +103,7 @@ export function AppUIProvider({ children }: { children: ReactNode }) {
     async (exceptKey?: string) => {
       const d = dirtyRef.current;
       if (!d || d.key === exceptKey) return true;
-      const ok = await ask(`「${d.label}」有尚未儲存的變更，要捨棄嗎？`, [{ label: '捨棄變更', value: true, tone: 'danger' }], '繼續編輯');
+      const ok = await ask(`「${d.label}」還沒儲存，確定捨棄變更？`, [{ label: '捨棄變更', value: true, tone: 'danger' }], '繼續編輯');
       if (ok) clearDirty();
       return !!ok;
     },

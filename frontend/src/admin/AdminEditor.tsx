@@ -83,7 +83,7 @@ export function AdminEditor({
         }}
       >
         <label className="field grow">
-          <span className="field__label">新增成員（需要登入過一次）</span>
+          <span className="field__label">新增成員（須先登入過）</span>
           <select value={add.discordId} onChange={(e) => setAdd({ ...add, discordId: e.target.value })} required>
             <option value="">{candidates.length ? '— 選擇成員 —' : '沒有可新增的成員'}</option>
             {candidates.map((u) => (

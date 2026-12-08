@@ -99,7 +99,7 @@ export function SaveBar({ show, busy, onSave, onDiscard, label = '儲存變更' 
     <AnimatePresence>
       {show && (
         <motion.div className="savebar" role="region" aria-label="未儲存的變更" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 34 }}>
-          <span className="savebar__msg">有尚未儲存的變更</span>
+          <span className="savebar__msg">變更尚未儲存</span>
           <button type="button" className="btn btn--ghost" onClick={onDiscard} disabled={busy}>
             捨棄
           </button>

@@ -22,7 +22,7 @@ export function AccessSection({ data, call }: SectionProps) {
           <AsyncButton
             tone={closing ? 'danger' : 'primary'}
             onClick={async () => {
-              const ok = await ask(closing ? '關閉後成員仍可查看抽獎結果，但無法抽獎。確定關閉？' : '重新開放後，成員可以在活動時間內抽獎。確定開放？', [
+              const ok = await ask(closing ? '關閉後只能看結果、不能抽獎，確定關閉？' : '開放後依活動時間開抽，確定開放？', [
                 { label: closing ? '關閉活動' : '重新開放', value: true, tone: closing ? 'danger' : 'primary' },
               ]);
               if (ok) await call('event.setClosed', { closed: closing }, closing ? '已關閉活動' : '已重新開放');
@@ -109,20 +109,20 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const saveBase = async () => {
     const v = Number(n);
     if (v === base) return;
-    const ok = await ask(`每人可抽次數改成 ${v} 次？\n這項變更會公開顯示在活動頁的變更紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
+    const ok = await ask(`每人可抽次數改成 ${v} 次？\n此變更會公開在活動頁紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
     if (ok) await call('event.setDrawsPerUser', { n: v }, '已更新抽數');
   };
   const grant = async (discordId: string, name: string, v: number) => {
     const before = list.find((x) => x.discordId === discordId)?.extra ?? 0;
     const s = (k: number) => (k > 0 ? `+${k}` : String(k));
     const msg = v === 0 ? `取消「${name}」的加抽？` : `「${name}」加抽 ${before ? `${s(before)} → ` : ''}${s(v)}（共 ${Math.max(0, base + v)} 抽）？`;
-    const ok = await ask(`${msg}\n這項變更會公開顯示在活動頁的變更紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
+    const ok = await ask(`${msg}\n此變更會公開在活動頁紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
     if (ok) await call('draws.grant', { discordId, n: v, name }, '已更新加抽');
     return !!ok;
   };
 
   return (
-    <Panel title="抽數" desc="每人可抽幾次；個別成員可以另外加抽。變更會公開。">
+    <Panel title="抽數" desc="設定每人基本抽數與個人加抽，變更會公開。">
       <div className="draws-base">
         <Field label="每人可抽次數">
           <input type="number" min={0} max={100} value={n} onChange={(e) => setN(e.target.value)} />
@@ -170,7 +170,7 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
         </Field>
         {!who && (
           <Field label="或貼 Discord ID">
-            <input value={rawId} inputMode="numeric" placeholder="還沒登入過的成員" onChange={(e) => setRawId(e.target.value.replace(/\D/g, ''))} />
+            <input value={rawId} inputMode="numeric" placeholder="沒登入過的成員用這個" onChange={(e) => setRawId(e.target.value.replace(/\D/g, ''))} />
           </Field>
         )}
         <Field label="加幾抽">

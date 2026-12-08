@@ -137,7 +137,7 @@ function PeoplePanel({
           if (pick) run(() => save(pick, true).then(() => setPick('')));
         }}
       >
-        <Field label="新增成員（需要登入過一次）">
+        <Field label="新增成員（須先登入過）">
           <select value={pick} onChange={(e) => setPick(e.target.value)} required>
             <option value="">{cands.length ? '— 選擇成員 —' : '沒有可新增的成員'}</option>
             {cands.map((u) => (
@@ -170,7 +170,7 @@ function BusyStats({ d }: { d: OwnerData }) {
   const rows = d.busyStats || [];
   const keys = Object.keys(BUSY_LABEL).filter((k) => rows.some((r) => r.counts[k]));
   return (
-    <Panel title="忙碌統計" desc="最近 48 小時，使用者遇到「忙碌、自動重試」的次數與原因（每小時）。">
+    <Panel title="忙碌統計" desc="最近 48 小時每小時的「忙碌重試」次數與原因。">
       {!rows.length ? (
         <p className="muted">最近 48 小時沒有發生。</p>
       ) : (

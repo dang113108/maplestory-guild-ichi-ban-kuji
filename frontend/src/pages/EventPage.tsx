@@ -99,7 +99,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     }
     const quota = quotaOf(d);
     if (drawsLeftOf(d) <= 0) {
-      toast(quota > 1 ? '你的抽獎次數已經用完了' : '你已經抽過這個活動了');
+      toast(quota > 1 ? '抽獎次數用完了' : '你已經抽過了');
       return false;
     }
     if (d.event.status !== 'open') {
@@ -110,7 +110,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       toast(needRoles(d.requiredRoles), true);
       return false;
     }
-    const question = quota > 1 ? `你還可以抽 ${drawsLeftOf(d)} 次，就抽這張嗎？` : '每個活動每人只能抽一次，就抽這張嗎？';
+    const question = quota > 1 ? `還可抽 ${drawsLeftOf(d)} 次，就抽這張嗎？` : '每人限抽一次，就抽這張嗎？';
     const ok = await ask(question, [{ label: '就這張！', value: true, tone: 'primary' }], '再挑一下');
     if (!ok) return false;
     setDrawing(true);
@@ -208,7 +208,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     <section className="page event">
       {asMember && (
         <div className="preview-banner">
-          <span>預覽模式：一般成員看到的畫面{ev.status === 'upcoming' ? '（活動尚未開始，成員目前還無法進入）' : ''}</span>
+          <span>預覽成員畫面{ev.status === 'upcoming' ? '（活動還沒開始，成員還進不來）' : ''}</span>
           <a className="btn btn--small" href={`#/event/${ev.id}/manage`}>
             結束預覽
           </a>
@@ -321,7 +321,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
               <h2 className="how__title">抽法</h2>
               <ol>
                 <li>拖曳籤箱轉一轉，或按「搖一搖」</li>
-                <li>從箱子裡點一張喜歡的籤</li>
+                <li>點一張喜歡的籤</li>
                 <li>撕開封條看結果</li>
               </ol>            </div>
           )}
@@ -441,5 +441,5 @@ function newReqId(): string {
 }
 
 function needRoles(roles?: string[]) {
-  return roles && roles.length ? `需要身分組：${roles.join('、')}` : '你沒有參加這個活動的資格';
+  return roles && roles.length ? `需要身分組：${roles.join('、')}` : '沒有參加資格';
 }

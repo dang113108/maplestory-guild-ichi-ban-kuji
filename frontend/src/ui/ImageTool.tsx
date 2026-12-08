@@ -322,7 +322,7 @@ function ImageTool({ target, initialUrl, onClose, onUrl }: { target: ImageTarget
 
         {!img ? (
           <div className="imgtool__drop">
-            <p>拖曳圖片到這裡、按 Ctrl+V 貼上，或</p>
+            <p>拖曳圖片至此、Ctrl+V 貼上，或</p>
             <button type="button" className="btn btn--primary" onClick={() => fileRef.current?.click()}>
               選擇檔案
             </button>
