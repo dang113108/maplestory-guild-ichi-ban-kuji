@@ -39,12 +39,16 @@ function saveSessionAdmin_(user, discordId, enabled) {
 function createEvent_(user, p) {
   requireOwner_(user);
   var fields = validateEventFields_(p);
+  var roles = cleanRoles_(p.roles);
+  var showToAll = p.showToAll === true;
+  var openNow = p.openNow === true;
   return withLock_(function () {
     var id = Utilities.getUuid();
     appendObject_(SHEETS.EVENTS, {
       id: id, name: fields.name, description: fields.description, coverUrl: fields.coverUrl,
-      // 新活動預設「手動關閉」：避免還沒設定身分組前就對全伺服器開放
-      startAt: fields.startAt, endAt: fields.endAt, closed: true, allowedRoles: '[]', createdBy: user.id, createdAt: new Date(),
+      // 預設「手動關閉」，建立時勾選才直接依活動時間開放
+      startAt: fields.startAt, endAt: fields.endAt, closed: !openNow, allowedRoles: JSON.stringify(roles), showToAll: showToAll,
+      createdBy: user.id, createdAt: new Date(),
     });
     var copied = [];
     readRows_(SHEETS.DEFAULT_ADMINS).forEach(function (d) {
@@ -57,6 +61,7 @@ function createEvent_(user, p) {
     });
     log_(user, id, 'event.create', {
       name: fields.name, startAt: iso_(fields.startAt), endAt: iso_(fields.endAt), coverUrl: fields.coverUrl, defaultAdmins: copied,
+      roles: roles, showToAll: showToAll, openNow: openNow,
     });
     return { eventId: id };
   });

@@ -8,6 +8,7 @@ function getEventAdminData_(user, eventId) {
   var data = {
     event: Object.assign(publicEvent_(ev, eventStatus_(ev, Date.now())), {
       allowedRoles: parseRoles_(ev.allowedRoles),
+      showToAll: ev.showToAll === true,
       closed: ev.closed === true,
     }),
     perms: { prize: perms.prize, access: perms.access },
@@ -230,7 +231,9 @@ function setEventClosed_(user, eventId, closed) {
   });
 }
 
-function setEventRoles_(user, eventId, roles) {
+/** 驗證並整理身分組清單；有 Bot 時以伺服器上的真實名稱為準 */
+function cleanRoles_(roles) {
+  if (roles === undefined || roles === null) return [];
   if (!Array.isArray(roles) || roles.length > LIMITS.maxRoles) throw apiError_('BAD_REQUEST', '身分組格式錯誤');
   var clean = [];
   roles.forEach(function (r) {
@@ -247,11 +250,19 @@ function setEventRoles_(user, eventId, roles) {
       if (g) c.label = clip_(g.name, LIMITS.roleLabel);
     });
   }
+  return clean;
+}
+
+/** showToAll：沒有身分組的成員看得到活動（但不能抽）；未傳入則不變 */
+function setEventRoles_(user, eventId, roles, showToAll) {
+  var clean = cleanRoles_(roles);
   return withLock_(function () {
     var ev = requirePerm_(user, eventId, 'access').ev;
     var before = parseRoles_(ev.allowedRoles);
-    setCell_(SHEETS.EVENTS, ev._row, 'allowedRoles', JSON.stringify(clean));
-    log_(user, ev.id, 'event.setRoles', { before: before, after: clean });
+    var beforeShow = ev.showToAll === true;
+    var afterShow = typeof showToAll === 'boolean' ? showToAll : beforeShow;
+    setCells_(SHEETS.EVENTS, ev._row, { allowedRoles: JSON.stringify(clean), showToAll: afterShow });
+    log_(user, ev.id, 'event.setRoles', { before: before, after: clean, showToAll: { before: beforeShow, after: afterShow } });
     return getEventAdminData_(user, ev.id);
   });
 }

@@ -64,7 +64,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       return false;
     }
     if (!d.hasRole) {
-      toast('你沒有參加這個活動的資格', true);
+      toast(needRoles(d.requiredRoles), true);
       return false;
     }
     const ok = await ask('每個活動每人只能抽一次，就抽這張嗎？', [{ label: '就這張！', value: true, tone: 'primary' }], '再挑一下');
@@ -118,7 +118,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       : ev.status !== 'open'
         ? `${STATUS_LABEL[ev.status]}・目前不開放抽獎`
         : !d.hasRole
-          ? '你沒有參加這個活動的資格'
+          ? needRoles(d.requiredRoles)
           : left
             ? '拖曳轉動籤箱・點一張籤抽出來'
             : '籤已經全部抽完了';
@@ -244,4 +244,8 @@ function FlatBox({ left, hint, onDraw }: { left: number; hint: string; onDraw: (
       </div>
     </div>
   );
+}
+
+function needRoles(roles?: string[]) {
+  return roles && roles.length ? `需要身分組：${roles.join('、')}` : '你沒有參加這個活動的資格';
 }

@@ -4,16 +4,13 @@ import type { LogPage, Me, OwnerData } from '../types';
 import { useUI } from '../ui/AppUI';
 import { AsyncButton, PermTag, useBusy } from '../ui/controls';
 import { Loading } from '../App';
-import { Field, Panel, SaveBar, useDraft, Workspace, type NavItem } from '../admin/kit';
-import { EventFields, type EventForm } from '../admin/EventFields';
+import { Field, Panel, Workspace, type NavItem } from '../admin/kit';
 import { AdminEditor } from '../admin/AdminEditor';
 import { LogTable } from '../admin/LogTable';
 import { LOG_GROUPS } from '../lib/logText';
-import { fromLocalInput } from '../lib/format';
 
-type Tab = 'create' | 'defaults' | 'sessionAdmins' | 'logs';
+type Tab = 'defaults' | 'sessionAdmins' | 'logs';
 const TABS: { key: Tab; label: string; group: string }[] = [
-  { key: 'create', label: '建立活動', group: '活動' },
   { key: 'defaults', label: '預設管理員', group: '權限' },
   { key: 'sessionAdmins', label: '登入管理員', group: '權限' },
   { key: 'logs', label: '全部紀錄', group: '紀錄' },
@@ -38,7 +35,6 @@ export function SettingsPage({ me, tab }: { me: Me; tab: string }) {
 
   return (
     <Workspace kicker={<PermTag kind="owner" />} title="系統設定" nav={nav} active={active.key}>
-      {active.key === 'create' && <CreateEvent />}
       {active.key === 'defaults' && (
         <Panel title="預設管理員" desc="建立新活動時，這些成員會自動成為活動管理員。">
           <AdminEditor
@@ -56,38 +52,6 @@ export function SettingsPage({ me, tab }: { me: Me; tab: string }) {
       {active.key === 'sessionAdmins' && <SessionAdmins d={d} me={me} onData={setD} />}
       {active.key === 'logs' && <OwnerLogs d={d} />}
     </Workspace>
-  );
-}
-
-function CreateEvent() {
-  const { toast, clearDirty } = useUI();
-  const empty: EventForm = { name: '', coverUrl: '', startAt: '', endAt: '', description: '' };
-  const { draft, patch, isDirty, reset } = useDraft(empty, 'create', '建立活動');
-  const [busy, run] = useBusy();
-  const submit = () =>
-    run(async () => {
-      const r = await api<{ eventId: string }>('event.create', { ...draft, startAt: fromLocalInput(draft.startAt), endAt: fromLocalInput(draft.endAt) });
-      clearDirty();
-      toast('已建立活動，接著設定獎品吧');
-      location.hash = `#/event/${r.eventId}/manage/prizes`;
-    });
-  return (
-    <Panel title="建立活動" desc="建立後為關閉狀態，會自動加入預設管理員。">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <EventFields v={draft} onChange={patch} />
-        <div className="form-actions">
-          <button type="submit" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy}>
-            建立活動
-          </button>
-        </div>
-      </form>
-      <SaveBar show={isDirty} busy={busy} onSave={submit} onDiscard={reset} label="建立活動" />
-    </Panel>
   );
 }
 

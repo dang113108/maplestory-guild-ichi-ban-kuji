@@ -39,7 +39,7 @@ export function EventListPage({ me }: { me: Me }) {
       <header className="page-head">
         <h1 className="page-title">活動一覽</h1>
         {me.isOwner && (
-          <a href="#/settings" className="btn btn--primary">
+          <a href="#/new" className="btn btn--primary">
             建立活動
           </a>
         )}
@@ -77,7 +77,7 @@ export function EventListPage({ me }: { me: Me }) {
 /** 活動卡：海報就是主視覺，旁邊只留必要資訊 */
 function EventPoster({ ev }: { ev: EventSummary }) {
   const cover = safeImg(ev.coverUrl);
-  const cta = !ev.canEnter ? (ev.status === 'open' ? '沒有參加資格' : STATUS_LABEL[ev.status]) : ev.status === 'open' && !ev.myDraw ? '去抽獎' : ev.isAdmin && ev.status !== 'open' ? '管理' : '看結果';
+  const cta = !ev.canEnter ? (ev.status === 'open' ? '沒有參加資格' : STATUS_LABEL[ev.status]) : !ev.hasRole && !ev.isAdmin ? '限定身分組' : ev.status === 'open' && !ev.myDraw ? '去抽獎' : ev.isAdmin && ev.status !== 'open' ? '管理' : '看結果';
   const body = (
     <>
       <div className="pcard__poster">

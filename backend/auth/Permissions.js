@@ -31,6 +31,12 @@ function requireOwner_(user) {
   if (!isOwner_(user)) throw apiError_('FORBIDDEN', '只有擁有者可以執行');
 }
 
+/** 看不看得到活動：建立者永遠看得到；其他人（含管理員）看身分組，或活動設定為「沒身分組也看得到」 */
+function canSeeEvent_(user, ev, hasRole) {
+  if (isOwner_(user) || String(ev.createdBy) === user.id) return true;
+  return hasRole || ev.showToAll === true;
+}
+
 function hasEventRole_(roles, ev) {
   var allowed = parseRoles_(ev.allowedRoles);
   if (!allowed.length) return true; // 未設定身分組 = 伺服器成員都可以參加

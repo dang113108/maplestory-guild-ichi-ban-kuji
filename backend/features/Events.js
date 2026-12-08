@@ -25,7 +25,7 @@ function listEvents_(user, page) {
     .map(function (ev, i) {
       var perms = permsFor_(user, ev.id);
       var hasRole = hasEventRole_(user.roles, ev);
-      if (!hasRole && !perms.any) return null; // 沒資格的活動不顯示
+      if (!canSeeEvent_(user, ev, hasRole)) return null;
       return { ev: ev, no: i + 1, perms: perms, hasRole: hasRole }; // no：流水號，依建立順序
     })
     .filter(Boolean)
@@ -49,7 +49,7 @@ function listEvents_(user, page) {
       startAt: iso_(ev.startAt),
       endAt: iso_(ev.endAt),
       status: status,
-      canEnter: (status !== 'upcoming' && x.hasRole) || x.perms.any,
+      canEnter: status !== 'upcoming' || x.perms.any,
       hasRole: x.hasRole,
       isAdmin: x.perms.any,
       admins: listEventAdmins_(ev.id),
@@ -64,11 +64,9 @@ function getEvent_(user, eventId) {
   var perms = permsFor_(user, ev.id);
   var status = eventStatus_(ev, Date.now());
   var hasRole = hasEventRole_(user.roles, ev);
-  if (!perms.any) {
-    if (!hasRole) throw apiError_('FORBIDDEN', '你沒有參加這個活動的資格');
-    // 尚未開始：不能進入。已結束／已關閉：可唯讀查看結果與公開紀錄（不能抽，抽獎另有檢查）
-    if (status === 'upcoming') throw apiError_('EVENT_CLOSED', statusMessage_(status));
-  }
+  if (!canSeeEvent_(user, ev, hasRole)) throw apiError_('FORBIDDEN', '你沒有參加這個活動的資格');
+  // 尚未開始：管理員以外不能進入。已結束／已關閉：可唯讀查看結果與公開紀錄（不能抽，抽獎另有檢查）
+  if (!perms.any && status === 'upcoming') throw apiError_('EVENT_CLOSED', statusMessage_(status));
   var myDraw = findRow_(SHEETS.DRAWS, function (d) { return d.eventId === ev.id && d.discordId === user.id; });
   return {
     event: publicEvent_(ev, status),
@@ -77,6 +75,8 @@ function getEvent_(user, eventId) {
     myDraw: myDraw ? serializeDraw_(myDraw) : null,
     canDraw: status === 'open' && hasRole && !myDraw,
     hasRole: hasRole,
+    // 沒資格時告訴他需要哪些身分組（只給名稱）
+    requiredRoles: hasRole ? [] : parseRoles_(ev.allowedRoles).map(function (r) { return r.label; }),
     perms: { prize: perms.prize, access: perms.access },
     publicLog: publicLog_(ev.id, 0),
     // 公開每個人的抽獎結果（不含 Discord ID）

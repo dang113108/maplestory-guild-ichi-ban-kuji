@@ -674,7 +674,7 @@
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  height: 68px;
+  height: 88px;
   overflow: hidden;
   text-align: left;
   line-height: 1.35;
@@ -739,7 +739,26 @@
 }
 .style-chip__v {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* 勾選項：主文字＋下方小字說明 */
+.vis-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+}
+.vis-check > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vis-check small:empty {
+  display: none;
+}
+.vis-check.is-off {
+  opacity: 0.55;
 }

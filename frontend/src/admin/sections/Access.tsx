@@ -1,7 +1,7 @@
-import { useState } from 'react';
 import type { SectionProps } from '../ManagePage';
 import type { Role } from '../../types';
-import { Field, Panel, SaveBar, useDraft } from '../kit';
+import { Panel, SaveBar, useDraft } from '../kit';
+import { RolePicker } from '../RolePicker';
 import { AsyncButton, StatusStamp, useBusy } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
 
@@ -37,85 +37,29 @@ export function AccessSection({ data, call }: SectionProps) {
 }
 
 function RolesPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
-  const { toast } = useUI();
-  const guildRoles = data.guildRoles || null;
-  const { draft: roles, setDraft: setRoles, isDirty, reset } = useDraft<Role[]>(data.event.allowedRoles, 'roles', '可參加的身分組');
+  const ev = data.event;
+  const { draft, patch, isDirty, reset } = useDraft({ roles: ev.allowedRoles, showToAll: ev.showToAll }, 'roles', '可參加的身分組');
   const [busy, run] = useBusy();
-  const [add, setAdd] = useState({ id: '', label: '' });
-  const save = () => run(() => call('event.setRoles', { roles }, '已儲存身分組設定', 'roles'));
+  const save = () => run(() => call('event.setRoles', { roles: draft.roles, showToAll: draft.showToAll }, '已儲存身分組設定', 'roles'));
 
   return (
-    <Panel title="可參加的身分組" desc={roles.length ? '有任一身分組即可參加。' : '未設定：所有成員可參加。'}>
-      {guildRoles ? (
-        <ul className="role-pick">
-          {guildRoles.map((g) => {
-            const on = roles.some((r) => r.id === g.id);
-            return (
-              <li key={g.id}>
-                <label className="check">
-                  <input type="checkbox" checked={on} onChange={(e) => setRoles(e.target.checked ? [...roles, { id: g.id, label: g.name }] : roles.filter((r) => r.id !== g.id))} />
-                  <span className="role-dot" style={g.color ? { backgroundColor: '#' + g.color.toString(16).padStart(6, '0') } : undefined} />
-                  {g.name}
-                </label>
-              </li>
-            );
-          })}
-          {roles
-            .filter((r) => !guildRoles.some((g) => g.id === r.id))
-            .map((r) => (
-              <li key={r.id}>
-                <label className="check">
-                  <input type="checkbox" checked onChange={() => setRoles(roles.filter((x) => x.id !== r.id))} />
-                  <span className="role-dot" />
-                  {r.label} <span className="muted small">（伺服器上已不存在）</span>
-                </label>
-              </li>
-            ))}
-        </ul>
-      ) : (
-        <>
-          <ul className="role-list">
-            {roles.map((r, i) => (
-              <li key={r.id}>
-                <input
-                  className="role-label"
-                  value={r.label}
-                  maxLength={40}
-                  aria-label="身分組名稱"
-                  onChange={(e) => setRoles(roles.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
-                />
-                <span className="muted small">{r.id}</span>
-                <button className="btn btn--small btn--danger" onClick={() => setRoles(roles.filter((_, j) => j !== i))}>
-                  移除
-                </button>
-              </li>
-            ))}
-          </ul>
-          <form
-            className="add-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const id = add.id.trim();
-              if (!/^\d{15,21}$/.test(id)) return toast('身分組 ID 是 15–21 位數字', true);
-              if (roles.some((r) => r.id === id)) return toast('這個身分組已在清單中', true);
-              setRoles([...roles, { id, label: add.label.trim() || id }]);
-              setAdd({ id: '', label: '' });
-            }}
-          >
-            <Field label="名稱">
-              <input value={add.label} maxLength={40} required onChange={(e) => setAdd({ ...add, label: e.target.value })} />
-            </Field>
-            <Field label="身分組 ID">
-              <input value={add.id} inputMode="numeric" required onChange={(e) => setAdd({ ...add, id: e.target.value })} />
-            </Field>
-            <button type="submit" className="btn">
-              加入清單
-            </button>
-          </form>
-          <p className="field__hint">身分組 ID：開發者模式下對身分組按右鍵 →「複製身分組 ID」</p>
-        </>
-      )}
+    <Panel title="可參加的身分組" desc={draft.roles.length ? '有任一身分組即可參加。' : '未設定：所有成員可參加。'}>
+      <RolePicker roles={draft.roles} onChange={(roles) => patch({ roles })} guildRoles={data.guildRoles} />
+      <VisibilityCheck roles={draft.roles} value={draft.showToAll} onChange={(showToAll) => patch({ showToAll })} />
       <SaveBar show={isDirty} busy={busy} onSave={save} onDiscard={reset} label="儲存身分組設定" />
     </Panel>
+  );
+}
+
+/** 沒有身分組的成員：看得到但不能抽／完全看不到 */
+export function VisibilityCheck({ roles, value, onChange }: { roles: Role[]; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className={`check vis-check ${roles.length ? '' : 'is-off'}`}>
+      <input type="checkbox" checked={value} disabled={!roles.length} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        沒有身分組的成員也看得到活動（但不能抽）
+        <small className="muted">{!roles.length ? '設定身分組後才有作用' : value ? '' : '目前：完全看不到'}</small>
+      </span>
+    </label>
   );
 }

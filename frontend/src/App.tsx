@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage';
 import { EventListPage } from './pages/EventListPage';
 import { EventPage } from './pages/EventPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { CreateEventPage } from './pages/CreateEventPage';
 import { SessionsPage } from './pages/SessionsPage';
 // 管理介面只有管理員會用到，分開載入
 const ManagePage = lazy(() => import('./admin/ManagePage').then((m) => ({ default: m.ManagePage })));
@@ -84,7 +85,8 @@ function Routes({ me, route }: { me: Me; route: string }) {
   const ev = route.match(/^#\/event\/([A-Za-z0-9-]{1,64})(\/preview)?$/);
   if (ev) return <EventPage key={route} eventId={ev[1]} me={me} preview={!!ev[2]} />;
   const settings = route.match(/^#\/settings(?:\/(\w+))?$/);
-  if (settings && me.isOwner) return <SettingsPage me={me} tab={settings[1] || 'create'} />;
+  if (settings && me.isOwner) return <SettingsPage me={me} tab={settings[1] || 'defaults'} />;
+  if (route === '#/new' && me.isOwner) return <CreateEventPage />;
   if (route === '#/sessions' && me.canManageSessions) return <SessionsPage me={me} />;
   return <EventListPage me={me} />;
 }

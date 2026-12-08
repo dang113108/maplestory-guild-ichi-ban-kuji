@@ -4,7 +4,7 @@
 
 var SHEETS = {
   USERS: { name: 'Users', headers: ['discordId', 'name', 'username', 'avatar', 'lastLogin'] },
-  EVENTS: { name: 'Events', headers: ['id', 'name', 'description', 'coverUrl', 'startAt', 'endAt', 'closed', 'allowedRoles', 'createdBy', 'createdAt', 'theme'] },
+  EVENTS: { name: 'Events', headers: ['id', 'name', 'description', 'coverUrl', 'startAt', 'endAt', 'closed', 'allowedRoles', 'createdBy', 'createdAt', 'theme', 'showToAll'] },
   EVENT_ADMINS: { name: 'EventAdmins', headers: ['eventId', 'discordId', 'name', 'canPrize', 'canAccess', 'addedBy', 'addedAt'] },
   DEFAULT_ADMINS: { name: 'DefaultAdmins', headers: ['discordId', 'name', 'canPrize', 'canAccess', 'addedBy', 'addedAt'] },
   PRIZES: { name: 'Prizes', headers: ['id', 'eventId', 'tier', 'name', 'remaining', 'imageUrl'] },
@@ -32,7 +32,7 @@ var PUBLIC_LOG_ACTIONS = [
 ];
 
 // 需要確認操作者仍是伺服器成員的唯讀管理端點
-var ADMIN_READS = ['event.adminData', 'logs.list', 'sessions.list', 'owner.data'];
+var ADMIN_READS = ['event.adminData', 'logs.list', 'sessions.list', 'owner.data', 'guild.roles'];
 var DISCORD_ID_RE = /^\d{15,21}$/;
 
 // 活動外觀：每一項都是圖片網址，沒設定就用預設風格（規格見前端「外觀」頁）

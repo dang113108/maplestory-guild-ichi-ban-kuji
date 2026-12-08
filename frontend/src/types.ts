@@ -93,6 +93,8 @@ export interface EventDetail {
   myDraw: Draw | null;
   canDraw: boolean;
   hasRole: boolean;
+  /** 沒資格時：需要的身分組名稱 */
+  requiredRoles?: string[];
   perms: Perms;
   publicLog: LogPage;
   publicDraws: Draw[];
@@ -122,7 +124,7 @@ export interface UserRef {
 }
 
 export interface AdminData {
-  event: EventInfo & { allowedRoles: Role[]; closed: boolean };
+  event: EventInfo & { allowedRoles: Role[]; showToAll: boolean; closed: boolean };
   perms: Perms;
   prizes: Prize[];
   draws: Draw[];
