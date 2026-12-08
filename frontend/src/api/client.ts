@@ -1,5 +1,6 @@
 import { CONFIG } from '../config';
 import { withRetry } from './retry';
+import { IS_APP } from '../space';
 
 export { onRetryWaiting } from './retry';
 
@@ -39,6 +40,8 @@ const MOCK = import.meta.env.DEV && new URLSearchParams(location.search).has('mo
 
 export function getToken(): string | null {
   if (MOCK) return 'mock';
+  // 新後端：登入憑證在 HttpOnly cookie（JS 讀不到），一律先試，後端說沒登入再顯示登入頁
+  if (IS_APP) return 'cookie';
   const t = localStorage.getItem(TOKEN_KEY);
   if (!t) return null;
   try {
@@ -71,12 +74,14 @@ function rememberReturn() {
 async function post<T>(body: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(CONFIG.API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // 避免 CORS 預檢
-      body: JSON.stringify(body),
-      credentials: 'omit',
-    });
+    res = IS_APP
+      ? await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' })
+      : await fetch(CONFIG.API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // 避免 CORS 預檢
+          body: JSON.stringify(body),
+          credentials: 'omit',
+        });
   } catch {
     throw new ApiError('連線失敗，請檢查網路後再試', 'NETWORK');
   }
@@ -97,18 +102,23 @@ export async function api<T = unknown>(action: string, payload: Record<string, u
     throw new ApiError('請重新登入', 'AUTH_REQUIRED');
   }
   try {
-    return await withRetry(action, () => post<T>({ action, payload, token }));
+    return await withRetry(action, () => post<T>(IS_APP ? { action, payload } : { action, payload, token }));
   } catch (e) {
     if (e instanceof ApiError && /^AUTH_/.test(e.code)) {
       rememberReturn();
       clearToken();
-      onAuthLost(e.message);
+      // 新後端第一次進站（還沒登入）直接顯示登入頁，不顯示錯誤訊息
+      onAuthLost(IS_APP && e.code === 'AUTH_REQUIRED' ? '' : e.message);
     }
     throw e;
   }
 }
 
 export function logoutRemote() {
+  if (IS_APP) {
+    post({ action: 'logout', payload: {} }).catch(() => {});
+    return;
+  }
   const t = getToken();
   if (t) post({ action: 'logout', payload: {}, token: t }).catch(() => {});
   clearToken();
@@ -117,6 +127,12 @@ export function logoutRemote() {
 /* ---------------- Discord OAuth2（authorization code） ---------------- */
 
 export function startLogin(forceConsent = false) {
+  if (IS_APP) {
+    // 新後端：由 Worker 處理整個 Discord 授權流程，完成後導回原本的頁面
+    const back = location.hash && location.hash.length > 2 ? location.hash : '#/';
+    location.href = '/auth/login?r=' + encodeURIComponent(back) + (forceConsent ? '&c=1' : '');
+    return;
+  }
   const st = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
   sessionStorage.setItem(STATE_KEY, st);
   rememberReturn();
@@ -136,6 +152,13 @@ export type CallbackResult = { kind: 'none' } | { kind: 'redirecting' } | { kind
 /** 處理 Discord 導回來的 ?code=...&state=... */
 export async function handleOAuthCallback(): Promise<CallbackResult> {
   const q = new URLSearchParams(location.search);
+  if (IS_APP) {
+    // Worker 登入失敗時導回 /?login_error=訊息#/
+    const msg = q.get('login_error');
+    if (msg === null) return { kind: 'none' };
+    history.replaceState(null, '', location.pathname + (location.hash || '#/'));
+    return { kind: 'error', message: msg.slice(0, 100) || '登入失敗，請再試一次' };
+  }
   if (!q.has('code') && !q.has('error')) return { kind: 'none' };
 
   const returnHash = sessionStorage.getItem(RETURN_KEY) || '#/';

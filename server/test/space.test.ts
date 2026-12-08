@@ -52,7 +52,8 @@ test('HTML 注入', async (t) => {
     const h = w.html(P_HOST, tpl);
     assert.match(h, /<title>penguin 空間<\/title>/);
     assert.ok(!h.includes('貓尾草'));
-    assert.match(h, /window\.__SPACE__=/);
+    assert.match(h, /<script type="application\/json" id="kuji-space">/);
+    assert.doesNotMatch(h, /<script>/); // 不需要開放 inline script
     assert.ok(h.includes('小酒館'));
     assert.ok(!h.includes('200000000000000011')); // 身分組 ID 不外流
     assert.ok(!h.includes(OWNER));

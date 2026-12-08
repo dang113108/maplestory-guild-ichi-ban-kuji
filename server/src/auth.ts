@@ -172,7 +172,8 @@ export async function finishLogin(ctx: Ctx, req: Request): Promise<Response> {
   const clearState = setCookie(STATE_COOKIE, '', 0);
   const st = await verifyJson<{ sid: string; n: string; exp: number; r: string; c: boolean }>(ctx.env.SESSION_SECRET, 'state', q.get('state'));
   const nonce = readCookie(req, STATE_COOKIE);
-  const fail = (msg: string) => redirect('/' + '#/?login_error=' + encodeURIComponent(msg), [clearState]);
+  // 前端讀 ?login_error= 顯示在登入頁
+  const fail = (msg: string) => redirect('/?login_error=' + encodeURIComponent(msg) + '#/', [clearState]);
   if (!st || st.sid !== ctx.space.id || !(st.exp > ctx.now) || !nonce || nonce !== st.n) return fail('登入驗證失敗，請重新登入');
   const back = safeReturn(st.r);
 

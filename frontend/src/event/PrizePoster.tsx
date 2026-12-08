@@ -1,6 +1,7 @@
 import type { Prize } from '../types';
 import { safeImg, tierColor, tierMark } from '../lib/format';
 import { ZoomImg } from '../ui/ZoomImg';
+import { SPACE } from '../space';
 
 /** 獎品海報：仿一番賞店頭海報，頭獎、二獎（獎品三種以上時）放上排一樣大，其他放下排 */
 export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: { prizes: Prize[]; eventName: string; myPrizeIds?: string[]; headImage?: string }) {
@@ -59,7 +60,7 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
         </header>
       ) : (
         <header className="poster__head">
-          <span className="poster__guild">貓尾草公會</span>
+          <span className="poster__guild">{SPACE.org}</span>
           <h2 className="poster__title misprint">一番賞</h2>
           <span className="poster__event">{eventName}</span>
         </header>

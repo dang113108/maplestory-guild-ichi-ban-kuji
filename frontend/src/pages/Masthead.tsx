@@ -1,5 +1,6 @@
 import type { Me } from '../types';
 import { safeImg } from '../lib/format';
+import { SPACE } from '../space';
 
 /** 報頭：像印刷品的刊頭 */
 export function Masthead({ me, onLogout }: { me: Me | null; onLogout: () => void }) {
@@ -8,11 +9,11 @@ export function Masthead({ me, onLogout }: { me: Me | null; onLogout: () => void
       <div className="masthead__inner">
         <a href="#/" className="brand" aria-label="回到活動列表">
           <span className="brand__seal" aria-hidden="true">
-            貓尾
+            {SPACE.seal[0]}
             <br />
-            草印
+            {SPACE.seal[1]}
           </span>
-          <span className="brand__title">貓尾草一番賞</span>
+          <span className="brand__title">{SPACE.title}</span>
         </a>
         {me && (
           <nav className="masthead__nav">

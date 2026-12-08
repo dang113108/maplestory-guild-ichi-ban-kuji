@@ -37,15 +37,22 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   const pending = useRef<DrawResult | null>(null);
   const webgl = useMemo(hasWebGL, []);
 
+  // 後端回傳的活動版本號：自動更新時帶上，沒變就只回 {unchanged: true}（新後端才有；GAS 版沒有這個欄位）
+  const version = useRef<number | undefined>(undefined);
+  const accept = useCallback((g: EventDetail) => {
+    version.current = g.version;
+    return g;
+  }, []);
+
   const load = useCallback(
     () =>
       api<EventDetail>('event.get', { eventId })
-        .then(setD)
+        .then((g) => setD(accept(g)))
         .catch((e) => {
           showError(e);
           if (!/^AUTH_/.test(e.code)) location.hash = '#/';
         }),
-    [eventId, showError],
+    [eventId, showError, accept],
   );
   useEffect(() => {
     load();
@@ -61,9 +68,10 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     const refresh = () => {
       if (document.hidden || busy.current) return;
       last = Date.now();
-      api<EventDetail>('event.get', { eventId })
-        .then((g) => {
-          if (!alive || busy.current) return;
+      api<EventDetail | { unchanged: true; version: number }>('event.get', { eventId, version: version.current })
+        .then((r) => {
+          if (!alive || busy.current || 'unchanged' in r) return;
+          const g = accept(r);
           // 變更紀錄已經按「載入更多」看了比較多筆時，保留目前看的，不要跳回第一頁
           setD((cur) => (cur && cur.publicLog.items.length > g.publicLog.items.length ? { ...g, publicLog: cur.publicLog } : g));
         })
@@ -77,7 +85,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       clearInterval(t);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [eventId]);
+  }, [eventId, accept]);
 
   const isAdmin = !!d && (d.perms.prize || d.perms.access);
   const asMember = preview && isAdmin; // 預覽：顯示還沒抽過的一般成員看到的畫面
@@ -131,11 +139,11 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     if (!r || !d) return;
     setFresh(r.draw.time);
     const drawsLeft = r.drawsLeft ?? 0;
-    setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}) }, ...d.publicDraws] });
+    setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}), ...(r.draw.guild ? { guild: r.draw.guild } : {}) }, ...d.publicDraws] });
     // 再抽一張：留在籤箱（確保籤箱在畫面內）；否則捲到中獎牆看結果
     setTimeout(() => document.querySelector(again ? '.event-stage' : '.board')?.scrollIntoView({ behavior: 'smooth', block: again ? 'center' : 'start' }), 120);
     api<EventDetail>('event.get', { eventId })
-      .then((g) => setD((cur) => (cur ? { ...cur, publicLog: g.publicLog, publicDraws: g.publicDraws } : g)))
+      .then((g) => setD((cur) => (cur ? { ...cur, version: g.version, publicLog: g.publicLog, publicDraws: g.publicDraws } : accept(g))))
       .catch(() => {});
   }, [d, eventId]);
 

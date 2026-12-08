@@ -1,4 +1,5 @@
 import { startLogin } from '../api/client';
+import { SPACE } from '../space';
 
 export function LoginPage({ message }: { message?: string }) {
   return (
@@ -6,7 +7,7 @@ export function LoginPage({ message }: { message?: string }) {
       <div className="login__poster paper">
         <p className="login__kicker">會員限定・公開抽獎</p>
         <h1 className="login__title misprint">
-          貓尾草
+          {SPACE.name}
           <br />
           一番賞
         </h1>

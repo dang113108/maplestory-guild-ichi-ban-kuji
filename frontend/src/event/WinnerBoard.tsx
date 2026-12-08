@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import type { Draw, Prize } from '../types';
 import { fmtTime, hash01, tierColor, tierMark } from '../lib/format';
+import { GuildLegend, GuildName } from '../ui/GuildName';
 
 /** 每一區一開始顯示幾張，多的按「再顯示」 */
 const PAGE = 12;
@@ -41,6 +42,7 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
       <header className="section-head">
         <h2 className="section-title">中獎牆</h2>
         <span className="section-sub">已抽出 {draws.length} 張</span>
+        <GuildLegend />
         {people.length > 1 && <PeopleSearch people={people} myName={myName} filter={filter} onChange={setFilter} />}
       </header>
       <div className={`cork ${bgImage ? 'cork--custom' : ''}`} style={bgImage ? { backgroundImage: `url("${bgImage}")` } : undefined}>
@@ -102,7 +104,7 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
                               </span>
                               <span className="wticket__info">
                                 {mine && <span className="stamp stamp--open wticket__you">你</span>}
-                                <span className="wticket__name">{d.name}</span>
+                                <GuildName className="wticket__name" name={d.name} guild={d.guild} />
                                 <span className="wticket__prize">{d.prizeName}</span>
                                 <span className="wticket__date">{fmtTime(d.time)}</span>
                               </span>

@@ -2157,3 +2157,47 @@
 .ledger .section-head:has(.ledger__toggle[aria-expanded='false']) {
   margin-bottom: 0;
 }
+
+/* ---------------- 公會標示（聯盟空間） ---------------- */
+.gname {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  font-weight: 700;
+}
+.gname__icon {
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.glegend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35em 0.9em;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.glegend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+}
+.bcast__guild {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-right: 2px;
+  image-rendering: pixelated;
+  align-self: center;
+}
+/* 中獎牆的名字要保留「太長就 …」：不用 flex，小圖示跟著文字排 */
+.wticket__name.gname {
+  display: block;
+}
+.wticket__name .gname__icon {
+  display: inline-block;
+  vertical-align: -0.15em;
+  margin-right: 0.2em;
+}

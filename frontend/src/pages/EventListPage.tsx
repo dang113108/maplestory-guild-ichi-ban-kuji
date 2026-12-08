@@ -5,6 +5,7 @@ import { fmtDate, safeImg, STATUS_LABEL } from '../lib/format';
 import { useUI } from '../ui/AppUI';
 import { StatusStamp } from '../ui/controls';
 import { Loading } from '../App';
+import { SPACE } from '../space';
 
 interface EventPage {
   items: EventSummary[];
@@ -100,7 +101,7 @@ function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
           <img src={cover} alt={ev.name} loading="lazy" />
         ) : (
           <div className="pcard__default" aria-hidden="true">
-            <span className="pcard__guild">貓尾草</span>
+            <span className="pcard__guild">{SPACE.name}</span>
             <span className="pcard__name">{ev.name}</span>
             <span className="pcard__mark">賞</span>
           </div>

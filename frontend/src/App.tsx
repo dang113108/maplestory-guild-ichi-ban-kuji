@@ -2,6 +2,7 @@ import { setCurrentMe } from './lib/session';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, getToken, handleOAuthCallback, logoutRemote, onRetryWaiting, setAuthLostHandler } from './api/client';
 import type { Me } from './types';
+import { SPACE } from './space';
 import { AppUIProvider, useUI } from './ui/AppUI';
 import { Masthead } from './pages/Masthead';
 import { LoginPage } from './pages/LoginPage';
@@ -67,7 +68,7 @@ function Shell() {
       </main>
       <RetryBanner />
       <footer className="colophon">
-        <span>貓尾草公會</span>
+        <span>{SPACE.org}</span>
         <span className="colophon__rule" />
         <span>所有變更公開紀錄</span>
       </footer>

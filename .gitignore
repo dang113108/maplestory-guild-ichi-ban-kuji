@@ -5,3 +5,6 @@ node_modules/
 Thumbs.db
 # 本機測試圖（不進版控）
 test_image/
+
+# 新後端版前端建置輸出（由 wrangler deploy 上傳）
+frontend/dist-app/

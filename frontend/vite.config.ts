@@ -1,47 +1,109 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
+/*
+ * 兩種建置：
+ *   npm run build      原本的 GAS 版 → ../docs（GitHub Pages，貓尾草）
+ *   npm run build:app  新後端版 → dist-app（Cloudflare Worker 靜態資源；名稱、LOGO 依網址的空間注入）
+ */
+
+const IMG = 'https://img.common-cats-tail.fyi';
 
 /**
  * 正式版才加上 CSP（開發模式的熱更新需要 inline script）。
  * GitHub Pages 無法設定 HTTP header，所以用 <meta> 宣告。
  */
-const CSP = [
-  "default-src 'none'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "font-src 'self'",
-  'img-src https: data: blob:',
-  'connect-src https://script.google.com https://script.googleusercontent.com https://img.common-cats-tail.fyi',
-  "base-uri 'none'",
-  "form-action 'none'",
-].join('; ');
+function csp(app: boolean) {
+  return [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "font-src 'self'",
+    'img-src https: data: blob:',
+    app ? `connect-src 'self' ${IMG}` : `connect-src https://script.google.com https://script.googleusercontent.com ${IMG}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+}
 
-function cspPlugin(): Plugin {
+function cspPlugin(app: boolean): Plugin {
   return {
     name: 'kuji-csp',
     apply: 'build',
     transformIndexHtml(html) {
-      return html.replace(
-        '<meta name="referrer"',
-        `<meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer"`,
-      );
+      return html.replace('<meta name="referrer"', `<meta http-equiv="Content-Security-Policy" content="${csp(app)}" />\n    <meta name="referrer"`);
     },
   };
 }
 
-export default defineConfig({
-  base: './',
-  plugins: [react(), cspPlugin()],
-  server: {
-    // 開發用：把本機 wrangler dev 的圖片 Worker 掛在同一個來源（區網直接連 8787 會被防火牆擋）
-    proxy: { '/__img': { target: 'http://127.0.0.1:8787', rewrite: (p) => p.replace(/^\/__img/, '') } },
-  },
-  build: {
-    // 直接輸出到 GitHub Pages 使用的 docs/
-    outDir: '../docs',
-    emptyOutDir: true,
-    chunkSizeWarningLimit: 1500,
-    // 字型的小分割檔不要內嵌進 CSS（瀏覽器只會下載畫面上用到的字）
-    assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),
-  },
+/*
+ * 新後端版的品牌圖檔：直接對應 repo 裡 brand/ 的檔案（沒有上傳或自訂介面）。
+ * 路徑都是中性檔名，看不出有哪些空間。
+ */
+const BRAND = resolve(__dirname, '../brand');
+const BRAND_FILES: Record<string, string> = {
+  // 公會小圖示（中獎牆名字前）
+  'guild/tavern.png': 'guild-tavern/favicon-32.png',
+  'guild/penguin.png': 'guild-penguin/favicon-32.png',
+  'guild/cat.png': 'guild-cat/favicon-32.png',
+  // 各空間的 favicon（由 Worker 依網址對應到 /favicon.ico 等）
+  'brand/a/favicon.ico': 'alliance/favicon.ico',
+  'brand/a/favicon-32.png': 'alliance/favicon-32.png',
+  'brand/a/apple-touch-icon-180.png': 'alliance/apple-touch-icon-180.png',
+  'brand/c/favicon.ico': 'guild-cat/favicon.ico',
+  'brand/c/favicon-32.png': 'guild-cat/favicon-32.png',
+  'brand/c/apple-touch-icon-180.png': 'guild-cat/apple-touch-icon-180.png',
+};
+
+function brandPlugin(app: boolean, outDir: string): Plugin {
+  return {
+    name: 'kuji-brand',
+    // 開發時（?mock&space=penguin 預覽）也拿得到公會小圖示
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const src = BRAND_FILES[(req.url || '').split('?')[0].replace(/^\//, '')];
+        if (!src) return next();
+        res.setHeader('Content-Type', src.endsWith('.ico') ? 'image/x-icon' : 'image/png');
+        res.end(readFileSync(resolve(BRAND, src)));
+      });
+    },
+    closeBundle() {
+      if (!app) return;
+      for (const [to, from] of Object.entries(BRAND_FILES)) {
+        const dest = resolve(outDir, to);
+        mkdirSync(dirname(dest), { recursive: true });
+        copyFileSync(resolve(BRAND, from), dest);
+      }
+      // GitHub Pages 專用的檔案不需要
+      const cname = resolve(outDir, 'CNAME');
+      if (existsSync(cname)) rmSync(cname);
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const app = mode === 'app';
+  const outDir = app ? resolve(__dirname, 'dist-app') : resolve(__dirname, '../docs');
+  return {
+    base: app ? '/' : './',
+    plugins: [react(), cspPlugin(app), brandPlugin(app, outDir)],
+    server: {
+      proxy: {
+        // 開發用：把本機 wrangler dev 的圖片 Worker 掛在同一個來源（區網直接連 8787 會被防火牆擋）
+        '/__img': { target: 'http://127.0.0.1:8787', rewrite: (p) => p.replace(/^\/__img/, '') },
+        // 新後端（server/ 的 wrangler dev）
+        '/api': { target: 'http://127.0.0.1:8799' },
+        '/auth': { target: 'http://127.0.0.1:8799' },
+      },
+    },
+    build: {
+      outDir,
+      emptyOutDir: true,
+      chunkSizeWarningLimit: 1500,
+      // 字型的小分割檔不要內嵌進 CSS（瀏覽器只會下載畫面上用到的字）
+      assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),
+    },
+  };
 });

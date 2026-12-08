@@ -45,9 +45,12 @@ export default {
 
     const icon = iconPath(space, u.pathname);
     if (icon) return env.ASSETS!.fetch(new Request(new URL(icon, u.origin)));
+    if (ICON_PATHS.includes(u.pathname)) return new Response('Not found', { status: 404 });
     return renderHtml(env, space, u);
   },
 } satisfies ExportedHandler<Env>;
+
+const ICON_PATHS = ['/favicon.ico', '/favicon-32.png', '/apple-touch-icon-180.png'];
 
 /** /favicon.ico 等固定路徑 → 這個空間的圖檔 */
 function iconPath(space: Space, path: string): string | null {
@@ -66,9 +69,12 @@ export function injectSpace(html: string, space: Space, origin: string): string 
   const pub = {
     name: space.name,
     title,
+    org: space.config.org || space.name,
+    seal: space.config.seal,
     guildTags: (space.config.guildTags || []).map((g) => ({ key: g.key, label: g.label, color: g.color, icon: g.icon })),
   };
-  // JSON 放進 <script> 前跳脫 <，避免被字串裡的 </script> 截斷
+  const themeColor = /^#[0-9a-f]{3,8}$/i.test(space.config.themeColor || '') ? `<meta name="theme-color" content="${space.config.themeColor}">` : '';
+  // 放在「資料用」的 <script type="application/json">（不會執行，CSP 不必開 inline script）；跳脫 < 避免被 </script> 截斷
   const data = JSON.stringify(pub).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const og = space.config.icons?.og ? `<meta property="og:image" content="${esc(origin + space.config.icons.og)}">` : '';
   const head =
@@ -77,7 +83,9 @@ export function injectSpace(html: string, space: Space, origin: string): string 
     (space.config.description ? `<meta name="description" content="${esc(space.config.description)}"><meta property="og:description" content="${esc(space.config.description)}">` : '') +
     og +
     `<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon-180.png">` +
-    `<script>window.__SPACE__=${data}</script>`;
+    themeColor +
+    `<script type="application/json" id="kuji-space">${data}</script>`;
+  if (themeColor) html = html.replace(/<meta name="theme-color"[^>]*>/gi, '');
   return html
     .replace(/<title>[\s\S]*?<\/title>/i, '')
     .replace(/<meta property="og:[^>]*>/gi, '')

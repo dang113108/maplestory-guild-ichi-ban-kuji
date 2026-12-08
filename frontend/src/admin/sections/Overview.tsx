@@ -1,6 +1,7 @@
 import type { SectionProps } from '../ManagePage';
 import { Panel, Stat } from '../kit';
 import { fmtTime, STATUS_LABEL } from '../../lib/format';
+import { GuildName } from '../../ui/GuildName';
 import { ASSET_SPECS } from '../../theme/spec';
 
 /** 總覽：一眼看到活動狀態、籤池、最近抽獎，並連到要處理的地方 */
@@ -51,7 +52,7 @@ export function OverviewSection({ data }: SectionProps) {
             {data.draws.slice(0, 6).map((d) => (
               <li key={d.id}>
                 <span className="sub">{fmtTime(d.time)}</span>
-                <span>{d.name}</span>
+                <GuildName name={d.name} guild={d.guild} />
                 <b>
                   {d.tier} {d.prizeName}
                 </b>

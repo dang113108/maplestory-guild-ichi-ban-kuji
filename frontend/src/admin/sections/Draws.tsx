@@ -1,6 +1,7 @@
 import type { SectionProps } from '../ManagePage';
 import { Panel } from '../kit';
 import { fmtTime } from '../../lib/format';
+import { GuildName } from '../../ui/GuildName';
 import { AsyncButton } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
 
@@ -56,7 +57,7 @@ export function DrawsSection({ data, me, call }: SectionProps) {
               <tr key={r.id}>
                 <td className="sub nowrap">{fmtTime(r.time)}</td>
                 <td>
-                  {r.name} {own && <span className="muted">（你）</span>}
+                  <GuildName name={r.name} guild={r.guild} /> {own && <span className="muted">（你）</span>}
                   <div className="sub">ID {r.discordId}</div>
                 </td>
                 <td>

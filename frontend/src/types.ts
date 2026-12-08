@@ -71,6 +71,8 @@ export interface Draw {
   prizeName: string;
   /** 抽完時留的話（特效廣播） */
   message?: string;
+  /** 抽獎當下所屬公會代號（聯盟空間才有） */
+  guild?: string;
 }
 
 export interface LogItem {
@@ -95,6 +97,8 @@ export interface Perms {
 }
 
 export interface EventDetail {
+  /** 活動版本號（新後端才有） */
+  version?: number;
   event: EventInfo;
   prizes: Prize[];
   admins: AdminEntry[];

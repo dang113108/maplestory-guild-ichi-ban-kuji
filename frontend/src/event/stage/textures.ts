@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { netLayout, type FaceName, type Theme, type ThemeKey, type AssetSpec } from '../../theme/spec';
+import { SPACE } from '../../space';
 
 /* ------------------------------------------------------------------ */
 /* 籤箱與籤的貼圖。                                                     */
@@ -119,13 +120,13 @@ export function drawDefaultNet(title: string, scale = 0.5): HTMLCanvasElement {
     ctx.stroke();
     ctx.fillStyle = VERMILION;
     ctx.font = `900 ${0.095 * u}px ${SERIF}`;
-    ctx.fillText('貓尾', cx, cy - 0.05 * u);
-    ctx.fillText('草印', cx, cy + 0.055 * u);
+    ctx.fillText(SPACE.seal[0], cx, cy - 0.05 * u);
+    ctx.fillText(SPACE.seal[1], cx, cy + 0.055 * u);
   }
 
   // 背面
   const bk = f.back;
-  misprint(ctx, '貓尾草一番賞', bk.x + bk.w / 2, bk.y + bk.h / 2, 0.3 * u);
+  misprint(ctx, SPACE.title, bk.x + bk.w / 2, bk.y + bk.h / 2, 0.3 * u);
 
   return c;
 }
@@ -334,7 +335,7 @@ export function keyOutWindow(img: HTMLImageElement): HTMLCanvasElement | HTMLIma
 export async function makeStageTextures(title: string, theme: Theme = {}): Promise<StageTextures> {
   try {
     await Promise.all([
-      document.fonts.load(`900 64px "Noto Serif TC"`, '一番賞公會抽籤箱貓尾草印次張' + title),
+      document.fonts.load(`900 64px "Noto Serif TC"`, '一番賞公會抽籤箱貓尾草印次張' + SPACE.title + SPACE.seal.join('') + title),
       document.fonts.load(`600 32px "Noto Serif TC"`, title),
     ]);
   } catch {

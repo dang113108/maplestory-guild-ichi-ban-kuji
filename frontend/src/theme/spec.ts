@@ -1,4 +1,5 @@
 /* ------------------------------------------------------------------ */
+import { SPACE } from '../space';
 /* 活動外觀規格：每個部位的尺寸、版型與給 AI 的提示詞。                    */
 /* 預設風格也照這份規格畫，所以預設圖本身就是範本。                         */
 /* ------------------------------------------------------------------ */
@@ -112,7 +113,7 @@ export const ASSET_SPECS: AssetSpec[] = [
     notes: ['活動名稱請放進圖裡', '左右各留 5% 不放重要文字'],
     prompt:
       '設計「{event}」獎品海報的標題橫幅，尺寸 {size}。' +
-      '大標題「{event}」、副標「貓尾草 × 新楓之谷：經典版」、主題插圖。左右各留 5% 不放重要文字。',
+      `大標題「{event}」、副標「${SPACE.name} × 新楓之谷：經典版」、主題插圖。左右各留 5% 不放重要文字。`,
   },
   {
     key: 'boardBg',
@@ -220,7 +221,7 @@ export interface PromptCtx {
   period?: string;
 }
 
-const COLLAB = '這是「貓尾草公會 × 新楓之谷：經典版」的聯名抽獎活動';
+const COLLAB = `這是「${SPACE.org} × 新楓之谷：經典版」的聯名抽獎活動`;
 const ART =
   '畫風：新楓之谷：經典版的 2D 遊戲美術（懷舊、Q 版角色比例、乾淨描邊），可用楓葉、菇菇寶貝、嫩寶、史萊姆等經典元素。畫面文字一律用繁體中文（「貓」不可寫成「猫」）。';
 
@@ -260,7 +261,7 @@ export const COVER_SPEC = {
 export function coverPrompt(ctx: PromptCtx): string {
   const name = ctx.eventName || '公會活動';
   // 只列出要印在海報上的字；版面要求另外講，避免 AI 把說明文字也畫上去
-  const texts = [`大標題「${name}」`, '副標「貓尾草 × 新楓之谷：經典版」'];
+  const texts = [`大標題「${name}」`, `副標「${SPACE.name} × 新楓之谷：經典版」`];
   if (ctx.period) texts.push(`「活動期間 ${ctx.period}」`);
   if (ctx.prizes?.length) texts.push('獎品一覽：' + ctx.prizes.map((p) => `「${p.tier} ${p.name}」`).join(''));
   const body =

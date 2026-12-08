@@ -5,6 +5,7 @@ import { safeImg, tierColor, tierMark } from '../lib/format';
 import { fitName, wrapMsg } from '../lib/bcastText';
 import { findPanel, type Panel } from '../lib/bcastPanel';
 import { BcastLine } from './BcastLine';
+import { guildOf } from '../space';
 
 /** 每則停留幾毫秒 */
 const HOLD = 6000;
@@ -111,6 +112,7 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
       <span className="bcast__tier" style={{ backgroundColor: idx >= 0 ? tierColor(idx) : 'var(--ink)' }} title={`${m.tier} ${m.prizeName}`}>
         {tierMark(m.tier)}
       </span>
+      {guildOf(m.guild) && <img className="bcast__guild" src={guildOf(m.guild)!.icon} alt={guildOf(m.guild)!.label} />}
       <b>
         <BcastLine text={fitName(m.name)} />
       </b>
