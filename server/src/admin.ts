@@ -47,7 +47,7 @@ export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: un
 const rolesMemo = new Map<string, { at: number; roles: { id: string; name: string; color: number }[] }>();
 
 export async function guildRoles(ctx: Ctx) {
-  const token = String(ctx.env['DISCORD_BOT_' + ctx.space.code.toUpperCase()] || '');
+  const token = String(ctx.env['DISCORD_BOT_' + ctx.space.code.toUpperCase()] || '').trim();
   if (!token) return null;
   const hit = rolesMemo.get(ctx.space.id);
   if (hit && ctx.now - hit.at < 300_000) return hit.roles;

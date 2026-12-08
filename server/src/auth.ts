@@ -184,7 +184,8 @@ export async function finishLogin(ctx: Ctx, req: Request): Promise<Response> {
   }
   const code = q.get('code') || '';
   if (!code || code.length > 200) return fail('缺少授權碼');
-  const secret = String(ctx.env['DISCORD_SECRET_' + ctx.space.code.toUpperCase()] || '');
+  // trim：從剪貼簿用管線設定 secret 時可能帶到換行
+  const secret = String(ctx.env['DISCORD_SECRET_' + ctx.space.code.toUpperCase()] || '').trim();
   if (!secret) return fail('伺服器尚未設定 Discord 登入');
 
   const tok = await exchangeCode(ctx, code, callbackUrl(ctx), secret);
