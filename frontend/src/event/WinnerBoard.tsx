@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import type { Draw, Prize } from '../types';
-import { fmtTime, hash01, tierColor, tierMark } from '../lib/format';
+import { fmtTime, hash01, prizeColor, prizeRanks, RANK_CLASS, safeImg, tierMark } from '../lib/format';
 import { GuildLegend, GuildName } from '../ui/GuildName';
 
 /** 每一區一開始顯示幾張，多的按「再顯示」 */
@@ -24,6 +24,7 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
     return i >= 0 ? i : prizes.findIndex((p) => p.tier === d.tier);
   };
 
+  const ranks = prizeRanks(prizes);
   const groups: Group[] = prizes.map((p, i) => ({ key: p.id, idx: i, tier: p.tier, name: p.name, items: [] }));
   const other: Group = { key: '_other', idx: -1, tier: '其他', name: '已移除的獎品', items: [] };
   // 選單：抽過的人，抽最多的在前
@@ -55,9 +56,9 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
           groups
             .filter((g) => !needle || g.items.length)
             .map((g) => {
-            const color = g.idx >= 0 ? tierColor(g.idx) : 'var(--ink)';
-            // 一獎（獎品清單第一項）金色、二獎銀色；獎品種類太少時不分（只有一種＝沒有大小，只有兩種＝第二種就是最小獎）
-            const rank = g.idx === 0 && prizes.length > 1 ? 'is-first' : g.idx === 1 && prizes.length > 2 ? 'is-second' : '';
+            const color = prizeColor(prizes, g.idx);
+            // 一獎金色、二獎銀色、SP 賞銅色（規則見 prizeRanks；SP 賞排在獎品清單最後，所以在中獎牆也是最後一區）
+            const rank = g.idx >= 0 ? RANK_CLASS[ranks[g.idx]] : '';
             const limit = limits[g.key] || PAGE;
             const shown = g.items.slice(0, limit);
             return (
@@ -108,6 +109,8 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
                                 <span className="wticket__prize">{d.prizeName}</span>
                                 <span className="wticket__date">{fmtTime(d.time)}</span>
                               </span>
+                              {/* 抽到的款式 */}
+                              {safeImg(d.imageUrl) && <img className="wticket__variant" src={safeImg(d.imageUrl)} alt="抽到的款式" loading="lazy" />}
                             </div>
                             <div className="wticket__tear">
                               <span className="wticket__no">No.{String(no).padStart(3, '0')}</span>

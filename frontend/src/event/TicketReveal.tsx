@@ -4,29 +4,33 @@ import type { Draw } from '../types';
 import { fmtTime, safeImg, tierColor, tierMark } from '../lib/format';
 import { BCAST_MSG_LINES, normalizeMsg, wrapMsg } from '../lib/bcastText';
 import { BcastLine } from './BcastLine';
+import { VariantChooser } from './VariantChooser';
 
 /* ------------------------------------------------------------------ */
 /* 開籤：把封條往左撕開，露出賞別。                                        */
 /* ------------------------------------------------------------------ */
 
-// 開籤時不顯示獎品圖片（只顯示賞別與名稱）；有款式的獎項例外：顯示抽到的那一款（draw.imageUrl）
-/** big：抽到 1 獎、second：抽到 2 獎，撕開後才有特效（撕開前不會有任何差別，避免提前洩漏） */
+// 開籤時封條下只有賞別與名稱（撕的時候不會先看到圖）。有款式的獎項：完全撕開後，下面才跳出抽到的那一款或讓他挑一款
+/** big：抽到 1 獎、second：抽到 2 獎、sp：抽到 SP 賞（和 2 獎同級、銅色），撕開後才有特效（撕開前不會有任何差別，避免提前洩漏） */
 export function TicketReveal({
   draw,
   tierIndex,
   big = false,
   second = false,
+  sp = false,
   sealImage,
   onClose,
   drawsLeft = 0,
   onAgain,
   onMessage,
+  onChoose,
 }: {
   draw: Draw;
   imageUrl?: string;
   tierIndex: number;
   big?: boolean;
   second?: boolean;
+  sp?: boolean;
   sealImage?: string;
   onClose: () => void;
   /** 多抽：還剩幾次；> 0 時多一個「再抽一張」 */
@@ -34,13 +38,18 @@ export function TicketReveal({
   onAgain?: () => void;
   /** 抽完留言（特效廣播）；成功回傳存下的內容 */
   onMessage?: (text: string) => Promise<string>;
+  /** 自己挑款式：送出後回傳更新後的籤 */
+  onChoose?: (variantId: string) => Promise<Draw>;
 }) {
+  // 挑完款式後換成新的籤（有圖）
+  const [got, setGot] = useState<Draw>(draw);
+  const silver = second || sp;
   const [peeled, setPeeled] = useState(false);
   const downX = useRef<number | null>(null);
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-260, 0], [-14, 0]);
   const shadow = useTransform(x, [-260, 0], [0.5, 0]);
-  const color = tierColor(tierIndex);
+  const color = sp ? 'var(--bronze)' : tierColor(tierIndex);
 
   // 提示可以撕：碰到封條之前，每隔一陣子自己往左掀一點再彈回。
   // 最多 10px，只會露出結果卡右側的空白內距，不會洩漏內容；一碰到就永久停止
@@ -87,17 +96,17 @@ export function TicketReveal({
   return (
     <motion.div className="reveal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <div className="reveal__inner">
-        <p className={`reveal__kicker ${peeled && big ? 'is-big' : peeled && second ? 'is-second' : ''}`}>{peeled ? (big ? '大獎！！' : second ? '二獎！' : '恭喜！') : '往左撕開封條'}</p>
+        <p className={`reveal__kicker ${peeled && big ? 'is-big' : peeled && silver ? 'is-second' : ''} ${peeled && sp ? 'is-sp' : ''}`}>{peeled ? (big ? '大獎！！' : sp ? 'SP 賞！' : second ? '二獎！' : '恭喜！') : '往左撕開封條'}</p>
 
         {peeled && big && <motion.div className="reveal__rays" aria-hidden="true" initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6, ease: 'easeOut' }} />}
         {/* 2 獎：小一級的銀色光芒 */}
-        {peeled && second && <motion.div className="reveal__rays reveal__rays--silver" aria-hidden="true" initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5, ease: 'easeOut' }} />}
+        {peeled && silver && <motion.div className={`reveal__rays reveal__rays--silver ${sp ? 'reveal__rays--sp' : ''}`} aria-hidden="true" initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5, ease: 'easeOut' }} />}
 
         <motion.div className="reveal__ticket" initial={{ scale: 0.6, rotate: -8, y: 60 }} animate={{ scale: 1, rotate: -2, y: 0 }} transition={{ type: 'spring', stiffness: 220, damping: 18 }}>
           {/* 底層：結果 */}
           <motion.div
-            className={`reveal__result ${peeled && second ? 'is-second' : ''}`}
-            animate={peeled && big ? { scale: [1, 1.1, 0.97, 1.04, 1] } : peeled && second ? { scale: [1, 1.05, 0.99, 1] } : undefined}
+            className={`reveal__result ${peeled && silver ? 'is-second' : ''} ${peeled && sp ? 'is-sp' : ''}`}
+            animate={peeled && big ? { scale: [1, 1.1, 0.97, 1.04, 1] } : peeled && silver ? { scale: [1, 1.05, 0.99, 1] } : undefined}
             transition={{ duration: 0.6, delay: 0.25 }}
           >
             <div className="reveal__tier" style={{ backgroundColor: color }}>
@@ -108,7 +117,6 @@ export function TicketReveal({
               <span className="reveal__prize">{draw.prizeName}</span>
               <span className="reveal__time">{fmtTime(draw.time)}</span>
             </div>
-            {safeImg(draw.imageUrl) && <img className="reveal__variant" src={safeImg(draw.imageUrl)} alt="抽到的款式" />}
           </motion.div>
 
           {/* 上層：封條 */}
@@ -154,7 +162,20 @@ export function TicketReveal({
           </AnimatePresence>
         </motion.div>
 
-        {peeled && <Confetti level={big ? 2 : second ? 1 : 0} />}
+        {peeled && <Confetti level={big ? 2 : silver ? 1 : 0} sp={sp} />}
+
+        {/* 款式：完全撕開後才出現（抽到的那一款，或自己挑一款） */}
+        {peeled && safeImg(got.imageUrl) && (
+          <motion.figure className="reveal__got" initial={{ opacity: 0, scale: 0.6, y: -20 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.45 }}>
+            <img src={safeImg(got.imageUrl)} alt="抽到的款式" />
+            <figcaption>你的款式</figcaption>
+          </motion.figure>
+        )}
+        {peeled && got.variantPending && onChoose && (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }}>
+            <VariantChooser choices={got.choices || []} onChoose={async (id) => setGot(await onChoose(id))} />
+          </motion.div>
+        )}
 
         {peeled && onMessage && <MessageBox initial={draw.message || ''} onSend={onMessage} onSent={() => {
               setMsgSent(true);
@@ -285,9 +306,10 @@ function MessageBox({ initial, onSend, onSent, onTyped }: { initial: string; onS
 
 const CONFETTI_COLORS = ['#c8372d', '#23395b', '#d9a521', '#2f6b4f', '#f6ecd6'];
 const SILVER_COLORS = ['#e5e7eb', '#ffffff', '#a9afba', '#23395b', '#cfd3db'];
+const BRONZE_COLORS = ['#f0c9a0', '#c98a55', '#9a5b2e', '#fff1e0', '#6b3a1a'];
 
 /** level：0 一般、1 二獎（銀色、多一點）、2 一獎（滿天、兩波） */
-function Confetti({ level }: { level: 0 | 1 | 2 }) {
+function Confetti({ level, sp = false }: { level: 0 | 1 | 2; sp?: boolean }) {
   const big = level === 2;
   const pieces = useMemo(
     () =>
@@ -298,10 +320,10 @@ function Confetti({ level }: { level: 0 | 1 | 2 }) {
         r: (Math.random() - 0.5) * 720,
         d: 1.1 + Math.random() * 0.9,
         delay: Math.random() * 0.15 + (big && i % 2 ? 0.45 : 0), // 大獎：分兩波
-        c: (level === 1 ? SILVER_COLORS : CONFETTI_COLORS)[i % CONFETTI_COLORS.length],
+        c: (level === 1 ? (sp ? BRONZE_COLORS : SILVER_COLORS) : CONFETTI_COLORS)[i % CONFETTI_COLORS.length],
         w: 6 + Math.random() * 8,
       })),
-    [level, big],
+    [level, big, sp],
   );
   return (
     <div className="confetti" aria-hidden="true">

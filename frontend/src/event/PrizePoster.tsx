@@ -1,51 +1,68 @@
 import type { Prize } from '../types';
-import { prizeCover, safeImg, tierColor, tierMark } from '../lib/format';
+import { prizeColor, prizeCover, prizeRanks, safeImg, tierMark } from '../lib/format';
 import { ZoomImg } from '../ui/ZoomImg';
 import { SPACE } from '../space';
 
-/** 獎品海報：仿一番賞店頭海報，頭獎、二獎（獎品三種以上時）放上排一樣大，其他放下排 */
+/**
+ * 獎品海報：仿一番賞店頭海報。上排：頭獎（橫向）、二獎（獎品三種以上時）、SP 賞（排在二獎右邊）；其他放下排。
+ * 名次規則見 prizeRanks（SP 賞固定排在獎品清單最後，不佔 1 獎、2 獎的名次）。
+ */
 export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: { prizes: Prize[]; eventName: string; myPrizeIds?: string[]; headImage?: string }) {
   const left = prizes.reduce((s, p) => s + p.remaining, 0);
   const total = prizes.reduce((s, p) => s + p.total, 0);
   const mineCount = (id: string) => myPrizeIds.filter((x) => x === id).length;
-  // 獎品三種以上，第二項才算「二獎」（只有兩種時第二種就是最小獎）
-  const top = prizes.length > 2 ? 2 : 1;
+  // 海報上第一個非 SP 的獎一律用頭獎版面（只有一種獎時也一樣，只是沒有大獎特效）
+  const firstNormal = prizes.findIndex((p) => !p.sp);
+  const ranks = prizeRanks(prizes).map((r, i) => (i === firstNormal ? 'first' : r));
+  const indexed = prizes.map((p, i) => ({ p, i, rank: ranks[i] }));
+  const topRow = indexed.filter((x) => x.rank);
+  const rest = indexed.filter((x) => !x.rank);
+  const sideCount = topRow.filter((x) => x.rank !== 'first').length;
 
-  const card = (p: Prize, i: number) => {
+  const card = ({ p, i, rank }: (typeof indexed)[number]) => {
     const img = prizeCover(p);
-    const variants = (p.variants || []).filter((v) => safeImg(v.imageUrl));
     const pct = left > 0 ? (p.remaining / left) * 100 : 0;
     const soldOut = p.remaining <= 0;
-    const rank = i === 0 ? 'prize--hero' : i === 1 && top === 2 ? 'prize--second' : '';
+    const color = prizeColor(prizes, i);
+    const cls = rank === 'first' ? 'prize--hero' : rank === 'second' ? 'prize--second' : rank === 'sp' ? 'prize--second prize--sp' : '';
+    const variants = (p.variants || []).filter((v) => safeImg(v.imageUrl));
+    const nv = p.variantCount ?? variants.length;
     return (
-      <li key={p.id} className={`prize ${rank} ${soldOut ? 'is-soldout' : ''} ${myPrizeIds.includes(p.id) ? 'is-mine' : ''}`}>
-        <div className="prize__badge" style={{ backgroundColor: tierColor(i) }}>
-          <span className="prize__mark">{tierMark(p.tier)}</span>
+      <li key={p.id} className={`prize ${cls} ${soldOut ? 'is-soldout' : ''} ${myPrizeIds.includes(p.id) ? 'is-mine' : ''}`}>
+        <div className="prize__badge" style={{ backgroundColor: color }}>
+          <span className="prize__mark">{rank === 'sp' && !/^sp/i.test(p.tier) ? 'SP' : tierMark(p.tier)}</span>
           <span className="prize__shou">賞</span>
         </div>
-        <div className="prize__frame">{img ? <ZoomImg src={img} alt={`${p.tier} ${p.name}`} loading="lazy" /> : <span className="prize__noimg">{p.tier}</span>}</div>
+        <div className="prize__frame">{img ? <ZoomImg src={img} alt={`${p.tier} ${p.name}`} loading="lazy" /> : <span className="prize__noimg">{p.hidden ? '?' : p.tier}</span>}</div>
         <div className="prize__body">
           <span className="prize__tier">{p.tier}</span>
           <span className="prize__name">{p.name}</span>
-          {/* 款式：抽到這個獎時隨機給其中一款；角落是每款還剩幾個 */}
-          {variants.length > 0 && (
-            <ul className="prize__variants" aria-label={`全 ${variants.length} 款，隨機給一款`}>
-              {variants.map((v, k) => (
-                <li key={v.id} className={v.remaining > 0 ? '' : 'is-out'} title={`第 ${k + 1} 款：剩 ${v.remaining} / ${v.total}`}>
-                  <ZoomImg src={safeImg(v.imageUrl)} alt={`第 ${k + 1} 款`} loading="lazy" />
-                  <b>{v.remaining}</b>
-                </li>
-              ))}
-            </ul>
+          {/* 款式：保密時只說有幾款；公開時一排縮圖，角落是每款還剩幾個 */}
+          {p.hidden && nv > 0 ? (
+            <span className="prize__vnote">全 {nv} 款・抽到才揭曉{p.choose ? '・可自選' : ''}</span>
+          ) : (
+            variants.length > 0 && (
+              <>
+                <ul className="prize__variants" aria-label={`全 ${variants.length} 款`}>
+                  {variants.map((v, k) => (
+                    <li key={v.id} className={v.remaining > 0 ? '' : 'is-out'} title={`第 ${k + 1} 款：剩 ${v.remaining} / ${v.total}`}>
+                      <ZoomImg src={safeImg(v.imageUrl)} alt={`第 ${k + 1} 款`} loading="lazy" />
+                      <b>{v.remaining}</b>
+                    </li>
+                  ))}
+                </ul>
+                <span className="prize__vnote">全 {variants.length} 款・{p.choose ? '抽到可自選' : '隨機一款'}</span>
+              </>
+            )
           )}
           {/* 頭獎：剩餘張數放大放中間（大家最在意還剩幾張） */}
-          {rank === 'prize--hero' && (
+          {rank === 'first' && (
             <span className="prize__left">
               剩 <b>{p.remaining}</b> <span>/ {p.total} 張</span>
             </span>
           )}
           <span className="prize__meta">
-            {rank === 'prize--hero' ? (
+            {rank === 'first' ? (
               <span>機率</span>
             ) : (
               <span>
@@ -55,7 +72,7 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
             <span>{pct.toFixed(pct > 0 && pct < 1 ? 2 : 1)}%</span>
           </span>
           <span className="prize__bar">
-            <span style={{ width: `${p.total ? (p.remaining / p.total) * 100 : 0}%`, backgroundColor: tierColor(i) }} />
+            <span style={{ width: `${p.total ? (p.remaining / p.total) * 100 : 0}%`, backgroundColor: color }} />
           </span>
         </div>
         {soldOut && <span className="prize__soldout">完售</span>}
@@ -81,19 +98,16 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
         <span>全 {prizes.length} 種</span>
         <span className="poster__count">
           剩 <b>{left}</b> / {total} 張
-        </span>      </div>
+        </span>
+      </div>
 
       {!prizes.length ? (
         <p className="empty">管理員還沒有設定獎品</p>
       ) : (
         <>
-          {/* 上排：頭獎（橫向）＋二獎（獎品三種以上才有）；下排：其他獎 */}
-          <ol className={`poster__top ${top === 1 ? 'poster__top--solo' : ''}`}>{prizes.slice(0, top).map((p, i) => card(p, i))}</ol>
-          {prizes.length > top && (
-            <ol className="poster__grid" start={top + 1}>
-              {prizes.slice(top).map((p, i) => card(p, i + top))}
-            </ol>
-          )}
+          {/* 上排：頭獎（橫向）＋二獎＋SP 賞；下排：其他獎 */}
+          {topRow.length > 0 && <ol className={`poster__top ${sideCount === 0 ? 'poster__top--solo' : sideCount > 1 ? 'poster__top--wide' : ''}`}>{topRow.map(card)}</ol>}
+          {rest.length > 0 && <ol className="poster__grid">{rest.map(card)}</ol>}
         </>
       )}
     </section>

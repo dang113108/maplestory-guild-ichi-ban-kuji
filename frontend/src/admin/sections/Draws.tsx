@@ -65,6 +65,7 @@ export function DrawsSection({ data, me, call }: SectionProps) {
                 </td>
                 <td>
                   <b>{r.tier}</b> {r.prizeName}
+                  {r.variantPending && <span className="draw-variant is-pending">待挑款式（抽到的人自己挑）</span>}
                   {safeImg(r.imageUrl) && (
                     <span className="draw-variant">
                       <img src={safeImg(r.imageUrl)} alt="" loading="lazy" />

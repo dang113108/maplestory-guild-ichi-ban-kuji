@@ -1023,3 +1023,46 @@
   width: 88px;
   flex: none;
 }
+
+.prize-row__rank.is-sp {
+  border-color: var(--ink);
+  background: linear-gradient(135deg, #fbe3c9, #d39a66 45%, #a8683a);
+  color: var(--ink);
+}
+.prize-row__pending {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--vermilion);
+}
+.prize-flags {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.prize-flag {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  white-space: normal;
+  margin: 0 0 10px;
+}
+.prize-flag input {
+  margin-top: 3px;
+}
+.prize-flag span {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.prize-flag small {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.draw-variant.is-pending {
+  color: var(--vermilion);
+  font-weight: 700;
+}

@@ -3,7 +3,7 @@ import { Reorder, useDragControls } from 'motion/react';
 import type { SectionProps } from '../ManagePage';
 import type { Prize } from '../../types';
 import { Drawer, Field, Panel, SaveBar, useDraft } from '../kit';
-import { prizeCover, safeImg, tierColor, tierMark } from '../../lib/format';
+import { prizeColor, prizeCover, prizeRanks, type Rank, safeImg, tierMark } from '../../lib/format';
 import { AsyncButton, useBusy } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
 import { prizePrompt } from '../../theme/spec';
@@ -18,6 +18,12 @@ interface PrizeForm {
   imageUrl: string;
   /** 款式：抽到時依各款剩餘數量隨機給一款（id 空白 = 新款式） */
   variants: VariantForm[];
+  /** SP 賞：特效和 2 獎同級（銅色），固定排在最後 */
+  sp: boolean;
+  /** 抽到前不公開款式 */
+  hidden: boolean;
+  /** 抽到的人自己挑款式 */
+  choose: boolean;
 }
 
 interface VariantForm {
@@ -26,7 +32,10 @@ interface VariantForm {
   remaining: string;
 }
 
-const EMPTY: PrizeForm = { prizeId: '', tier: '', name: '', remaining: '', imageUrl: '', variants: [] };
+const EMPTY: PrizeForm = { prizeId: '', tier: '', name: '', remaining: '', imageUrl: '', variants: [], sp: false, hidden: false, choose: false };
+
+/** SP 賞固定排在最後 */
+const spLast = (ids: string[], byId: Map<string, Prize>) => [...ids.filter((id) => !byId.get(id)?.sp), ...ids.filter((id) => byId.get(id)?.sp)];
 const MAX_VARIANTS = 20;
 
 /** 有款式時剩餘數量 = 各款加總 */
@@ -48,10 +57,12 @@ export function PrizesSection({ data, call }: SectionProps) {
   const style = usePromptStyle(data.event.id);
   const byId = new Map(data.prizes.map((p) => [p.id, p]));
   const rows = order.map((id) => byId.get(id)).filter((p): p is Prize => !!p);
+  const ranks = prizeRanks(rows);
+  const normalCount = rows.filter((p) => !p.sp).length;
   const nudge = (i: number, dir: -1 | 1) => {
     const ids = [...order];
     [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
-    setOrder(ids);
+    setOrder(spLast(ids, byId));
   };
 
   /** 已有人抽過時，修改獎項前先提醒公平性 */
@@ -74,6 +85,9 @@ export function PrizesSection({ data, call }: SectionProps) {
             remaining: String(p.remaining),
             imageUrl: p.imageUrl,
             variants: (p.variants || []).map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: String(v.remaining) })),
+            sp: !!p.sp,
+            hidden: !!p.hidden,
+            choose: !!p.choose,
           }
         : EMPTY,
     );
@@ -96,7 +110,7 @@ export function PrizesSection({ data, call }: SectionProps) {
       )}
       {data.prizes.length > 1 && (
         <p className="rank-note" role="note">
-          <b>1 獎</b>：海報最大格、開籤時的大獎特效、中獎牆金色「頭獎」。<b>2 獎</b>：中獎牆銀色「二獎」。
+          <b>1 獎</b>：海報最大格、開籤時的大獎特效、中獎牆金色「頭獎」。<b>2 獎</b>：中獎牆銀色「二獎」。<b>SP 賞</b>：特效和 2 獎同級（銅色），固定排在最後，不佔 1 獎、2 獎的名次。
         </p>
       )}
       {!data.prizes.length ? (
@@ -107,13 +121,18 @@ export function PrizesSection({ data, call }: SectionProps) {
           </button>
         </div>
       ) : (
-        <Reorder.Group as="ul" axis="y" className="prize-rows" values={order} onReorder={setOrder}>
+        <Reorder.Group as="ul" axis="y" className="prize-rows" values={order} onReorder={(ids) => setOrder(spLast(ids, byId))}>
           {rows.map((p, i) => (
             <PrizeRow
               key={p.id}
               p={p}
               index={i}
               count={rows.length}
+              rank={ranks[i]}
+              color={prizeColor(rows, i)}
+              // SP 賞固定在最後：一般獎不能移到 SP 後面，SP 只能在 SP 之間移動
+              canUp={p.sp ? i > normalCount : i > 0}
+              canDown={p.sp ? i < rows.length - 1 : i < normalCount - 1}
               left={left}
               onNudge={(dir) => nudge(i, dir)}
               onEdit={() => open(p)}
@@ -146,6 +165,7 @@ export function PrizesSection({ data, call }: SectionProps) {
             eventName={data.event.name}
             eventId={data.event.id}
             combo={style.combo}
+            pending={data.prizes.find((x) => x.id === editing.prizeId)?.pending || 0}
             onSave={async (f) => {
               const before = data.prizes.find((x) => x.id === f.prizeId);
               const affectsOdds = !before || countsKey(f) !== countsKey({ ...EMPTY, remaining: String(before.remaining), variants: (before.variants || []).map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: String(v.remaining) })) });
@@ -153,7 +173,7 @@ export function PrizesSection({ data, call }: SectionProps) {
               const variants = f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), imageUrl: v.imageUrl.trim(), remaining: Number(v.remaining) }));
               await call(
                 'prize.save',
-                { ...f, variants, remaining: variants.length ? variantSum(f.variants) : Number(f.remaining) },
+                { ...f, variants, remaining: variants.length ? variantSum(f.variants) : Number(f.remaining), hidden: variants.length > 0 && f.hidden, choose: variants.length > 0 && f.choose },
                 f.prizeId ? '已儲存獎品' : '已新增獎品',
                 'prize',
               );
@@ -169,7 +189,10 @@ export function PrizesSection({ data, call }: SectionProps) {
 function PrizeRow({
   p,
   index,
-  count,
+  rank,
+  color,
+  canUp,
+  canDown,
   left,
   onNudge,
   onEdit,
@@ -178,6 +201,10 @@ function PrizeRow({
   p: Prize;
   index: number;
   count: number;
+  rank: Rank;
+  color: string;
+  canUp: boolean;
+  canDown: boolean;
   left: number;
   onNudge: (dir: -1 | 1) => void;
   onEdit: () => void;
@@ -193,16 +220,21 @@ function PrizeRow({
         ⠿
       </span>
       {/* 名次：照列表順序，1 獎＝最大獎（與大獎特效、中獎牆金銀色同一個標準） */}
-      <span className={`prize-row__rank ${count > 1 && index === 0 ? 'is-first' : count > 2 && index === 1 ? 'is-second' : ''}`}>
-        {index + 1} 獎
+      <span className={`prize-row__rank ${rank === 'first' ? 'is-first' : rank === 'second' ? 'is-second' : rank === 'sp' ? 'is-sp' : ''}`}>
+        {rank === 'sp' ? 'SP' : `${index + 1} 獎`}
       </span>
-      <span className="prize-row__badge" style={{ backgroundColor: tierColor(index) }}>
+      <span className="prize-row__badge" style={{ backgroundColor: color }}>
         {tierMark(p.tier)}
       </span>
       <span className="prize-row__thumb">{img ? <img src={img} alt="" loading="lazy" draggable={false} /> : null}</span>
       <span className="prize-row__main">
         <b>{p.tier}</b> {p.name}
-        {nv > 0 && <span className="prize-row__variants">{nv} 款</span>}
+        {nv > 0 && (
+          <span className="prize-row__variants">
+            {nv} 款{p.hidden ? '・保密' : ''}{p.choose ? '・自選' : ''}
+          </span>
+        )}
+        {!!p.pending && <span className="prize-row__pending">{p.pending} 人待挑款式</span>}
       </span>
       <span className="prize-row__num">
         剩 <b>{p.remaining}</b> / {p.total}
@@ -210,10 +242,10 @@ function PrizeRow({
       <span className="prize-row__num sub">{pct.toFixed(1)}%</span>
       <span className="actions">
         <span className="order-btns">
-          <button className="btn btn--small" aria-label="往前移" disabled={index === 0} onClick={() => onNudge(-1)}>
+          <button className="btn btn--small" aria-label="往前移" disabled={!canUp} onClick={() => onNudge(-1)}>
             ▲
           </button>
-          <button className="btn btn--small" aria-label="往後移" disabled={index === count - 1} onClick={() => onNudge(1)}>
+          <button className="btn btn--small" aria-label="往後移" disabled={!canDown} onClick={() => onNudge(1)}>
             ▼
           </button>
         </span>
@@ -228,7 +260,7 @@ function PrizeRow({
   );
 }
 
-function PrizeEditor({ initial, onSave, eventName, eventId, combo }: { initial: PrizeForm; onSave: (f: PrizeForm) => Promise<void>; eventName: string; eventId: string; combo: number[] }) {
+function PrizeEditor({ initial, onSave, eventName, eventId, combo, pending = 0 }: { initial: PrizeForm; onSave: (f: PrizeForm) => Promise<void>; eventName: string; eventId: string; combo: number[]; pending?: number }) {
   const { toast } = useUI();
   const { draft, patch } = useDraft(initial, 'prize', '獎品');
   const [busy, run] = useBusy();
@@ -249,6 +281,13 @@ function PrizeEditor({ initial, onSave, eventName, eventId, combo }: { initial: 
       <Field label="獎品名稱">
         <input value={draft.name} maxLength={100} required onChange={(e) => patch({ name: e.target.value })} />
       </Field>
+      <label className="check prize-flag">
+        <input type="checkbox" checked={draft.sp} onChange={(e) => patch({ sp: e.target.checked })} />
+        <span>
+          <b>SP 賞</b>
+          <small>特效和 2 獎同級（銅色）。SP 賞固定排在獎品列表最後面，不佔 1 獎、2 獎的名次</small>
+        </span>
+      </label>
       <Field label="剩餘數量" hint={vs.length ? '有款式時是各款數量加總' : initial.prizeId ? '已抽出的不受影響' : undefined}>
         {vs.length ? (
           <input type="number" value={variantSum(vs)} readOnly aria-readonly="true" />
@@ -282,7 +321,7 @@ function PrizeEditor({ initial, onSave, eventName, eventId, combo }: { initial: 
       {img && <img className="drawer__preview" src={img} alt="預覽" />}
 
       {/* 款式：一個獎項多張圖，抽到時依各款剩餘數量隨機給一款 */}
-      <Field label="款式" hint="選填。例如 E 賞有 3 種吊飾，每款上傳一張圖並填數量；抽到時隨機給還有剩的一款">
+      <Field label="款式" hint="選填。例如 E 賞有 3 種吊飾，每款上傳一張圖並填數量">
         <ul className="variant-rows">
           {vs.map((v, k) => {
             const vi = safeImg(v.imageUrl);
@@ -311,6 +350,25 @@ function PrizeEditor({ initial, onSave, eventName, eventId, combo }: { initial: 
             );
           })}
         </ul>
+        {vs.length > 0 && (
+          <div className="prize-flags">
+            <label className="check prize-flag">
+              <input type="checkbox" checked={draft.hidden} onChange={(e) => patch({ hidden: e.target.checked })} />
+              <span>
+                <b>抽到前不公開款式</b>
+                <small>獎池只顯示封面和「全 N 款」，建議封面放問號圖</small>
+              </span>
+            </label>
+            <label className="check prize-flag">
+              <input type="checkbox" checked={draft.choose} onChange={(e) => patch({ choose: e.target.checked })} />
+              <span>
+                <b>抽到的人自己挑款式</b>
+                <small>從還有剩的款式挑一款，沒勾就隨機給</small>
+              </span>
+            </label>
+            {pending > 0 && <p className="fair-warn">還有 {pending} 人還沒挑款式，各款數量已經幫他們保留</p>}
+          </div>
+        )}
         {vs.length < MAX_VARIANTS && (
           <button
             type="button"

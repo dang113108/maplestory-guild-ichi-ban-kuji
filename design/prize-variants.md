@@ -80,3 +80,27 @@
 - `draws` 加 `variant_id`、`variant_img` 欄（migration 0004）。
 - 已抽數：`total` 要用 `draws (event_id, prize_id)` 索引（0003）；款式的已抽數可以 `GROUP BY variant_id` 一次算完，不要每款各掃一次。
 - 測試：款式數量加總不變、抽完的款式不再出現、放回規則、重送同一個 reqId 拿到同一款。
+
+## 追加：保密、自己挑、SP 賞
+
+### 欄位（Prizes 表追加，GAS 依欄名讀，D1 加欄位）
+- `sp`：SP 賞。名次和特效同 2 獎（銅色），**固定排在獎品清單最後**；1 獎、2 獎只在非 SP 的獎之間算（第 1 個非 SP = 1 獎、非 SP 三種以上時第 2 個 = 2 獎）。活動列表的「最大獎」排名：1 獎 > 2 獎 > SP > 其他（bestDraw 把 SP 當 1.5）。
+- `hidden`：抽到前不公開款式（只有有款式時能開）。一般成員的 `event.get` / 抽獎回傳的獎品 `variants` 是空陣列，只給 `variantCount`；管理頁照常完整。封面建議放問號圖，沒封面時海報顯示「?」。
+- `choose`：抽到的人自己挑（只有有款式時能開）。
+
+### 自己挑的流程
+- 抽到 choose 的獎：獎項 remaining −1，**款式不扣**，Draw 的 `variantId = '?'`（待挑），`variantImg` 空白。回傳的 draw 帶 `variantPending: true` 與 `choices`（還有剩的款式，只給本人）。
+- 不變式：`prize.remaining = Σ variant.remaining − 待挑張數`。
+- `draw.chooseVariant {eventId, drawId, variantId}`：鎖內檢查本人、待挑中、該款 remaining > 0 → 款式 −1、寫入 variantId / variantImg，記 log `draw.choose`。挑過不能改。
+- `event.get` 的 myDraws 對待挑的籤附 `choices`；側欄有「挑選款式」按鈕可以之後補挑。
+- 刪除／重來並放回：待挑的籤只放回獎項（款式本來就沒扣）。
+- 修改獎項：有人待挑時不能把款式全刪，且款式加總要 ≥ 待挑張數；remaining = 款式加總 − 待挑。管理頁顯示「N 人待挑款式」。
+
+### 前端
+- 開籤：封條底下只有賞別與名稱，撕的時候不會先瞄到圖；**完全撕開後**才在籤下方跳出款式圖（或挑選格）。
+- 海報上排：1 獎、2 獎、SP 賞（SP 在 2 獎右邊）。中獎牆 SP 區排最後；每張籤右側顯示抽到的款式縮圖。
+- 廣播：SP 用銅色邊框。
+
+### D1
+- prizes 表加 `sp`、`hidden`、`choose`（INTEGER 0/1）。若款式用 `prize_variants` 表，待挑張數用 `SELECT COUNT(*) FROM draws WHERE prize_id=? AND variant_id='?'`。
+- `draw.chooseVariant` 要用條件式 UPDATE（`... SET remaining = remaining - 1 WHERE id=? AND remaining > 0`）＋檢查 draws 的 variant_id 仍是 '?'，兩句放同一個 batch，避免兩個人同時挑走最後一個。

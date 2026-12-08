@@ -70,8 +70,18 @@ export interface Prize {
   total: number;
   /** 封面（獎池顯示）；有款式但沒封面時用第 1 款 */
   imageUrl: string;
-  /** 款式：抽到這個獎項時依各款剩餘數量隨機給一款（舊後端沒有這欄） */
+  /** 款式：抽到這個獎項時依各款剩餘數量隨機給一款（舊後端沒有這欄）。保密時一般成員拿到空陣列 */
   variants?: PrizeVariant[];
+  /** 款式數（保密時也有） */
+  variantCount?: number;
+  /** SP 賞：特效和 2 獎同級（銅色），固定排在最後 */
+  sp?: boolean;
+  /** 抽到前不公開款式 */
+  hidden?: boolean;
+  /** 抽到的人自己挑款式 */
+  choose?: boolean;
+  /** 管理頁：還沒挑款式的張數 */
+  pending?: number;
 }
 
 export interface PrizeVariant {
@@ -98,6 +108,10 @@ export interface Draw {
   variantId?: string;
   /** 抽到那一款的圖 */
   imageUrl?: string;
+  /** 可以自己挑款式、還沒挑 */
+  variantPending?: boolean;
+  /** 還沒挑款式時：可以挑的款式（只有本人拿得到） */
+  choices?: { id: string; imageUrl: string; remaining: number }[];
 }
 
 export interface LogItem {

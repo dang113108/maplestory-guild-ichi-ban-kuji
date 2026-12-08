@@ -61,6 +61,28 @@ export function tierColor(index: number): string {
   return TIER_COLORS[((index % TIER_COLORS.length) + TIER_COLORS.length) % TIER_COLORS.length];
 }
 
+/**
+ * 名次：1 獎 = 第一個非 SP 的獎（獎品兩種以上才算）、2 獎 = 第二個非 SP 的獎（非 SP 三種以上才算）、
+ * SP 賞特效和 2 獎同級（銅色）。SP 賞固定排在最後，所以不影響其他獎的順序與顏色。
+ */
+export type Rank = 'first' | 'second' | 'sp' | '';
+export function prizeRanks(prizes: { sp?: boolean }[]): Rank[] {
+  const normals = prizes.filter((p) => !p.sp).length;
+  let n = 0;
+  return prizes.map((p) => {
+    if (p.sp) return 'sp';
+    const i = n++;
+    return i === 0 && prizes.length > 1 ? 'first' : i === 1 && normals > 2 ? 'second' : '';
+  });
+}
+/** 名次對應的 class：SP 沿用 2 獎的樣式，再加銅色 */
+export const RANK_CLASS: Record<Rank, string> = { first: 'is-first', second: 'is-second', sp: 'is-second is-sp', '': '' };
+/** 賞別顏色：SP 賞銅色，其他依獎品順序 */
+export function prizeColor(prizes: { sp?: boolean }[], index: number): string {
+  if (index < 0) return 'var(--ink)';
+  return prizes[index]?.sp ? 'var(--bronze)' : tierColor(index);
+}
+
 /** 賞別的代表字：「A賞」→「A」，其他取第一個字 */
 export function tierMark(tier: string): string {
   const t = (tier || '').trim();

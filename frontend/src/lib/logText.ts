@@ -13,6 +13,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'defaultAdmin.save': '設定預設管理員',
   'prize.create': '新增獎品',
   'prize.update': '修改獎品',
+  'draw.choose': '挑選款式',
   'prize.delete': '刪除獎品',
   'draw.delete': '刪除抽獎紀錄',
   'draw.redo': '重抽結果',
@@ -112,11 +113,16 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
     }
     case 'prize.create':
       return `${p(d)} ×${d.remaining}` + (d.variants?.length ? `（${d.variants.length} 款：${variantCounts(d.variants)}）` : '');
+    case 'draw.choose':
+      return `${d.tier || ''} ${d.prizeName || ''}`;
     case 'prize.update': {
       let s = p(d.before);
       const vb = variantCounts(d.before?.variants), va = variantCounts(d.after?.variants);
       if (vb !== va) s += `，款式數量 ${vb || '無'} → ${va || '無'}`;
       else if (d.before && d.after && String(d.before.remaining) !== String(d.after.remaining)) s += `，數量 ${d.before.remaining} → ${d.after.remaining}`;
+      if (d.before && d.after && !!d.before.sp !== !!d.after.sp) s += d.after.sp ? '，設為 SP 賞' : '，取消 SP 賞';
+      if (d.before && d.after && !!d.before.hidden !== !!d.after.hidden) s += d.after.hidden ? '，款式改為抽到前不公開' : '，款式改為公開';
+      if (d.before && d.after && !!d.before.choose !== !!d.after.choose) s += d.after.choose ? '，改為自己挑款式' : '，改為隨機給款式';
       if (d.before && d.after && (d.before.tier !== d.after.tier || d.before.name !== d.after.name)) s += `，改名為 ${p(d.after)}`;
       return s;
     }

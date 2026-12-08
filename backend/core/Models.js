@@ -105,39 +105,65 @@ function pickVariant_(variants) {
   return -1;
 }
 
-/** 已抽數：{ byPrize: {prizeId: n}, byVariant: {variantId: n} } */
+/** 抽到「自己挑款式」的獎項、還沒挑的紀錄：variantId 是這個值 */
+var VARIANT_PENDING = '?';
+
+/** 已抽數：{ byPrize: {prizeId: n}, byVariant: {variantId: n}, pending: {prizeId: 還沒挑款式的張數} } */
 function drawnCounts_(drawRows, eventId) {
-  var out = { byPrize: {}, byVariant: {} };
+  var out = { byPrize: {}, byVariant: {}, pending: {} };
   drawRows.forEach(function (d) {
     if (d.eventId !== eventId) return;
     out.byPrize[d.prizeId] = (out.byPrize[d.prizeId] || 0) + 1;
-    if (d.variantId) out.byVariant[d.variantId] = (out.byVariant[d.variantId] || 0) + 1;
+    if (d.variantId === VARIANT_PENDING) out.pending[d.prizeId] = (out.pending[d.prizeId] || 0) + 1;
+    else if (d.variantId) out.byVariant[d.variantId] = (out.byVariant[d.variantId] || 0) + 1;
   });
   return out;
 }
 
-/** 回傳給前端的獎項（remaining / variants 可用鎖內剛算好的值覆蓋） */
-function prizeView_(p, counts, remaining, variants) {
+/** SP 賞固定排在最後面（其他維持原順序） */
+function spLast_(rows) {
+  return rows.filter(function (p) { return p.sp !== true; }).concat(rows.filter(function (p) { return p.sp === true; }));
+}
+
+/**
+ * 回傳給前端的獎項（remaining / variants 可用鎖內剛算好的值覆蓋）。
+ * full = false（一般成員）且獎項設定「抽到前不公開款式」時，不給款式圖片，只給款式數。
+ * 款式的 total = 剩餘 + 已抽出（還沒挑款式的不算在任何一款）。
+ */
+function prizeView_(p, counts, full, remaining, variants) {
   var rem = remaining !== undefined ? remaining : Math.max(0, Number(p.remaining) || 0);
   var vs = variants || parseVariants_(p.variants);
-  return {
+  var hidden = p.hidden === true && vs.length > 0;
+  var out = {
     id: p.id,
     tier: p.tier,
     name: p.name,
     remaining: rem,
     total: rem + (counts.byPrize[p.id] || 0),
     imageUrl: p.imageUrl || '',
-    variants: vs.map(function (v) {
+    sp: p.sp === true,
+    hidden: hidden,
+    choose: p.choose === true && vs.length > 0,
+    variantCount: vs.length,
+    variants: hidden && !full ? [] : vs.map(function (v) {
       return { id: v.id, imageUrl: v.imageUrl, remaining: v.remaining, total: v.remaining + (counts.byVariant[v.id] || 0) };
     }),
   };
+  if (full) out.pending = counts.pending[p.id] || 0;
+  return out;
 }
 
-function prizeSummary_(eventId) {
+function prizeSummary_(eventId, full) {
   var counts = drawnCounts_(readRows_(SHEETS.DRAWS), eventId);
-  return readRows_(SHEETS.PRIZES)
-    .filter(function (p) { return p.eventId === eventId; })
-    .map(function (p) { return prizeView_(p, counts); });
+  return spLast_(readRows_(SHEETS.PRIZES).filter(function (p) { return p.eventId === eventId; }))
+    .map(function (p) { return prizeView_(p, counts, !!full); });
+}
+
+/** 還沒挑款式的籤：可以挑的款式（還有剩的，給本人看，所以不管是否保密都給圖） */
+function variantChoices_(eventId, prizeId) {
+  var p = findRow_(SHEETS.PRIZES, function (r) { return r.id === prizeId && r.eventId === eventId; });
+  if (!p) return [];
+  return parseVariants_(p.variants).filter(function (v) { return v.remaining > 0; });
 }
 
 function serializeDraw_(d) {
@@ -151,8 +177,9 @@ function serializeDraw_(d) {
     tier: d.tier,
     prizeName: d.prizeName,
     message: d.message || '',
-    variantId: d.variantId || '',
+    variantId: d.variantId === VARIANT_PENDING ? '' : d.variantId || '',
     imageUrl: d.variantImg || '', // 抽到的那一款（有款式才有）
+    variantPending: d.variantId === VARIANT_PENDING, // 可以自己挑款式、還沒挑
   };
 }
 

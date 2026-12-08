@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AnimatePresence, motion } from 'motion/react';
 import { api, ApiError } from '../api/client';
 import type { Draw, DrawResult, EventDetail, Me, Prize } from '../types';
-import { fmtTime, prizeCover, safeImg, STATUS_LABEL, tierColor, tierMark } from '../lib/format';
+import { fmtTime, prizeColor, prizeCover, prizeRanks, safeImg, STATUS_LABEL, tierMark } from '../lib/format';
+import { VariantChooser } from '../event/VariantChooser';
 import { useUI } from '../ui/AppUI';
 import { PermTag, StatusStamp } from '../ui/controls';
 import { Loading } from '../App';
@@ -127,6 +128,19 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     }
   }, [d, asMember, ask, toast, showError, eventId, load]);
 
+  /** 自己挑款式：送出後更新我的籤、獎品數量；中獎牆另外重新讀取 */
+  const [choosing, setChoosing] = useState<Draw | null>(null);
+  const chooseVariant = useCallback(
+    async (drawId: string, variantId: string): Promise<Draw> => {
+      const r = await api<{ draw: Draw; prizes: Prize[] }>('draw.chooseVariant', { eventId, drawId, variantId });
+      if (pending.current?.draw.id === drawId) pending.current = { ...pending.current, draw: { ...pending.current.draw, ...r.draw, choices: undefined }, prizes: r.prizes };
+      setD((cur) => (cur ? { ...cur, prizes: r.prizes, myDraws: myDrawsOf(cur).map((x) => (x.id === drawId ? { ...x, ...r.draw, choices: undefined } : x)), myDraw: cur.myDraw?.id === drawId ? { ...cur.myDraw, ...r.draw } : cur.myDraw } : cur));
+      if (!pending.current) api<EventDetail>('event.get', { eventId }).then((g) => setD(accept(g))).catch(() => {});
+      return r.draw;
+    },
+    [eventId, accept],
+  );
+
   const onArrived = useCallback(() => {
     if (pending.current) setReveal(pending.current);
   }, []);
@@ -156,11 +170,14 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   const myDraws = asMember ? [] : myDrawsOf(d);
   const myDraw = myDraws[0] || null; // 最新一張
   const myIdx = myDraw ? d.prizes.findIndex((p) => p.id === myDraw.prizeId) : -1;
+  const myPending = myDraws.find((x) => x.variantPending && x.choices?.length);
   // 有款式：顯示抽到的那一款；否則顯示獎項圖
   const myImg = myDraw?.imageUrl || (myIdx >= 0 ? prizeCover(d.prizes[myIdx]) : '');
   const cover = safeImg(ev.coverUrl);
   const quota = asMember ? ev.drawsPerUser ?? 1 : quotaOf(d);
   const drawsLeft = asMember ? quota : drawsLeftOf(d);
+
+  const revealRank = reveal ? prizeRanks(reveal.prizes)[reveal.prizes.findIndex((p) => p.id === reveal.draw.prizeId)] || '' : '';
 
   const hint = asMember
     ? '預覽中：點籤不會抽獎'
@@ -254,13 +271,18 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
           {myDraw ? (
             <div className="my-ticket">
               <span className="my-ticket__label">{myDraws.length > 1 ? '最新一張' : '你的籤'}</span>
-              <span className="my-ticket__tier" style={{ backgroundColor: tierColor(myIdx) }}>
+              <span className="my-ticket__tier" style={{ backgroundColor: prizeColor(d.prizes, myIdx) }}>
                 {tierMark(myDraw.tier)}
               </span>
               <span className="my-ticket__name">
                 <b>{myDraw.tier}</b> {myDraw.prizeName}
               </span>
               {safeImg(myImg) && <img src={safeImg(myImg)} alt="" />}
+              {myPending && (
+                <button type="button" className="btn btn--primary my-ticket__choose" onClick={() => setChoosing(myPending)}>
+                  挑選款式{myDraws.filter((x) => x.variantPending).length > 1 ? `（${myDraws.filter((x) => x.variantPending).length} 張）` : ''}
+                </button>
+              )}
               <span className="sub">{fmtTime(myDraw.time)}</span>
               {myDraws.length > 1 && (
                 <>
@@ -269,7 +291,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
                   <ul className="my-ticket__all" aria-label="你抽到的全部">
                     {groupDraws(myDraws, d.prizes).map((g) => (
                       <li key={g.key}>
-                        <span className="my-ticket__chip" style={{ backgroundColor: tierColor(g.idx) }}>
+                        <span className="my-ticket__chip" style={{ backgroundColor: prizeColor(d.prizes, g.idx) }}>
                           {tierMark(g.tier)}
                         </span>
                         <span className="my-ticket__pname">
@@ -299,16 +321,39 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       <WinnerBoard draws={d.publicDraws} prizes={d.prizes} myName={me.user.name} highlightTime={fresh} bgImage={safeImg(theme.boardBg)} />
       <PublicLog eventId={ev.id} page={d.publicLog} onPage={(p) => setD({ ...d, publicLog: p })} />
 
+      {/* 開籤時沒挑款式：之後從側欄「挑選款式」補挑 */}
+      {choosing && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="挑選款式" onClick={(e) => e.target === e.currentTarget && setChoosing(null)}>
+          <div className="modal__sheet paper">
+            <p>
+              <b>{choosing.tier}</b> {choosing.prizeName}
+            </p>
+            <VariantChooser
+              choices={choosing.choices || []}
+              onChoose={async (id) => {
+                await chooseVariant(choosing.id || '', id);
+                setChoosing(null);
+                toast('已選好款式');
+              }}
+            />
+            <button type="button" className="btn btn--ghost" onClick={() => setChoosing(null)}>
+              之後再挑
+            </button>
+          </div>
+        </div>
+      )}
+
       <AnimatePresence>
         {reveal && (
           <TicketReveal
             draw={reveal.draw}
             imageUrl={reveal.imageUrl}
             tierIndex={reveal.prizes.findIndex((p) => p.id === reveal.draw.prizeId)}
-            // 最高賞：獎品清單的第一項（只有一種獎品時不算）
-            big={reveal.prizes.length > 1 && reveal.prizes[0]?.id === reveal.draw.prizeId}
-            // 2 獎：獎品清單第二項（只有兩種獎品時第二項就是最小獎，不算）
-            second={reveal.prizes.length > 2 && reveal.prizes[1]?.id === reveal.draw.prizeId}
+            // 名次：1 獎、2 獎、SP 賞（規則見 prizeRanks）
+            big={revealRank === 'first'}
+            second={revealRank === 'second'}
+            sp={revealRank === 'sp'}
+            onChoose={(variantId) => chooseVariant(reveal.draw.id || '', variantId)}
             sealImage={safeImg(theme.seal)}
             onClose={() => finishReveal(false)}
             drawsLeft={reveal.drawsLeft ?? 0}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { Draw, Prize } from '../types';
-import { prizeCover, safeImg, tierColor, tierMark } from '../lib/format';
+import { prizeColor, prizeCover, prizeRanks, RANK_CLASS, safeImg, tierMark } from '../lib/format';
 import { fitName, wrapMsg } from '../lib/bcastText';
 import { findPanel, type Panel } from '../lib/bcastPanel';
 import { BcastLine } from './BcastLine';
@@ -87,7 +87,7 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
 
   const m = items[i % items.length];
   const idx = prizes.findIndex((p) => p.tier === m.tier && p.name === m.prizeName);
-  const rank = idx === 0 && prizes.length > 1 ? 'is-first' : idx === 1 && prizes.length > 2 ? 'is-second' : '';
+  const rank = idx >= 0 ? RANK_CLASS[prizeRanks(prizes)[idx]] : '';
   const img = bgNow;
   const got = img ? infos[img] : undefined;
   // 有背景圖但還沒載入好：先不顯示（不要閃出預設樣式）；讀不到的圖才退回預設樣式
@@ -113,7 +113,7 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
   );
   const nameRow = (
     <span className="bcast__who">
-      <span className="bcast__tier" style={{ backgroundColor: idx >= 0 ? tierColor(idx) : 'var(--ink)' }} title={`${m.tier} ${m.prizeName}`}>
+      <span className="bcast__tier" style={{ backgroundColor: prizeColor(prizes, idx) }} title={`${m.tier} ${m.prizeName}`}>
         {tierMark(m.tier)}
       </span>
       {guildOf(m.guild) && <img className="bcast__guild" src={guildOf(m.guild)!.icon} alt={guildOf(m.guild)!.label} />}
@@ -157,7 +157,7 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
                   width: `${(PRIZE / info.w) * 100}%`,
                 }}
               >
-                {prizeImg ? <img src={prizeImg} alt={m.prizeName} referrerPolicy="no-referrer" /> : <b style={{ backgroundColor: idx >= 0 ? tierColor(idx) : 'var(--ink)' }}>{tierMark(m.tier)}</b>}
+                {prizeImg ? <img src={prizeImg} alt={m.prizeName} referrerPolicy="no-referrer" /> : <b style={{ backgroundColor: prizeColor(prizes, idx) }}>{tierMark(m.tier)}</b>}
               </span>
             )}
             <span

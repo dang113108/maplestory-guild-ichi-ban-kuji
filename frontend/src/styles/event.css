@@ -2263,3 +2263,161 @@
 .stage.stage--custom::before {
   display: none;
 }
+
+/* ---------------- SP 賞（沿用 2 獎的樣式，改成銅色） ---------------- */
+.prize--sp {
+  border-color: #7a4a24;
+  box-shadow: 0 0 0 3px #ecc6a0, 0 0 0 5px #7a4a24, 5px 5px 0 5px rgba(33, 26, 20, 0.85);
+}
+.prize--sp .prize__body {
+  background: linear-gradient(135deg, #fbe3c9 0%, #d39a66 40%, #f3cfa6 58%, #a8683a 100%);
+}
+.prize--sp .prize__frame {
+  background-color: #f6e3cf;
+}
+.prize--sp .prize__frame::after {
+  background-image: linear-gradient(115deg, transparent 35%, rgba(255, 228, 196, 0.8) 48%, transparent 60%);
+}
+.prize--sp.is-soldout {
+  border-color: #6e5a4a;
+  box-shadow: 0 0 0 3px #d2c2b2, 0 0 0 5px #6e5a4a, 5px 5px 0 5px rgba(33, 26, 20, 0.85);
+}
+/* 上排三張（頭獎＋二獎＋SP）：頭獎窄一點，排得下 */
+.poster__top--wide {
+  grid-template-columns: minmax(0, 460px) repeat(2, minmax(0, 220px));
+}
+.cork__group.is-sp .cork__label {
+  background: linear-gradient(135deg, #fbe3c9 0%, #d39a66 40%, #f3cfa6 58%, #a8683a 100%);
+}
+.wticket.is-sp .wticket__paper {
+  background:
+    linear-gradient(115deg, transparent 35%, rgba(255, 236, 214, 0.8) 48%, transparent 60%) no-repeat,
+    linear-gradient(135deg, #fbe3c9 0%, #d39a66 40%, #f3cfa6 58%, #a8683a 100%);
+  background-size: 250% 100%, auto;
+  background-position: 160% 0, 0 0;
+}
+.wticket.is-sp .wticket__pin {
+  background: radial-gradient(circle at 35% 35%, #ffe9d2, #c98a55 60%, #7a4a24);
+}
+.reveal__rays--sp {
+  background: repeating-conic-gradient(from 0deg, rgba(222, 160, 108, 0.45) 0 6deg, transparent 6deg 22deg);
+}
+.reveal__kicker.is-sp {
+  color: #fbe3c9;
+  text-shadow: 3px 3px 0 #7a4a24;
+}
+.bcast__card.is-sp {
+  --edge: linear-gradient(110deg, #ffe9d2, #a8683a, #f3cfa6, #7a4a24, #ffe9d2);
+}
+.bcast__card.is-sp .bcast__horn {
+  background: radial-gradient(circle at 35% 30%, #ffe9d2, #c98a55 70%);
+  box-shadow: 0 0 12px rgba(222, 160, 108, 0.8);
+}
+
+/* ---------------- 款式 ---------------- */
+.prize__vnote {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.prize--hero .prize__vnote,
+.prize--second .prize__vnote {
+  color: var(--ink);
+}
+/* 中獎牆：抽到的款式 */
+.wticket__variant {
+  flex: none;
+  align-self: center;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+  object-fit: contain;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+}
+/* 開籤：完全撕開後才跳出抽到的款式 */
+.reveal__got {
+  margin: 14px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.reveal__got img {
+  width: 140px;
+  height: 140px;
+  object-fit: contain;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+.reveal__got figcaption {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  color: #fff8ec;
+  text-shadow: 1px 1px 0 var(--ink);
+}
+/* 自己挑款式 */
+.vchoose {
+  margin-top: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  max-width: min(520px, 92vw);
+}
+.vchoose__title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+.vchoose__list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vchoose__list button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 2px solid rgba(33, 26, 20, 0.25);
+  background: var(--paper-2);
+  cursor: pointer;
+}
+.vchoose__list button.is-on {
+  border-color: var(--vermilion);
+  box-shadow: 0 0 0 2px var(--vermilion);
+}
+.vchoose__list img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+.vchoose__list small {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.vchoose__note {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.vchoose__note.is-err,
+.vchoose__empty {
+  color: var(--vermilion);
+}
+.my-ticket__choose {
+  width: 100%;
+}
