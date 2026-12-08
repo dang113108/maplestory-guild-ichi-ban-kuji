@@ -115,15 +115,19 @@
 }
 .stamp--open {
   color: var(--vermilion);
+  --stamp: var(--vermilion);
 }
 .stamp--upcoming {
   color: var(--indigo);
+  --stamp: var(--indigo);
 }
 .stamp--ended {
   color: var(--ink-3);
+  --stamp: var(--ink-3);
 }
 .stamp--closed {
   color: var(--plum);
+  --stamp: var(--plum);
 }
 
 .tag {
@@ -822,7 +826,15 @@ a.pcard:focus-visible .pcard__poster {
   position: absolute;
   top: 8px;
   right: 8px;
-  background: rgba(255, 250, 240, 0.9);
+}
+/* 蓋在海報上的實心印章（像朱印）：不墊淺色底，任何海報上都讀得清楚 */
+.pcard__stamp .stamp {
+  background: var(--stamp, var(--vermilion));
+  color: var(--paper);
+  border: 1.5px solid var(--paper);
+  box-shadow: 0 0 0 2px var(--stamp, var(--vermilion)), 1px 2px 0 2px rgba(0, 0, 0, 0.18);
+  mix-blend-mode: normal;
+  opacity: 0.94;
 }
 .pcard__mine {
   position: absolute;
