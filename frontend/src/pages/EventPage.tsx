@@ -14,6 +14,9 @@ import { TicketReveal } from '../event/TicketReveal';
 import { Broadcast } from '../event/Broadcast';
 import { BCAST_BGS } from '../event/bcastBgs';
 
+/** 活動頁自動更新的間隔 */
+const POLL_MS = 30_000;
+
 const KujiStage = lazy(() => import('../event/stage/KujiStage'));
 
 function hasWebGL(): boolean {
@@ -47,6 +50,34 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   useEffect(() => {
     load();
   }, [load]);
+
+  // 自動更新：別人抽完、留言後不用重新整理就看得到（中獎牆、剩餘張數、特效廣播）。
+  // 只在畫面開著、自己沒在抽或開籤時更新；切回這個分頁時馬上更新一次。失敗就安靜略過，下次再試。
+  const busy = useRef(false);
+  busy.current = drawing || !!reveal || !!pending.current;
+  useEffect(() => {
+    let alive = true;
+    let last = Date.now();
+    const refresh = () => {
+      if (document.hidden || busy.current) return;
+      last = Date.now();
+      api<EventDetail>('event.get', { eventId })
+        .then((g) => {
+          if (!alive || busy.current) return;
+          // 變更紀錄已經按「載入更多」看了比較多筆時，保留目前看的，不要跳回第一頁
+          setD((cur) => (cur && cur.publicLog.items.length > g.publicLog.items.length ? { ...g, publicLog: cur.publicLog } : g));
+        })
+        .catch(() => {});
+    };
+    const t = window.setInterval(refresh, POLL_MS);
+    const onVis = () => !document.hidden && Date.now() - last > 5000 && refresh();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [eventId]);
 
   const isAdmin = !!d && (d.perms.prize || d.perms.access);
   const asMember = preview && isAdmin; // 預覽：顯示還沒抽過的一般成員看到的畫面

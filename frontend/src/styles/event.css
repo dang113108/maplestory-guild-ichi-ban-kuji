@@ -2139,3 +2139,21 @@
   font-weight: 900;
   font-size: 16px;
 }
+/* 公開變更紀錄：預設收起，按鈕展開 */
+.ledger__toggle {
+  margin-left: auto;
+  padding: 4px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+.ledger__toggle:hover {
+  background: var(--ink);
+  color: #fff;
+}
+.ledger .section-head:has(.ledger__toggle[aria-expanded='false']) {
+  margin-bottom: 0;
+}

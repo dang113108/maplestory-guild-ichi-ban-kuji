@@ -1,18 +1,23 @@
+import { useState } from 'react';
 import { api } from '../api/client';
 import type { LogPage } from '../types';
 import { actionLabel, LEVEL_LABEL, logLevel, summarizeLog } from '../lib/logText';
 import { fmtTime } from '../lib/format';
 import { LoadMore, useLogFeed } from '../ui/LogFeed';
 
-/** 公開變更紀錄（所有參加者可見） */
+/** 公開變更紀錄（所有參加者可見）；預設收起，要看再打開 */
 export function PublicLog({ eventId, page, onPage }: { eventId: string; page: LogPage; onPage: (p: LogPage) => void }) {
+  const [open, setOpen] = useState(false);
   const feed = useLogFeed(page, (off) => api<LogPage>('event.publicLog', { eventId, offset: off }).then(onPage));
   return (
     <section className="ledger" aria-label="公開變更紀錄">
       <header className="section-head">
         <h2 className="section-title">公開變更紀錄</h2>
+        <button type="button" className="ledger__toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? '收起' : '展開'}
+        </button>
       </header>
-      {!page.items.length ? (
+      {!open ? null : !page.items.length ? (
         <p className="empty">目前沒有任何變更</p>
       ) : (
         <ol className="ledger__list">
@@ -33,7 +38,7 @@ export function PublicLog({ eventId, page, onPage }: { eventId: string; page: Lo
           })}
         </ol>
       )}
-      <LoadMore feed={feed} />
+      {open && <LoadMore feed={feed} />}
     </section>
   );
 }
