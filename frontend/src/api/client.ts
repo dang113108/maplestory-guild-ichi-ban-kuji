@@ -13,9 +13,12 @@ export const REDIRECT_URI = location.origin + location.pathname.replace(/index\.
 
 export class ApiError extends Error {
   code: string;
-  constructor(message: string, code: string) {
+  /** BUSY／OVERLOADED 的原因：lock、discord、cooldown、user-limit、login-limit、google */
+  reason?: string;
+  constructor(message: string, code: string, reason?: string) {
     super(message);
     this.code = code;
+    this.reason = reason;
   }
 }
 
@@ -80,7 +83,7 @@ async function post<T>(body: unknown): Promise<T> {
   // Google 過載時會回 HTML 錯誤頁或 429/5xx，而不是我們的 JSON
   const j = await res.json().catch(() => ({ ok: false, error: '人潮擁擠，請稍後再試', code: 'OVERLOADED' }));
   if (j.ok) return j.data as T;
-  throw new ApiError(j.error || '發生錯誤', j.code || 'ERROR');
+  throw new ApiError(j.error || '發生錯誤', j.code || 'ERROR', j.reason);
 }
 
 /** 帶登入憑證呼叫後端；憑證失效時自動登出並記住目前頁面 */

@@ -92,15 +92,25 @@ function Routes({ me, route }: { me: Me; route: string }) {
   return <EventListPage me={me} />;
 }
 
+const RETRY_TEXT: Record<string, string> = {
+  lock: '人潮擁擠，自動排隊中…請不要重新整理',
+  google: '人潮擁擠，自動排隊中…請不要重新整理',
+  OVERLOADED: '人潮擁擠，自動排隊中…請不要重新整理',
+  discord: 'Discord 回應較慢，自動重試中…',
+  NETWORK: '連線不穩，自動重試中…',
+  'user-limit': '操作太頻繁，稍等一下自動繼續…',
+  'login-limit': '登入人數多，自動排隊中…',
+};
+
 /** 人多時請求會自動排隊重試，這裡告訴使用者「不用重新整理，等一下就好」 */
 function RetryBanner() {
-  const [n, setN] = useState(0);
-  useEffect(() => onRetryWaiting(setN), []);
-  if (!n) return null;
+  const [st, setSt] = useState({ n: 0, reason: '' });
+  useEffect(() => onRetryWaiting((n, reason) => setSt({ n, reason })), []);
+  if (!st.n) return null;
   return (
     <div className="retry-banner" role="status">
       <span className="retry-banner__dot" />
-      人潮擁擠，自動排隊中…請不要重新整理
+      {RETRY_TEXT[st.reason] || RETRY_TEXT.lock}
     </div>
   );
 }

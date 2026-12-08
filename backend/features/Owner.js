@@ -14,6 +14,7 @@ function getOwnerData_(user) {
     eventCreators: eventCreators_().map(function (r) {
       return { discordId: r.discordId, name: userName_(r.discordId) || r.name };
     }),
+    busyStats: busyStats_(48),
     users: listUsers_(),
     events: readRows_(SHEETS.EVENTS).map(function (e) { return { id: e.id, name: e.name }; }).reverse(),
     logs: readLogs_(function () { return true; }, 0),

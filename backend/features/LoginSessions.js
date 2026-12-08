@@ -81,6 +81,7 @@ function logoutSession_(user) {
   cache.remove('dtok:' + user.jti);
   cache.remove('mok:' + user.jti);
   cache.remove('mokd:' + user.jti);
+  cache.remove('mokl:' + user.jti);
   withLock_(function () {
     var row = findRow_(SHEETS.SESSIONS, function (s) { return s.jti === user.jti; });
     if (row && !row.revokedAt) setCells_(SHEETS.SESSIONS, row._row, { revokedAt: new Date(), revokedBy: user.id });
@@ -117,6 +118,7 @@ function revokeSessions_(user, jtis, reason, extra) {
       cache.remove('dtok:' + jti);
       cache.remove('mok:' + jti);
       cache.remove('mokd:' + jti);
+      cache.remove('mokl:' + jti);
       if (row && !row.revokedAt) {
         setCells_(SHEETS.SESSIONS, row._row, { revokedAt: new Date(), revokedBy: user.id });
         affected.push({ jti: jti.slice(0, 8), discordId: row.discordId, name: row.name });

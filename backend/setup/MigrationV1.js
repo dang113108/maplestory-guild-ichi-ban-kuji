@@ -98,11 +98,12 @@ function migrateV1_(v1) {
 }
 
 /** 登入時：把 legacy:<數字> 修正為真正的 Discord ID（只在還有舊資料待修正時執行） */
-function fixLegacyIds_(realId) {
+/** 呼叫端需已持有 withLock_ */
+function fixLegacyIdsInLock_(realId) {
   var props = PropertiesService.getScriptProperties();
   if (!props.getProperty('HAS_LEGACY_IDS')) return;
   var legacy = 'legacy:' + String(Number(realId));
-  withLock_(function () {
+  (function () {
     var remaining = 0;
     [SHEETS.DRAWS, SHEETS.EVENT_ADMINS].forEach(function (def) {
       readRows_(def).forEach(function (r) {
@@ -111,5 +112,5 @@ function fixLegacyIds_(realId) {
       });
     });
     if (!remaining) props.deleteProperty('HAS_LEGACY_IDS');
-  });
+  })();
 }

@@ -888,3 +888,24 @@
 .vis-check.is-off {
   opacity: 0.55;
 }
+
+/* 忙碌統計 */
+.busy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.busy-table th,
+.busy-table td {
+  padding: 6px 10px;
+  border-bottom: 1px dashed rgba(33, 26, 20, 0.25);
+  text-align: right;
+  white-space: nowrap;
+}
+.busy-table th:first-child,
+.busy-table td:first-child {
+  text-align: left;
+}
+.table-wrap {
+  overflow-x: auto;
+}

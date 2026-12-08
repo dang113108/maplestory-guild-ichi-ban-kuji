@@ -16,7 +16,7 @@ var SHEETS = {
 };
 
 var DISCORD_API = 'https://discord.com/api/v10';
-var RATE = { loginPerMinute: 60, userPerMinute: 60, drawCooldownSec: 3 };
+var RATE = { loginPerMinute: 300, userPerMinute: 60, drawCooldownSec: 3 };
 
 // 會改變資料的管理操作：執行前會確認操作者仍是 Discord 伺服器成員
 var ADMIN_MUTATIONS = [

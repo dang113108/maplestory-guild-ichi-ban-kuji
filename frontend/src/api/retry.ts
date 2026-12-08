@@ -20,20 +20,22 @@ export function retryDelays(action: string): number[] {
 }
 
 let waiting = 0;
-const waitSubs = new Set<(n: number) => void>();
+let lastReason = '';
+const waitSubs = new Set<(n: number, reason: string) => void>();
 
 /** 訂閱「目前有幾個請求在排隊重試」，畫面用來顯示「人潮擁擠，排隊中」 */
-export function onRetryWaiting(fn: (n: number) => void): () => void {
+export function onRetryWaiting(fn: (n: number, reason: string) => void): () => void {
   waitSubs.add(fn);
-  fn(waiting);
+  fn(waiting, lastReason);
   return () => {
     waitSubs.delete(fn);
   };
 }
 
-function setWaiting(delta: number) {
+function setWaiting(delta: number, reason = lastReason) {
   waiting = Math.max(0, waiting + delta);
-  waitSubs.forEach((f) => f(waiting));
+  lastReason = reason;
+  waitSubs.forEach((f) => f(waiting, lastReason));
 }
 
 /** 測試時可替換 */
@@ -51,11 +53,13 @@ export async function withRetry<T>(action: string, send: () => Promise<T>): Prom
         return await send();
       } catch (e) {
         const code = String((e as { code?: unknown })?.code || '');
+        const reason = String((e as { reason?: unknown })?.reason || code);
         if (i >= delays.length || !shouldRetry(action, code)) throw e;
-        if (!queued) {
+        // 自己點太快（抽獎冷卻）不算人多，安靜地等一下就好，不跳「人潮擁擠」
+        if (!queued && reason !== 'cooldown') {
           queued = true;
-          setWaiting(1);
-        }
+          setWaiting(1, reason);
+        } else if (queued) setWaiting(0, reason);
         await retryClock.sleep(delays[i] * 1000 * (0.7 + retryClock.random() * 0.6));
       }
     }

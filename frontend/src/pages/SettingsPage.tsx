@@ -9,12 +9,13 @@ import { AdminEditor } from '../admin/AdminEditor';
 import { LogTable } from '../admin/LogTable';
 import { LOG_GROUPS } from '../lib/logText';
 
-type Tab = 'defaults' | 'creators' | 'sessionAdmins' | 'logs';
+type Tab = 'defaults' | 'creators' | 'sessionAdmins' | 'logs' | 'status';
 const TABS: { key: Tab; label: string; group: string }[] = [
   { key: 'defaults', label: '預設管理員', group: '權限' },
   { key: 'creators', label: '活動建立者', group: '權限' },
   { key: 'sessionAdmins', label: '登入管理員', group: '權限' },
   { key: 'logs', label: '全部紀錄', group: '紀錄' },
+  { key: 'status', label: '忙碌統計', group: '紀錄' },
 ];
 
 export function SettingsPage({ me, tab }: { me: Me; tab: string }) {
@@ -53,6 +54,7 @@ export function SettingsPage({ me, tab }: { me: Me; tab: string }) {
       {active.key === 'creators' && <EventCreators d={d} me={me} onData={setD} />}
       {active.key === 'sessionAdmins' && <SessionAdmins d={d} me={me} onData={setD} />}
       {active.key === 'logs' && <OwnerLogs d={d} />}
+      {active.key === 'status' && <BusyStats d={d} />}
     </Workspace>
   );
 }
@@ -149,6 +151,52 @@ function PeoplePanel({
           新增
         </button>
       </form>
+    </Panel>
+  );
+}
+
+const BUSY_LABEL: Record<string, string> = {
+  lock: '排隊（試算表寫入）',
+  google: 'Google 過載',
+  discord: 'Discord 限流／連不上',
+  cooldown: '點太快（抽獎冷卻）',
+  'user-limit': '個人操作太頻繁',
+  'login-limit': '登入人數上限',
+  other: '其他',
+};
+
+/** 最近 48 小時，「忙碌」各是什麼原因造成的 */
+function BusyStats({ d }: { d: OwnerData }) {
+  const rows = d.busyStats || [];
+  const keys = Object.keys(BUSY_LABEL).filter((k) => rows.some((r) => r.counts[k]));
+  return (
+    <Panel title="忙碌統計" desc="最近 48 小時，使用者遇到「忙碌、自動重試」的次數與原因（每小時）。">
+      {!rows.length ? (
+        <p className="muted">最近 48 小時沒有發生。</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="busy-table">
+            <thead>
+              <tr>
+                <th>時間</th>
+                {keys.map((k) => (
+                  <th key={k}>{BUSY_LABEL[k]}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.hour}>
+                  <td>{r.hour}</td>
+                  {keys.map((k) => (
+                    <td key={k}>{r.counts[k] || ''}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Panel>
   );
 }

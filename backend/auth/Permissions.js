@@ -60,12 +60,12 @@ function canSeeEvent_(user, ev, hasRole) {
 
 /**
  * 目前的身分組。登入憑證裡的身分組是登入當下的快照，登入後才拿到的身分組不會在裡面，
- * 所以憑證不符合時再向 Discord 即時確認一次（快取 15 秒）；Discord 查不到時退回憑證內容。
+ * 所以憑證不符合時再向 Discord 即時確認一次（快取 60 秒）；Discord 查不到時用最近一次確認到的，再不行才退回憑證內容。
  */
 function currentRoles_(user) {
   if (user._liveRoles) return user._liveRoles;
   try {
-    user._liveRoles = recheckMember_(user, 15);
+    user._liveRoles = recheckMember_(user, 60);
   } catch (e) {
     if (e && e.code === 'FORBIDDEN') throw e; // 已不是伺服器成員
     user._liveRoles = user.roles;

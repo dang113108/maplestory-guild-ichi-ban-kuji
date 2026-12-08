@@ -8,7 +8,7 @@
  */
 function withLock_(fn, busyMessage) {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(25000)) throw apiError_('BUSY', busyMessage || '人潮擁擠，請稍後再試');
+  if (!lock.tryLock(25000)) throw apiError_('BUSY', busyMessage || '人潮擁擠，請稍後再試', 'lock');
   try {
     invalidateCache_();
     TOUCHED_EVENTS_ = [];
@@ -47,10 +47,37 @@ function iso_(d) {
   return d instanceof Date ? d.toISOString() : (d ? String(d) : '');
 }
 
-function apiError_(code, message) {
+/** reason：BUSY 的原因（lock／discord／cooldown／user-limit／login-limit），前端顯示與統計用 */
+function apiError_(code, message, reason) {
   var err = new Error(message);
   err.code = code;
+  if (reason) err.reason = reason;
   return err;
+}
+
+/* 「忙碌」統計：每小時各原因各幾次（存在快取，保留約 2 天），系統設定裡看得到 */
+function busyBucket_(t) {
+  return 'bstat:' + Utilities.formatDate(new Date(t), 'Asia/Taipei', 'yyyyMMddHH');
+}
+function noteBusy_(reason) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var key = busyBucket_(Date.now());
+    var o = JSON.parse(cache.get(key) || '{}');
+    o[reason] = (o[reason] || 0) + 1;
+    cache.put(key, JSON.stringify(o), 48 * 3600);
+  } catch (e) { /* 統計失敗不影響主流程 */ }
+}
+/** 最近 n 小時，新的在前：[{hour: 'MM/dd HH:00', counts: {lock: 3, discord: 10}}]（沒有紀錄的小時略過） */
+function busyStats_(hours) {
+  var cache = CacheService.getScriptCache();
+  var keys = [];
+  for (var i = 0; i < hours; i++) keys.push(busyBucket_(Date.now() - i * 3600 * 1000));
+  var got = cache.getAll(keys);
+  return keys.filter(function (k) { return got[k]; }).map(function (k) {
+    var s = k.slice(6);
+    return { hour: s.slice(4, 6) + '/' + s.slice(6, 8) + ' ' + s.slice(8, 10) + ':00', counts: JSON.parse(got[k]) };
+  });
 }
 
 function json_(obj) {

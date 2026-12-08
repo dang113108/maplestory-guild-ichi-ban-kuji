@@ -33,11 +33,11 @@ function doPost(e) {
     var data;
     if (req.action === 'login') {
       // 未登入端點：全站每分鐘上限，避免被灌爆 UrlFetch 配額或讓 Discord 限流
-      rateLimit_('login', RATE.loginPerMinute, 60, '登入人數過多，請稍後再試');
+      rateLimit_('login', RATE.loginPerMinute, 60, '登入人數過多，請稍後再試', 'login-limit');
       data = login_(p);
     } else {
       var user = verifySession_(req.token);
-      rateLimit_('u:' + user.id, RATE.userPerMinute, 60, '操作太頻繁，請稍後再試');
+      rateLimit_('u:' + user.id, RATE.userPerMinute, 60, '操作太頻繁，請稍後再試', 'user-limit');
       var action = String(req.action || '');
       if (ADMIN_MUTATIONS.indexOf(action) >= 0 || ADMIN_READS.indexOf(action) >= 0) ensureStillMember_(user);
       data = route_(action, p, user);
@@ -48,13 +48,15 @@ function doPost(e) {
     // Google 服務本身過載（試算表逾時、呼叫次數過多等）：前端會對「重試也安全」的操作自動重試
     if (code === 'ERROR' && /too many|timed out|temporarily unavailable|service error|try again|rate limit|exceeded/i.test(String(err && err.message))) {
       console.warn(err && err.message);
-      return json_({ ok: false, code: 'OVERLOADED', error: '人潮擁擠，請稍後再試' });
+      noteBusy_('google');
+      return json_({ ok: false, code: 'OVERLOADED', reason: 'google', error: '人潮擁擠，請稍後再試' });
     }
     if (code === 'ERROR') {
       console.error(err && err.stack ? err.stack : err);
       return json_({ ok: false, code: code, error: '系統錯誤，請稍後再試' });
     }
-    return json_({ ok: false, code: code, error: String(err.message) });
+    if (code === 'BUSY') noteBusy_(err.reason || 'other');
+    return json_({ ok: false, code: code, reason: err.reason || undefined, error: String(err.message) });
   }
 }
 

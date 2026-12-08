@@ -161,6 +161,8 @@ export interface OwnerData {
   defaultAdmins: AdminEntry[];
   sessionAdmins: { discordId: string; name: string }[];
   eventCreators: { discordId: string; name: string }[];
+  /** 最近 48 小時各原因的「忙碌」次數（新的在前） */
+  busyStats?: { hour: string; counts: Record<string, number> }[];
   users: UserRef[];
   events: { id: string; name: string }[];
   logs: LogPage;

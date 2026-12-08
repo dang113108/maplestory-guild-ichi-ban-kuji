@@ -196,11 +196,11 @@ function drawEvent_(user, eventId, reqId) {
   var left = 0;
   readRows_(SHEETS.PRIZES).forEach(function (p) { if (p.eventId === ev.id) left += Math.max(0, Number(p.remaining) || 0); });
   if (left <= 0) throw apiError_('SOLD_OUT', '獎品已全部抽完');
-  rateLimit_('draw:' + user.id, 1, RATE.drawCooldownSec, '請稍等幾秒再試');
+  rateLimit_('draw:' + user.id, 1, RATE.drawCooldownSec, '請稍等幾秒再試', 'cooldown');
 
   // 用 Discord 即時重新檢查身分組（避免登入後被移除身分組仍能抽）
-  // 快取 15 秒：人多排隊自動重試時，不必每次都再問 Discord（避免被 Discord 限流）
-  if (!hasEventRole_(recheckMember_(user, 15), ev)) throw apiError_('FORBIDDEN', '你目前沒有參加這個活動所需的身分組');
+  // 快取 60 秒：連抽、排隊自動重試時不必每次都再問 Discord（Discord 對這個查詢限流很嚴）
+  if (!hasEventRole_(recheckMember_(user, 60), ev)) throw apiError_('FORBIDDEN', '你目前沒有參加這個活動所需的身分組');
 
   // 被刪過幾次（重抽紀錄用）：要讀整張 log 表，放在鎖外面，不拖慢排隊中的其他人
   var deletes = countDrawDeletes_(ev.id, user.id);
