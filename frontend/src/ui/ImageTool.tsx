@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { api } from '../api/client';
 import { currentMe } from '../lib/session';
@@ -27,12 +27,13 @@ const MAX_UPLOAD = 4.5 * 1024 * 1024;
 const PREVIEW_MAX = 560;
 
 /** 「編輯／上傳」按鈕＋工具視窗；完成後回傳圖片網址（上傳）或下載檔案 */
-export function ImageToolButton({ target, onUrl, currentUrl }: { target: ImageTarget; onUrl: (url: string) => void; currentUrl?: string }) {
+/** 開啟圖片工具的按鈕；children / className 可以換成自訂的樣子（例如整張縮圖可以點） */
+export function ImageToolButton({ target, onUrl, currentUrl, children, className, label }: { target: ImageTarget; onUrl: (url: string) => void; currentUrl?: string; children?: ReactNode; className?: string; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="btn btn--small" onClick={() => setOpen(true)}>
-        {currentMe()?.uploadEnabled ? '上傳／編輯圖片' : '編輯圖片'}
+      <button type="button" className={className || 'btn btn--small'} aria-label={label} onClick={() => setOpen(true)}>
+        {children ?? (currentMe()?.uploadEnabled ? '上傳／編輯圖片' : '編輯圖片')}
       </button>
       <AnimatePresence>{open && <ImageTool target={target} initialUrl={currentUrl} onClose={() => setOpen(false)} onUrl={onUrl} />}</AnimatePresence>
     </>

@@ -89,3 +89,21 @@ export function tierMark(tier: string): string {
   const m = t.match(/^[A-Za-z0-9]+/);
   return m ? m[0].toUpperCase() : t.charAt(0) || '?';
 }
+
+/**
+ * 款式數量最多湊得出幾張籤（每張 n 個），規則與後端 variantCapacity_ 相同。
+ * 可重複：總數 ÷ n。不重複：最大的 t 使 Σ min(各款, t) ≥ t × n。
+ */
+export function variantCapacity(counts: number[], n: number, distinct: boolean): number {
+  const sum = counts.reduce((s, c) => s + c, 0);
+  const max = Math.floor(sum / Math.max(1, n));
+  if (!distinct) return max;
+  let lo = 0;
+  let hi = max;
+  while (lo < hi) {
+    const t = Math.ceil((lo + hi) / 2);
+    if (counts.reduce((s, c) => s + Math.min(c, t), 0) >= t * n) lo = t;
+    else hi = t - 1;
+  }
+  return lo;
+}

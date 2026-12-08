@@ -114,52 +114,67 @@ function savePrize_(user, p) {
   var name = str_(p.name, LIMITS.prizeName, '獎品名稱');
   var imageUrl = url_(p.imageUrl, '圖片網址');
   var variants = cleanVariants_(p.variants);
-  var variantSum = variants.reduce(function (s, v) { return s + v.remaining; }, 0);
+  var n = int_(p.perDraw === undefined || p.perDraw === '' ? 1 : p.perDraw, 1, LIMITS.maxPerDraw, '每張籤給幾個');
   var flags = {
-    sp: p.sp === true, // SP 賞：特效和 2 獎同級，固定排最後
+    sp: p.sp === true, // SP 賞：固定排最後
     hidden: variants.length > 0 && p.hidden === true, // 抽到前不公開款式
     choose: variants.length > 0 && p.choose === true, // 抽到的人自己挑款式
+    perDraw: n, // 每張籤給幾個
+    distinct: variants.length > 0 && n > 1 && p.distinct === true, // 一張籤的多個不能同款
   };
+  flags.teaser = flags.hidden && p.teaser === true; // 不公開時仍展示每款的問號預覽
+  if (flags.distinct && variants.length < n) throw apiError_('BAD_REQUEST', '每個都要不同款時，款式至少要 ' + n + ' 種');
+  if (!flags.teaser) variants.forEach(function (v) { delete v.teaserUrl; });
   var plain = variants.length ? 0 : int_(p.remaining, 0, LIMITS.maxRemaining, '剩餘數量');
   var logVariants = function (vs) { return vs.map(function (v) { return { imageUrl: v.imageUrl, remaining: v.remaining }; }); };
+  var flagLog = function (o, src) {
+    o.sp = src.sp === true;
+    o.perDraw = perDraw_(src);
+    o.hidden = src.hidden === true;
+    o.teaser = src.teaser === true;
+    o.choose = src.choose === true;
+    o.distinct = src.distinct === true;
+    return o;
+  };
 
   return withLock_(function () {
     var ev = requirePerm_(user, p.eventId, 'prize').ev;
     if (p.prizeId) {
       var row = findRow_(SHEETS.PRIZES, function (r) { return r.id === String(p.prizeId) && r.eventId === ev.id; });
       if (!row) throw apiError_('NOT_FOUND', '找不到這個獎品');
-      // 還沒挑款式的籤：款式數量要留給他們，所以獎項剩餘 = 各款加總 - 待挑選
+      // 還沒挑款式的籤：款式數量要留給他們，所以獎項剩餘 = 湊得出的張數 − 待挑選
       var pending = drawnCounts_(readRows_(SHEETS.DRAWS), ev.id).pending[row.id] || 0;
       if (pending && !variants.length) throw apiError_('BAD_REQUEST', '還有 ' + pending + ' 人還沒挑款式，不能移除全部款式');
-      if (pending && variantSum < pending) throw apiError_('BAD_REQUEST', '還有 ' + pending + ' 人還沒挑款式，款式數量加總不能少於 ' + pending);
-      var remaining = variants.length ? variantSum - pending : plain;
+      if (pending && !flags.choose) throw apiError_('BAD_REQUEST', '還有 ' + pending + ' 人還沒挑款式，等他們挑完才能改成隨機');
+      if (pending && n !== perDraw_(row)) throw apiError_('BAD_REQUEST', '還有 ' + pending + ' 人還沒挑款式，不能改每張籤給幾個');
+      var cap = variants.length ? variantCapacity_(variants, n, flags.distinct) : 0;
+      if (pending && cap < pending) throw apiError_('BAD_REQUEST', '還有 ' + pending + ' 人還沒挑款式，款式數量不夠留給他們');
+      var remaining = variants.length ? cap - pending : plain;
       if (remaining > LIMITS.maxRemaining) throw apiError_('BAD_REQUEST', '剩餘數量太多了（最多 ' + LIMITS.maxRemaining + '）');
       var oldVariants = parseVariants_(row.variants);
-      setCells_(SHEETS.PRIZES, row._row, { tier: tier, name: name, remaining: remaining, imageUrl: imageUrl, variants: variants.length ? JSON.stringify(variants) : '', sp: flags.sp, hidden: flags.hidden, choose: flags.choose });
-      var before = { tier: row.tier, name: row.name, remaining: row.remaining, imageUrl: row.imageUrl, sp: row.sp === true };
-      var after = { tier: tier, name: name, remaining: remaining, imageUrl: imageUrl, sp: flags.sp };
+      setCells_(SHEETS.PRIZES, row._row, Object.assign({ tier: tier, name: name, remaining: remaining, imageUrl: imageUrl, variants: variants.length ? JSON.stringify(variants) : '' }, flags));
+      var before = flagLog({ tier: row.tier, name: row.name, remaining: row.remaining, imageUrl: row.imageUrl }, row);
+      var after = flagLog({ tier: tier, name: name, remaining: remaining, imageUrl: imageUrl }, flags);
       if (oldVariants.length || variants.length) {
         before.variants = logVariants(oldVariants);
         after.variants = logVariants(variants);
-        before.hidden = row.hidden === true; after.hidden = flags.hidden;
-        before.choose = row.choose === true; after.choose = flags.choose;
       }
       log_(user, ev.id, 'prize.update', { prizeId: row.id, before: before, after: after });
     } else {
       var count = readRows_(SHEETS.PRIZES).filter(function (r) { return r.eventId === ev.id; }).length;
       if (count >= LIMITS.maxPrizes) throw apiError_('BAD_REQUEST', '獎品種類太多了');
-      var rem = variants.length ? variantSum : plain;
+      var rem = variants.length ? variantCapacity_(variants, n, flags.distinct) : plain;
       if (rem > LIMITS.maxRemaining) throw apiError_('BAD_REQUEST', '剩餘數量太多了（最多 ' + LIMITS.maxRemaining + '）');
       var id = Utilities.getUuid();
-      appendObject_(SHEETS.PRIZES, { id: id, eventId: ev.id, tier: tier, name: name, remaining: rem, imageUrl: imageUrl, variants: variants.length ? JSON.stringify(variants) : '', sp: flags.sp, hidden: flags.hidden, choose: flags.choose });
-      var created = { prizeId: id, tier: tier, name: name, remaining: rem, imageUrl: imageUrl, sp: flags.sp };
-      if (variants.length) { created.variants = logVariants(variants); created.hidden = flags.hidden; created.choose = flags.choose; }
+      appendObject_(SHEETS.PRIZES, Object.assign({ id: id, eventId: ev.id, tier: tier, name: name, remaining: rem, imageUrl: imageUrl, variants: variants.length ? JSON.stringify(variants) : '' }, flags));
+      var created = flagLog({ prizeId: id, tier: tier, name: name, remaining: rem, imageUrl: imageUrl }, flags);
+      if (variants.length) created.variants = logVariants(variants);
       log_(user, ev.id, 'prize.create', created);
     }
     return getEventAdminData_(user, ev.id);
   });
 }
-/** 前端送來的款式：[{ id?, imageUrl, remaining }]。沒有 id 的是新款式 */
+/** 前端送來的款式：[{ id?, imageUrl, remaining, teaserUrl? }]。沒有 id 的是新款式 */
 function cleanVariants_(input) {
   if (input === undefined || input === null || input === '') return [];
   if (!Array.isArray(input)) throw apiError_('BAD_REQUEST', '款式格式不正確');
@@ -171,22 +186,52 @@ function cleanVariants_(input) {
     if (!img) throw apiError_('BAD_REQUEST', '請上傳' + label + '的圖片');
     var id = v && typeof v.id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(v.id) && !seen[v.id] ? v.id : Utilities.getUuid();
     seen[id] = true;
-    return { id: id, imageUrl: img, remaining: int_(v && v.remaining, 0, LIMITS.maxRemaining, label + '的數量') };
+    var out = { id: id, imageUrl: img, remaining: int_(v && v.remaining, 0, LIMITS.maxRemaining, label + '的數量') };
+    var teaser = url_(v && v.teaserUrl, label + '的預覽圖');
+    if (teaser) out.teaserUrl = teaser;
+    return out;
   });
 }
 
 /**
  * 放回籤池時要加回的地方：
- * 還沒挑款式 → 只加獎項；紀錄有款式且那款還在 → 那款 +1；紀錄沒款式且獎項也沒款式 → 只加獎項；其他（款式被刪、後來才加款式）→ 不放回
+ * 還沒挑款式 → 只加獎項；紀錄有款式且那幾款都還在 → 那幾款各 +1；紀錄沒款式且獎項也沒款式 → 只加獎項；
+ * 其他（款式被刪、後來才加款式）→ 不放回
  */
 function restockTarget_(prize, draw) {
   if (!prize) return null;
-  if (draw.variantId === VARIANT_PENDING) return { variants: null, index: -1 }; // 還沒挑款式：款式沒扣過，只放回獎項
+  if (draw.variantId === VARIANT_PENDING) return { variants: null, idx: [] };
   var variants = parseVariants_(prize.variants);
-  if (!variants.length) return draw.variantId ? null : { variants: null, index: -1 };
-  if (!draw.variantId) return null;
-  for (var i = 0; i < variants.length; i++) if (variants[i].id === draw.variantId) return { variants: variants, index: i };
-  return null;
+  var ids = drawVariantIds_(draw);
+  if (!variants.length) return ids.length ? null : { variants: null, idx: [] };
+  if (!ids.length) return null;
+  var idx = [];
+  for (var k = 0; k < ids.length; k++) {
+    var found = -1;
+    for (var i = 0; i < variants.length; i++) if (variants[i].id === ids[k]) found = i;
+    if (found < 0) return null;
+    idx.push(found);
+  }
+  return { variants: variants, idx: idx };
+}
+/**
+ * 待挑款式的籤被刪掉、但不放回：保留給他的份當作已經送出，從剩最多的款式扣掉（count 張，每張 n 個）。
+ * 回傳要寫回獎項的欄位；pendingAfter = 刪完後還剩幾張待挑。
+ */
+function consumePending_(prize, count, pendingAfter) {
+  var variants = parseVariants_(prize.variants);
+  if (!variants.length || count <= 0) return null;
+  var n = perDraw_(prize), distinct = distinct_(prize, variants);
+  for (var k = 0; k < count; k++) {
+    var order = variants.map(function (v, i) { return i; }).filter(function (i) { return variants[i].remaining > 0; });
+    order.sort(function (a, b) { return variants[b].remaining - variants[a].remaining; });
+    for (var j = 0; j < n && order.length; j++) {
+      var i = distinct ? order[j] : order.sort(function (a, b) { return variants[b].remaining - variants[a].remaining; })[0];
+      if (i === undefined || variants[i].remaining <= 0) break;
+      variants[i].remaining -= 1;
+    }
+  }
+  return { variants: JSON.stringify(variants), remaining: variantRemaining_(variants, n, distinct, pendingAfter) };
 }
 
 function deletePrize_(user, eventId, prizeId) {
@@ -217,12 +262,21 @@ function deleteDraw_(user, eventId, drawId, restock, reason) {
       if (target) {
         var upd = { remaining: (Number(prize.remaining) || 0) + 1 };
         if (target.variants) {
-          target.variants[target.index].remaining += 1;
+          target.idx.forEach(function (i) { target.variants[i].remaining += 1; });
           upd.variants = JSON.stringify(target.variants);
+          // 有款式：剩餘張數依款式重算（每張籤多個時，放回的個數不一定剛好多一張）
+          var pend = drawnCounts_(readRows_(SHEETS.DRAWS), ev.id).pending[prize.id] || 0;
+          upd.remaining = variantRemaining_(target.variants, perDraw_(prize), distinct_(prize, target.variants), pend);
         }
         setCells_(SHEETS.PRIZES, prize._row, upd);
         restocked = true;
       }
+    }
+    if (!restocked && row.variantId === VARIANT_PENDING) {
+      var pz = findRow_(SHEETS.PRIZES, function (r) { return r.id === row.prizeId && r.eventId === ev.id; });
+      var pendAll = drawnCounts_(readRows_(SHEETS.DRAWS), ev.id).pending[row.prizeId] || 0;
+      var used = pz ? consumePending_(pz, 1, pendAll - 1) : null;
+      if (used) setCells_(SHEETS.PRIZES, pz._row, used);
     }
     getSheet_(SHEETS.DRAWS).deleteRow(row._row);
     invalidateCache_();
@@ -270,7 +324,7 @@ function reorderPrizes_(user, eventId, order) {
     var slots = rows.map(function (r) { return r._row; }).sort(function (a, b) { return a - b; });
     ids.forEach(function (id, i) {
       var r = byId[id];
-      setCells_(SHEETS.PRIZES, slots[i], { id: r.id, eventId: r.eventId, tier: r.tier, name: r.name, remaining: r.remaining, imageUrl: r.imageUrl, variants: r.variants, sp: r.sp === true, hidden: r.hidden === true, choose: r.choose === true });
+      setCells_(SHEETS.PRIZES, slots[i], { id: r.id, eventId: r.eventId, tier: r.tier, name: r.name, remaining: r.remaining, imageUrl: r.imageUrl, variants: r.variants, sp: r.sp === true, hidden: r.hidden === true, choose: r.choose === true, perDraw: r.perDraw, distinct: r.distinct === true, teaser: r.teaser === true });
     });
     invalidateCache_();
     log_(user, ev.id, 'prize.reorder', {
@@ -300,7 +354,7 @@ function resetDraws_(user, eventId, restock) {
         if (!target) return;
         s.add += 1;
         if (target.variants) {
-          s.variants[target.index].remaining += 1;
+          target.idx.forEach(function (i) { s.variants[i].remaining += 1; });
           s.changed = true;
         }
       });
@@ -308,8 +362,20 @@ function resetDraws_(user, eventId, restock) {
         var s = state[id];
         if (!s.add) return;
         var upd = { remaining: (Number(s.row.remaining) || 0) + s.add };
-        if (s.changed) upd.variants = JSON.stringify(s.variants);
+        // 全部清掉後沒有待挑選的籤：有款式的獎項剩餘張數依款式重算
+        if (s.changed) {
+          upd.variants = JSON.stringify(s.variants);
+          upd.remaining = variantRemaining_(s.variants, perDraw_(s.row), distinct_(s.row, s.variants), 0);
+        }
         setCells_(SHEETS.PRIZES, s.row._row, upd);
+      });
+    }
+    if (!restock) {
+      var pendBy = drawnCounts_(draws, ev.id).pending;
+      readRows_(SHEETS.PRIZES).forEach(function (pz) {
+        if (pz.eventId !== ev.id || !pendBy[pz.id]) return;
+        var used = consumePending_(pz, pendBy[pz.id], 0);
+        if (used) setCells_(SHEETS.PRIZES, pz._row, used);
       });
     }
     var sh = getSheet_(SHEETS.DRAWS);

@@ -2445,10 +2445,6 @@
   position: relative;
 }
 .prize__kinds {
-  position: absolute;
-  z-index: 1;
-  right: 6px;
-  bottom: 6px;
   padding: 1px 7px 2px;
   border: 1.5px solid var(--ink);
   border-radius: 99px;
@@ -2534,4 +2530,172 @@
 .prize__variants b {
   right: 2px;
   bottom: 2px;
+}
+
+/* 跑馬燈：滑鼠可以拖 */
+.prize__variants.is-loop {
+  cursor: grab;
+  user-select: none;
+}
+.prize__variants.is-drag {
+  cursor: grabbing;
+}
+.prize__variants img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+/* 圖片角落的標籤：款數、一抽幾個 */
+.prize__tags {
+  position: absolute;
+  z-index: 1;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 4px;
+}
+.prize__tags .prize__kinds {
+  position: static;
+}
+.prize__kinds.is-per {
+  background: var(--ink);
+  color: var(--paper);
+}
+/* 不公開款式的預設預覽：每款不同顏色的問號 */
+.qmark {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.22), transparent 62%),
+    repeating-linear-gradient(-45deg, var(--q) 0 5px, color-mix(in srgb, var(--q) 78%, #000) 5px 10px);
+}
+.qmark b {
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: 1.35em;
+  line-height: 1;
+  color: #fff8ec;
+  rotate: var(--qr);
+  text-shadow: 1.5px 1.5px 0 rgba(33, 26, 20, 0.55);
+}
+.prize--hero .qmark b,
+.prize--second .qmark b {
+  font-size: 1.8em;
+}
+/* 側欄：待挑款式 */
+.my-pending {
+  padding: 12px 14px;
+  background: var(--paper);
+  background-image: var(--grain);
+  border: 2px solid var(--vermilion);
+  box-shadow: var(--shadow);
+}
+.my-pending__title {
+  display: block;
+  margin-bottom: 8px;
+  font-family: var(--serif);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: var(--vermilion);
+}
+.my-pending ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-pending li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.my-pending .my-ticket__pname {
+  flex: 1;
+  min-width: 0;
+}
+/* 開籤：一張籤多個款式 */
+.reveal__gotimgs {
+  display: flex;
+  justify-content: center;
+}
+.reveal__gotimgs img + img {
+  margin-left: -36px;
+}
+/* 中獎牆：一疊小照片 */
+.wticket__photos {
+  position: relative;
+  flex: none;
+  align-self: center;
+  display: flex;
+  margin-left: auto;
+}
+.wticket__photos .wticket__variant {
+  margin-left: 0;
+}
+.wticket__photos.is-stack .wticket__variant + .wticket__variant {
+  margin-left: -34px;
+}
+.wticket__pcount {
+  position: absolute;
+  z-index: 5;
+  right: -6px;
+  bottom: -4px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 10px/14px var(--sans, sans-serif);
+}
+/* 挑選：一次挑多個 */
+.vchoose__progress {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.vchoose__list li {
+  position: relative;
+}
+.vchoose__list button {
+  position: relative;
+}
+.vchoose__list button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.vchoose__n {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--vermilion);
+  color: #fff;
+  font: 700 11px/18px var(--sans, sans-serif);
+}
+.vchoose__minus {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+.my-ticket__imgs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+.my-ticket__imgs img {
+  width: 100%;
 }

@@ -75,7 +75,7 @@ function route_(action, p, user) {
     case 'event.get': return getEvent_(user, p.eventId);
     case 'event.draw': return drawEvent_(user, p.eventId, p.reqId);
     case 'draw.message': return postDrawMessage_(user, p.eventId, p.drawId, p.message);
-    case 'draw.chooseVariant': return chooseVariant_(user, p.eventId, p.drawId, p.variantId);
+    case 'draw.chooseVariant': return chooseVariant_(user, p.eventId, p.drawId, p.variantIds !== undefined ? p.variantIds : p.variantId);
     case 'draw.clearMessage': return clearDrawMessage_(user, p.eventId, p.drawId);
     case 'event.publicLog': return getPublicLogPage_(user, p.eventId, p.offset);
 

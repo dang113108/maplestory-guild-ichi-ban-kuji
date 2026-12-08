@@ -66,12 +66,15 @@ export function DrawsSection({ data, me, call }: SectionProps) {
                 <td>
                   <b>{r.tier}</b> {r.prizeName}
                   {r.variantPending && <span className="draw-variant is-pending">待挑款式（抽到的人自己挑）</span>}
-                  {safeImg(r.imageUrl) && (
-                    <span className="draw-variant">
-                      <img src={safeImg(r.imageUrl)} alt="" loading="lazy" />
-                      {r.variantId && variantNo.has(r.variantId) ? `第 ${variantNo.get(r.variantId)} 款` : '款式已刪除'}
-                    </span>
-                  )}
+                  {(r.variantIds?.length ? r.variantIds : r.variantId ? [r.variantId] : []).map((vid, k) => {
+                    const u = safeImg(r.imageUrls?.[k] || (k === 0 ? r.imageUrl : ''));
+                    return (
+                      <span key={k} className="draw-variant">
+                        {u && <img src={u} alt="" loading="lazy" />}
+                        {variantNo.has(vid) ? `第 ${variantNo.get(vid)} 款` : '款式已刪除'}
+                      </span>
+                    );
+                  })}
                   {/* 抽完時的留言（特效廣播）；不當內容可以刪掉 */}
                   {r.message && (
                     <div className="draw-msg">

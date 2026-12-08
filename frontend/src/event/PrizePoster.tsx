@@ -36,15 +36,18 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
         </div>
         <div className="prize__frame">
           {img ? <ZoomImg src={img} alt={`${p.tier} ${p.name}`} loading="lazy" /> : p.hidden && nv > 0 ? <Mystery /> : <span className="prize__noimg">{p.tier}</span>}
-          {nv > 0 && <span className="prize__kinds">{nv} 款</span>}
+          {(nv > 0 || (p.perDraw || 1) > 1) && (
+            <span className="prize__tags">
+              {nv > 0 && <span className="prize__kinds">{nv} 款</span>}
+              {(p.perDraw || 1) > 1 && <span className="prize__kinds is-per">一抽 {p.perDraw} 個</span>}
+            </span>
+          )}
         </div>
         <div className="prize__body">
           <span className="prize__tier">{p.tier}</span>
           <span className="prize__name">{p.name}</span>
-          {/* 款式：公開時一排縮圖，角落是每款還剩幾個；保密時只有圖片角落的「N 款」 */}
-          {!p.hidden && variants.length > 0 && (
-                <VariantStrip variants={variants} />
-          )}
+          {/* 款式：一排縮圖（放不下就跑馬燈），角落是每款還剩幾個。不公開時：展示問號款式，或只有圖片角落的「N 款」 */}
+          {p.hidden ? p.teaser && !!p.variants?.length && <VariantStrip variants={p.variants} hidden /> : variants.length > 0 && <VariantStrip variants={variants} />}
           {/* 頭獎：剩餘張數放大放中間（大家最在意還剩幾張） */}
           {rank === 'first' && (
             <span className="prize__left">
@@ -116,15 +119,29 @@ function Mystery() {
   );
 }
 
+/** 不公開款式時每款的預設預覽：每款不同顏色、不同角度的問號 */
+const QCOLORS = ['#b8322a', '#23395b', '#2f6b4f', '#7a3b5e', '#a0602e', '#3b6e8f', '#8a6410', '#5b4a86'];
+function QMark({ k }: { k: number }) {
+  return (
+    <span className="qmark" style={{ '--q': QCOLORS[k % QCOLORS.length], '--qr': `${[-10, 8, -4, 12, -14, 5][k % 6]}deg` } as React.CSSProperties} role="img" aria-label={`第 ${k + 1} 款（抽到才揭曉）`}>
+      <b>？</b>
+    </span>
+  );
+}
+
 /**
- * 款式縮圖：一排。放不下時像跑馬燈一樣慢慢往左捲（複製一份接在後面，無縫循環），兩側淡出，看得出來還有。
- * 滑鼠移上去、鍵盤聚焦、手指按著時停下來，可以自己左右滑、點開看大圖；手指放開 3 秒後繼續。
+ * 款式縮圖：一排。放不下時像跑馬燈一樣慢慢往左捲（複製成三份，捲動位置保持在中間那份，左右都能無限捲），兩側淡出。
+ * 滑鼠移上去就停；可以用滑鼠按住左右拖（放開有慣性），點一下（沒拖動）開大圖。手機用手指滑，放開 3 秒後繼續捲。
+ * hidden：不公開款式但展示問號，顯示每款的預覽圖（沒上傳就用不同顏色的問號），不能點開。
  */
-function VariantStrip({ variants }: { variants: PrizeVariant[] }) {
+function VariantStrip({ variants, hidden = false }: { variants: PrizeVariant[]; hidden?: boolean }) {
   const ref = useRef<HTMLUListElement>(null);
   const [loop, setLoop] = useState(false);
   const paused = useRef(false);
   const resume = useRef(0);
+  const drag = useRef<{ x: number; sl: number; moved: boolean; lx: number; lt: number; v: number; id: number } | null>(null);
+  const justDragged = useRef(false);
+  const fling = useRef(0);
 
   // 一份放不放得下：放不下才循環
   useLayoutEffect(() => {
@@ -134,8 +151,7 @@ function VariantStrip({ variants }: { variants: PrizeVariant[] }) {
       const items = [...el.children].filter((c) => !(c as HTMLElement).dataset.clone) as HTMLElement[];
       const last = items[items.length - 1];
       if (!last) return;
-      const need = last.offsetLeft + last.offsetWidth - items[0].offsetLeft;
-      setLoop(need > el.clientWidth + 1);
+      setLoop(last.offsetLeft + last.offsetWidth - items[0].offsetLeft > el.clientWidth + 1);
     };
     check();
     const ro = new ResizeObserver(check);
@@ -143,38 +159,55 @@ function VariantStrip({ variants }: { variants: PrizeVariant[] }) {
     return () => ro.disconnect();
   }, [variants.length]);
 
+  /** 一份的寬度（含間距） */
+  const setWidth = () => {
+    const el = ref.current;
+    const clone = el?.querySelector<HTMLElement>('[data-clone]');
+    return el && clone ? clone.offsetLeft - (el.firstElementChild as HTMLElement).offsetLeft : 0;
+  };
+  /** 捲動位置拉回中間那份；回傳調整量 */
+  const norm = () => {
+    const el = ref.current;
+    const w = setWidth();
+    if (!el || !w) return 0;
+    if (el.scrollLeft < w) {
+      el.scrollLeft += w;
+      return w;
+    }
+    if (el.scrollLeft >= 2 * w) {
+      el.scrollLeft -= w;
+      return -w;
+    }
+    return 0;
+  };
+
   useEffect(() => {
     const el = ref.current;
     if (!el || !loop) return;
-    const setWidth = () => {
-      const clone = el.querySelector<HTMLElement>('[data-clone]');
-      return clone ? clone.offsetLeft - (el.firstElementChild as HTMLElement).offsetLeft : 0;
+    el.scrollLeft = setWidth();
+    const onScroll = () => {
+      if (!drag.current) norm();
     };
-    const wrap = () => {
-      const w = setWidth();
-      if (w && el.scrollLeft >= w) el.scrollLeft -= w;
-    };
-    el.addEventListener('scroll', wrap, { passive: true });
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return () => el.removeEventListener('scroll', wrap);
+    el.addEventListener('scroll', onScroll, { passive: true });
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0;
     let last = performance.now();
     let pos = el.scrollLeft;
     const tick = (now: number) => {
       const dt = Math.min(now - last, 500);
       last = now;
-      if (paused.current || document.hidden) pos = el.scrollLeft;
+      if (still || paused.current || drag.current || fling.current || document.hidden) pos = el.scrollLeft;
       else {
         pos += dt * 0.022; // 每秒約 22px
-        const w = setWidth();
-        if (w && pos >= w) pos -= w;
         el.scrollLeft = pos;
+        pos += norm();
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
-      el.removeEventListener('scroll', wrap);
+      el.removeEventListener('scroll', onScroll);
     };
   }, [loop]);
 
@@ -186,29 +219,105 @@ function VariantStrip({ variants }: { variants: PrizeVariant[] }) {
     clearTimeout(resume.current);
     resume.current = window.setTimeout(() => (paused.current = false), delay);
   };
-  useEffect(() => () => clearTimeout(resume.current), []);
-
-  const item = (v: PrizeVariant, k: number, clone = false) => (
-    <li key={(clone ? 'c' : '') + v.id} data-clone={clone ? '1' : undefined} aria-hidden={clone || undefined} className={v.remaining > 0 ? '' : 'is-out'} title={`第 ${k + 1} 款：剩 ${v.remaining} / ${v.total}`}>
-      <ZoomImg src={safeImg(v.imageUrl)} alt={`第 ${k + 1} 款`} loading="lazy" />
-      <b>{v.remaining}</b>
-    </li>
+  useEffect(
+    () => () => {
+      clearTimeout(resume.current);
+      cancelAnimationFrame(fling.current);
+    },
+    [],
   );
+
+  /** 放開後的慣性 */
+  const startFling = (v: number) => {
+    const el = ref.current;
+    if (!el || Math.abs(v) < 0.05) return;
+    let last = performance.now();
+    const step = (now: number) => {
+      const dt = now - last;
+      last = now;
+      el.scrollLeft -= v * dt;
+      if (loop) norm();
+      v *= Math.pow(0.94, dt / 16);
+      fling.current = Math.abs(v) > 0.02 ? requestAnimationFrame(step) : 0;
+    };
+    fling.current = requestAnimationFrame(step);
+  };
+
+  const item = (v: PrizeVariant, k: number, clone = '') => {
+    const src = hidden ? safeImg(v.teaserUrl) : safeImg(v.imageUrl);
+    return (
+      <li key={clone + v.id} data-clone={clone || undefined} aria-hidden={clone ? true : undefined} className={v.remaining > 0 ? '' : 'is-out'} title={`第 ${k + 1} 款：剩 ${v.remaining} / ${v.total}`}>
+        {hidden ? src ? <img src={src} alt={`第 ${k + 1} 款（預覽）`} draggable={false} /> : <QMark k={k} /> : <ZoomImg src={src} alt={`第 ${k + 1} 款`} loading="lazy" />}
+        <b>{v.remaining}</b>
+      </li>
+    );
+  };
   return (
     <ul
       ref={ref}
       className={`prize__variants ${loop ? 'is-loop' : ''}`}
       aria-label={`全 ${variants.length} 款`}
       onPointerEnter={(e) => e.pointerType === 'mouse' && stop()}
-      onPointerLeave={(e) => e.pointerType === 'mouse' && go()}
-      onPointerDown={(e) => e.pointerType !== 'mouse' && stop()}
-      onPointerUp={(e) => e.pointerType !== 'mouse' && go(3000)}
-      onPointerCancel={() => go(3000)}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse' && !drag.current) go();
+      }}
+      onPointerDown={(e) => {
+        cancelAnimationFrame(fling.current);
+        fling.current = 0;
+        if (e.pointerType !== 'mouse') return stop();
+        if (e.button !== 0 || !ref.current) return;
+        drag.current = { x: e.clientX, sl: ref.current.scrollLeft, moved: false, lx: e.clientX, lt: e.timeStamp, v: 0, id: e.pointerId };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        const el = ref.current;
+        if (!d || !el || e.pointerId !== d.id) return;
+        const dx = e.clientX - d.x;
+        if (!d.moved && Math.abs(dx) > 4) {
+          d.moved = true;
+          el.setPointerCapture(e.pointerId);
+          el.classList.add('is-drag');
+        }
+        if (!d.moved) return;
+        el.scrollLeft = d.sl - dx;
+        if (loop) d.sl += norm();
+        const dt = e.timeStamp - d.lt;
+        if (dt > 0) d.v = d.v * 0.6 + ((e.clientX - d.lx) / dt) * 0.4;
+        d.lx = e.clientX;
+        d.lt = e.timeStamp;
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        drag.current = null;
+        ref.current?.classList.remove('is-drag');
+        if (e.pointerType !== 'mouse') return go(3000);
+        if (d?.moved) {
+          justDragged.current = true;
+          setTimeout(() => (justDragged.current = false), 0);
+          startFling(d.v);
+          // 拖曳時游標可能已經離開
+          const r = ref.current?.getBoundingClientRect();
+          if (r && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) go(1500);
+        }
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        ref.current?.classList.remove('is-drag');
+        go(3000);
+      }}
+      onClickCapture={(e) => {
+        // 拖完放開不要當成點擊（不開大圖）
+        if (justDragged.current) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
       onFocus={stop}
       onBlur={() => go()}
     >
       {variants.map((v, k) => item(v, k))}
-      {loop && variants.map((v, k) => item(v, k, true))}
+      {loop && variants.map((v, k) => item(v, k, 'a'))}
+      {loop && variants.map((v, k) => item(v, k, 'b'))}
     </ul>
   );
 }

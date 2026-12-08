@@ -149,6 +149,51 @@ export function Drawer({ open, title, onClose, children }: { open: boolean; titl
   );
 }
 
+/** 置中的對話框（內容多時用）：標題列固定、內容捲動、底部按鈕列固定。關閉（✕、Esc、點背景）都走 onClose */
+export function Dialog({ open, title, onClose, children, foot }: { open: boolean; title: string; onClose: () => void; children: ReactNode; foot?: ReactNode }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      // 裡面還有其他對話框（例如圖片工具）開著時，讓那個先處理
+      if (e.key === 'Escape' && document.querySelectorAll('.modal').length === 0) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div className="dlg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+          <motion.section
+            className="dlg__sheet paper"
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            initial={{ y: 24, scale: 0.97 }}
+            animate={{ y: 0, scale: 1 }}
+            exit={{ y: 24, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+          >
+            <header className="dlg__head">
+              <h2>{title}</h2>
+              <button type="button" className="btn btn--ghost btn--small" onClick={onClose} aria-label="關閉">
+                ✕
+              </button>
+            </header>
+            <div className="dlg__body">{children}</div>
+            {foot && <footer className="dlg__foot">{foot}</footer>}
+          </motion.section>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 export function Field({ label, hint, children, full }: { label: string; hint?: ReactNode; children: ReactNode; full?: boolean }) {
   return (
     <label className={`field ${full ? 'field--full' : ''}`}>

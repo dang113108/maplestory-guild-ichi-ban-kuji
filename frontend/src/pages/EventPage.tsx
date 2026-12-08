@@ -131,8 +131,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   /** 自己挑款式：送出後更新我的籤、獎品數量；中獎牆另外重新讀取 */
   const [choosing, setChoosing] = useState<Draw | null>(null);
   const chooseVariant = useCallback(
-    async (drawId: string, variantId: string): Promise<Draw> => {
-      const r = await api<{ draw: Draw; prizes: Prize[] }>('draw.chooseVariant', { eventId, drawId, variantId });
+    async (drawId: string, variantIds: string[]): Promise<Draw> => {
+      const r = await api<{ draw: Draw; prizes: Prize[] }>('draw.chooseVariant', { eventId, drawId, variantIds });
       if (pending.current?.draw.id === drawId) pending.current = { ...pending.current, draw: { ...pending.current.draw, ...r.draw, choices: undefined }, prizes: r.prizes };
       setD((cur) => (cur ? { ...cur, prizes: r.prizes, myDraws: myDrawsOf(cur).map((x) => (x.id === drawId ? { ...x, ...r.draw, choices: undefined } : x)), myDraw: cur.myDraw?.id === drawId ? { ...cur.myDraw, ...r.draw } : cur.myDraw } : cur));
       if (!pending.current) api<EventDetail>('event.get', { eventId }).then((g) => setD(accept(g))).catch(() => {});
@@ -170,9 +170,10 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   const myDraws = asMember ? [] : myDrawsOf(d);
   const myDraw = myDraws[0] || null; // 最新一張
   const myIdx = myDraw ? d.prizes.findIndex((p) => p.id === myDraw.prizeId) : -1;
-  const myPending = myDraws.find((x) => x.variantPending && x.choices?.length);
+  const myPendings = myDraws.filter((x) => x.variantPending && x.choices?.length);
   // 有款式：顯示抽到的那一款；否則顯示獎項圖
-  const myImg = myDraw?.imageUrl || (myIdx >= 0 ? prizeCover(d.prizes[myIdx]) : '');
+  // 還沒挑款式：不顯示圖（避免以為拿到封面那款）；保密款式沒挑前也一樣
+  const myImg = myDraw?.imageUrl || (myIdx >= 0 && !myDraw?.variantPending ? prizeCover(d.prizes[myIdx]) : '');
   const cover = safeImg(ev.coverUrl);
   const quota = asMember ? ev.drawsPerUser ?? 1 : quotaOf(d);
   const drawsLeft = asMember ? quota : drawsLeftOf(d);
@@ -268,6 +269,27 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
               <small>共 {quota} 次</small>
             </div>
           )}
+          {/* 還沒挑款式的籤：各自一行，跟「最新一張」分開 */}
+          {myPendings.length > 0 && (
+            <div className="my-pending">
+              <span className="my-pending__title">待挑款式</span>
+              <ul>
+                {myPendings.map((x) => (
+                  <li key={x.id}>
+                    <span className="my-ticket__chip" style={{ backgroundColor: prizeColor(d.prizes, d.prizes.findIndex((p) => p.id === x.prizeId)) }}>
+                      {tierMark(x.tier)}
+                    </span>
+                    <span className="my-ticket__pname">
+                      <b>{x.tier}</b> {x.prizeName}
+                    </span>
+                    <button type="button" className="btn btn--small btn--primary" onClick={() => setChoosing(x)}>
+                      挑選
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {myDraw ? (
             <div className="my-ticket">
               <span className="my-ticket__label">{myDraws.length > 1 ? '最新一張' : '你的籤'}</span>
@@ -277,11 +299,14 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
               <span className="my-ticket__name">
                 <b>{myDraw.tier}</b> {myDraw.prizeName}
               </span>
-              {safeImg(myImg) && <img src={safeImg(myImg)} alt="" />}
-              {myPending && (
-                <button type="button" className="btn btn--primary my-ticket__choose" onClick={() => setChoosing(myPending)}>
-                  挑選款式{myDraws.filter((x) => x.variantPending).length > 1 ? `（${myDraws.filter((x) => x.variantPending).length} 張）` : ''}
-                </button>
+              {(myDraw.imageUrls?.length ?? 0) > 1 ? (
+                <span className="my-ticket__imgs">
+                  {myDraw.imageUrls!.map(safeImg).filter(Boolean).map((u, k) => (
+                    <img key={k} src={u} alt="" />
+                  ))}
+                </span>
+              ) : (
+                safeImg(myImg) && <img src={safeImg(myImg)} alt="" />
               )}
               <span className="sub">{fmtTime(myDraw.time)}</span>
               {myDraws.length > 1 && (
@@ -330,6 +355,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             </p>
             <VariantChooser
               choices={choosing.choices || []}
+              count={choosing.chooseCount || 1}
+              distinct={!!choosing.chooseDistinct}
               onChoose={async (id) => {
                 await chooseVariant(choosing.id || '', id);
                 setChoosing(null);
@@ -353,7 +380,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             big={revealRank === 'first'}
             second={revealRank === 'second'}
             sp={revealRank === 'sp'}
-            onChoose={(variantId) => chooseVariant(reveal.draw.id || '', variantId)}
+            onChoose={(ids) => chooseVariant(reveal.draw.id || '', ids)}
             sealImage={safeImg(theme.seal)}
             onClose={() => finishReveal(false)}
             drawsLeft={reveal.drawsLeft ?? 0}

@@ -39,11 +39,12 @@ export function TicketReveal({
   /** 抽完留言（特效廣播）；成功回傳存下的內容 */
   onMessage?: (text: string) => Promise<string>;
   /** 自己挑款式：送出後回傳更新後的籤 */
-  onChoose?: (variantId: string) => Promise<Draw>;
+  onChoose?: (variantIds: string[]) => Promise<Draw>;
 }) {
   // 挑完款式後換成新的籤（有圖）
   const [got, setGot] = useState<Draw>(draw);
   const silver = second || sp;
+  const gotImgs = (got.imageUrls?.length ? got.imageUrls : [got.imageUrl || '']).map(safeImg).filter(Boolean);
   const [peeled, setPeeled] = useState(false);
   const downX = useRef<number | null>(null);
   const x = useMotionValue(0);
@@ -165,15 +166,19 @@ export function TicketReveal({
         {peeled && <Confetti level={big ? 2 : silver ? 1 : 0} sp={sp} />}
 
         {/* 款式：完全撕開後才出現（抽到的那一款，或自己挑一款） */}
-        {peeled && safeImg(got.imageUrl) && (
+        {peeled && gotImgs.length > 0 && (
           <motion.figure className="reveal__got" initial={{ opacity: 0, scale: 0.6, y: -20 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.45 }}>
-            <img src={safeImg(got.imageUrl)} alt="抽到的款式" />
+            <span className="reveal__gotimgs">
+              {gotImgs.map((u, k) => (
+                <img key={k} src={u} alt="抽到的款式" style={{ rotate: `${(k - (gotImgs.length - 1) / 2) * 5}deg` }} />
+              ))}
+            </span>
             <figcaption>你的款式</figcaption>
           </motion.figure>
         )}
         {peeled && got.variantPending && onChoose && (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }}>
-            <VariantChooser choices={got.choices || []} onChoose={async (id) => setGot(await onChoose(id))} />
+            <VariantChooser choices={got.choices || []} count={got.chooseCount || 1} distinct={!!got.chooseDistinct} onChoose={async (id) => setGot(await onChoose(id))} />
           </motion.div>
         )}
 

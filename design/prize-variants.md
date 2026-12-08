@@ -104,3 +104,50 @@
 ### D1
 - prizes 表加 `sp`、`hidden`、`choose`（INTEGER 0/1）。若款式用 `prize_variants` 表，待挑張數用 `SELECT COUNT(*) FROM draws WHERE prize_id=? AND variant_id='?'`。
 - `draw.chooseVariant` 要用條件式 UPDATE（`... SET remaining = remaining - 1 WHERE id=? AND remaining > 0`）＋檢查 draws 的 variant_id 仍是 '?'，兩句放同一個 batch，避免兩個人同時挑走最後一個。
+
+## 追加 2：一張籤多個、不公開但顯示問號、後台改對話框
+
+> 貓尾草（GAS）先做，**聯盟網站（D1）也要全部搬過去**，規則以這份為準。
+
+### 欄位
+- Prizes 追加：`perDraw`（一張籤給幾個，1～10，預設 1）、`distinct`（一張籤的多個不能同款，只在有款式且 perDraw > 1 時有效）、`teaser`（不公開時仍顯示每款的問號／預覽圖，只在 hidden 時有效）。
+- 款式 JSON 追加 `teaserUrl`（不公開時的預覽圖，選填；沒有就用前端預設的不同顏色問號）。只有 teaser 開著時才存。
+- Draws：`variantId` 改成逗號分隔的款式 id（一張多個時，例如 `v1,v1` 或 `v1,v3`），`variantImg` 改成空白分隔的圖網址。待挑仍是 `?`。回傳的 draw 多了 `variantIds[]`、`imageUrls[]`（`variantId`／`imageUrl` 是第一個，相容舊前端）。
+  - D1 建議：draws 加 `variant_ids TEXT`、`variant_imgs TEXT` 同樣格式；或另開 `draw_items(draw_id, variant_id, image_url)`。
+
+### 剩餘張數怎麼算（有款式時）
+- capacity（湊得出幾張籤）：
+  - 可同款：`floor(總個數 / n)`
+  - 不同款：最大的 t 使 `Σ min(各款剩餘, t) ≥ t × n`（二分搜尋）
+- `prize.remaining = capacity − 待挑張數`。每次款式數量變動（抽、挑、放回、儲存）都重算。
+- 後台顯示「共 X 張籤，每張 n 個」，湊不成一張的個數另外提示（不會被抽到）。
+- 沒款式的獎項：remaining 照舊是籤數，一張籤 = n 個同樣的獎品。
+
+### 抽獎
+- 隨機＋可同款：從所有剩下的「個」裡不放回均勻抽 n 個。
+- 隨機＋不同款：依剩餘數量加權、抽過的款式不再抽；抽完後 capacity 要 ≥（剩餘＋待挑），否則重抽（最多 30 次），都不行就拿剩最多的 n 款（一定湊得齊）。
+- 自己挑：抽到時只扣獎項張數（保留），draw 回傳 `choices`、`chooseCount`（n）、`chooseDistinct`。
+
+### 挑款式 `draw.chooseVariant {eventId, drawId, variantIds: string[]}`（舊的 `variantId` 也收）
+- 數量要剛好 n；不同款時不能重複；每款不能超過剩餘；挑完後 capacity 要 ≥（剩餘＋其他待挑），否則拒絕「這樣挑會讓後面的人湊不齊」。
+- D1：用 batch 包住「條件式扣款式數量」＋「draws 的 variant_id 仍是 '?' 才更新」。
+
+### 放回／刪除
+- 放回：紀錄上的每個款式各 +1（有任何一款已被刪就整張不放回），再重算 remaining。待挑的籤只放回獎項張數。
+- **待挑的籤刪除但不放回**：保留給他的份當作送出 → 從剩最多的款式扣 n 個（不同款時扣 n 個不同款），再重算 remaining。全部重來（不放回）時同樣處理。
+
+### 儲存獎項的限制
+- 有人待挑時：不能移除全部款式、不能改成隨機、不能改 perDraw；capacity 要 ≥ 待挑張數。
+- 不同款時款式種類要 ≥ n。
+
+### 一般成員看到的獎項
+- hidden＋teaser：`variants` 照常列出（id、remaining、total、teaserUrl），但 `imageUrl` 一律空字串。
+- hidden 沒 teaser：`variants: []`，只有 `variantCount`。
+- 回傳都帶 `perDraw`、`distinct`、`teaser`。
+
+### 前端
+- 獎池款式縮圖：一排跑馬燈（放不下才捲，三份複製、左右無限捲），滑鼠移上去停、可以按住拖（放開有慣性，拖完不會開大圖）、手機用手指滑。不公開＋問號：每款顯示預覽圖或不同顏色的問號。圖片角落：「N 款」「一抽 N 個」。
+- 開籤：撕開後跳出所有款式（多個時疊成扇形）；自己挑時挑選格會顯示「挑 n 款／個 x / n」，可同款時同一款可以點多次（角落 − 減一）。
+- 側欄：待挑款式獨立一塊，每張一行「挑選」，不再掛在最新一張下面；還沒挑的籤不顯示封面圖。
+- 中獎牆：每張籤貼一疊紙膠帶小照片（最多 3 張，右下 ×N）。
+- 後台：新增／編輯獎品改成置中對話框；有未儲存的變更時關閉（✕、Esc、點背景、取消）會先問。內容分區：基本（賞別、名稱、SP）→ 封面（大縮圖本身就是上傳按鈕）→ 獎品內容（只有一種／有多種款式，款式是卡片）→ 抽到時（一張籤給幾個、隨機／自己挑、可以同款／每個不同款）→ 獎池怎麼顯示款式（公開／不公開／不公開顯示問號）。底部即時顯示「共 X 張籤，每張 n 個」。

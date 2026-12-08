@@ -2,45 +2,76 @@ import { useState } from 'react';
 import { Reorder, useDragControls } from 'motion/react';
 import type { SectionProps } from '../ManagePage';
 import type { Prize } from '../../types';
-import { Drawer, Field, Panel, SaveBar, useDraft } from '../kit';
-import { prizeColor, prizeCover, prizeRanks, type Rank, safeImg, tierMark } from '../../lib/format';
+import { Dialog, Panel, SaveBar, useDraft } from '../kit';
+import { prizeColor, prizeCover, prizeRanks, type Rank, safeImg, tierMark, variantCapacity } from '../../lib/format';
 import { AsyncButton, useBusy } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
 import { prizePrompt } from '../../theme/spec';
 import { usePromptStyle } from '../../theme/promptStyle';
 import { ImageToolButton } from '../../ui/ImageTool';
+import { currentMe } from '../../lib/session';
+
+/** 公開方式：公開每款圖、不公開（只有封面＋款數）、不公開但每款顯示問號／預覽圖 */
+type Reveal = 'public' | 'hidden' | 'teaser';
 
 interface PrizeForm {
   prizeId: string;
   tier: string;
   name: string;
+  /** 單一款式時的籤數 */
   remaining: string;
   imageUrl: string;
-  /** 款式：抽到時依各款剩餘數量隨機給一款（id 空白 = 新款式） */
+  /** single：一種獎品；multi：多種款式（每款各有數量） */
+  mode: 'single' | 'multi';
+  /** 款式（id 空白 = 新款式） */
   variants: VariantForm[];
-  /** SP 賞：特效和 2 獎同級（銅色），固定排在最後 */
+  /** SP 賞：固定排在最後 */
   sp: boolean;
-  /** 抽到前不公開款式 */
-  hidden: boolean;
+  reveal: Reveal;
   /** 抽到的人自己挑款式 */
   choose: boolean;
+  /** 一張籤給幾個 */
+  perDraw: string;
+  /** 一張籤的多個不能同款 */
+  distinct: boolean;
 }
 
 interface VariantForm {
   id: string;
   imageUrl: string;
   remaining: string;
+  /** 不公開時的預覽圖（沒有就用問號） */
+  teaserUrl: string;
 }
 
-const EMPTY: PrizeForm = { prizeId: '', tier: '', name: '', remaining: '', imageUrl: '', variants: [], sp: false, hidden: false, choose: false };
+const EMPTY: PrizeForm = { prizeId: '', tier: '', name: '', remaining: '', imageUrl: '', mode: 'single', variants: [], sp: false, reveal: 'public', choose: false, perDraw: '1', distinct: false };
+const MAX_VARIANTS = 20;
+const MAX_PER_DRAW = 10;
 
 /** SP 賞固定排在最後 */
 const spLast = (ids: string[], byId: Map<string, Prize>) => [...ids.filter((id) => !byId.get(id)?.sp), ...ids.filter((id) => byId.get(id)?.sp)];
-const MAX_VARIANTS = 20;
+const num = (s: string) => Math.max(0, Math.floor(Number(s))) || 0;
+const perOf = (f: PrizeForm) => Math.min(MAX_PER_DRAW, Math.max(1, num(f.perDraw) || 1));
+const isMulti = (f: PrizeForm) => f.mode === 'multi' && f.variants.length > 0;
+/** 有款式時：湊得出幾張籤 */
+const ticketsOf = (f: PrizeForm) => (isMulti(f) ? variantCapacity(f.variants.map((v) => num(v.remaining)), perOf(f), perOf(f) > 1 && f.distinct) : num(f.remaining));
+/** 會影響機率的欄位（改了要提醒公平性） */
+const oddsKey = (f: PrizeForm) => [isMulti(f) ? f.variants.map((v) => v.id + ':' + num(v.remaining)).join(',') : num(f.remaining), perOf(f), f.distinct].join('|');
 
-/** 有款式時剩餘數量 = 各款加總 */
-const variantSum = (vs: VariantForm[]) => vs.reduce((s, v) => s + (Math.max(0, Math.floor(Number(v.remaining))) || 0), 0);
-const countsKey = (f: PrizeForm) => (f.variants.length ? f.variants.map((v) => v.id + ':' + v.remaining).join(',') : f.remaining);
+const toForm = (p: Prize): PrizeForm => ({
+  prizeId: p.id,
+  tier: p.tier,
+  name: p.name,
+  remaining: String(p.remaining),
+  imageUrl: p.imageUrl,
+  mode: p.variants?.length ? 'multi' : 'single',
+  variants: (p.variants || []).map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: String(v.remaining), teaserUrl: v.teaserUrl || '' })),
+  sp: !!p.sp,
+  reveal: p.hidden ? (p.teaser ? 'teaser' : 'hidden') : 'public',
+  choose: !!p.choose,
+  perDraw: String(p.perDraw || 1),
+  distinct: !!p.distinct,
+});
 
 export function PrizesSection({ data, call }: SectionProps) {
   const { ask, confirmLeave } = useUI();
@@ -76,21 +107,7 @@ export function PrizesSection({ data, call }: SectionProps) {
 
   const open = async (p?: Prize) => {
     if (!(await confirmLeave())) return;
-    setEditing(
-      p
-        ? {
-            prizeId: p.id,
-            tier: p.tier,
-            name: p.name,
-            remaining: String(p.remaining),
-            imageUrl: p.imageUrl,
-            variants: (p.variants || []).map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: String(v.remaining) })),
-            sp: !!p.sp,
-            hidden: !!p.hidden,
-            choose: !!p.choose,
-          }
-        : EMPTY,
-    );
+    setEditing(p ? toForm(p) : EMPTY);
   };
 
   return (
@@ -152,40 +169,47 @@ export function PrizesSection({ data, call }: SectionProps) {
         label="儲存順序"
       />
 
-      <Drawer
-        open={!!editing}
-        title={editing?.prizeId ? '編輯獎品' : '新增獎品'}
-        onClose={async () => {
-          if (await confirmLeave()) setEditing(null);
-        }}
-      >
-        {editing && (
-          <PrizeEditor
-            initial={editing}
-            eventName={data.event.name}
-            eventId={data.event.id}
-            combo={style.combo}
-            pending={data.prizes.find((x) => x.id === editing.prizeId)?.pending || 0}
-            onSave={async (f) => {
-              const before = data.prizes.find((x) => x.id === f.prizeId);
-              const affectsOdds = !before || countsKey(f) !== countsKey({ ...EMPTY, remaining: String(before.remaining), variants: (before.variants || []).map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: String(v.remaining) })) });
-              if (affectsOdds && !(await fairnessOk(before ? '修改數量' : '新增獎品'))) return;
-              const variants = f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), imageUrl: v.imageUrl.trim(), remaining: Number(v.remaining) }));
-              await call(
-                'prize.save',
-                { ...f, variants, remaining: variants.length ? variantSum(f.variants) : Number(f.remaining), hidden: variants.length > 0 && f.hidden, choose: variants.length > 0 && f.choose },
-                f.prizeId ? '已儲存獎品' : '已新增獎品',
-                'prize',
-              );
-              setEditing(null);
-            }}
-          />
-        )}
-      </Drawer>
+      {editing && (
+        <PrizeEditor
+          initial={editing}
+          eventName={data.event.name}
+          eventId={data.event.id}
+          combo={style.combo}
+          pending={data.prizes.find((x) => x.id === editing.prizeId)?.pending || 0}
+          onClose={async () => {
+            if (await confirmLeave()) setEditing(null);
+          }}
+          onSave={async (f) => {
+            const before = data.prizes.find((x) => x.id === f.prizeId);
+            if ((!before || oddsKey(f) !== oddsKey(toForm(before))) && !(await fairnessOk(before ? '修改數量' : '新增獎品'))) return;
+            const multi = isMulti(f);
+            const per = perOf(f);
+            await call(
+              'prize.save',
+              {
+                prizeId: f.prizeId,
+                tier: f.tier,
+                name: f.name,
+                imageUrl: f.imageUrl.trim(),
+                sp: f.sp,
+                remaining: ticketsOf(f),
+                perDraw: per,
+                variants: multi ? f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), imageUrl: v.imageUrl.trim(), remaining: num(v.remaining), ...(f.reveal === 'teaser' && v.teaserUrl.trim() ? { teaserUrl: v.teaserUrl.trim() } : {}) })) : [],
+                hidden: multi && f.reveal !== 'public',
+                teaser: multi && f.reveal === 'teaser',
+                choose: multi && f.choose,
+                distinct: multi && per > 1 && f.distinct,
+              },
+              f.prizeId ? '已儲存獎品' : '已新增獎品',
+              'prize',
+            );
+            setEditing(null);
+          }}
+        />
+      )}
     </Panel>
   );
 }
-
 function PrizeRow({
   p,
   index,
@@ -231,7 +255,7 @@ function PrizeRow({
         <b>{p.tier}</b> {p.name}
         {nv > 0 && (
           <span className="prize-row__variants">
-            {nv} 款{p.hidden ? '・保密' : ''}{p.choose ? '・自選' : ''}
+            {nv} 款{p.hidden ? (p.teaser ? '・問號' : '・不公開') : ''}{p.choose ? '・自選' : ''}{(p.perDraw || 1) > 1 ? `・一抽 ${p.perDraw} 個` : ''}
           </span>
         )}
         {!!p.pending && <span className="prize-row__pending">{p.pending} 人待挑款式</span>}
@@ -260,133 +284,265 @@ function PrizeRow({
   );
 }
 
-function PrizeEditor({ initial, onSave, eventName, eventId, combo, pending = 0 }: { initial: PrizeForm; onSave: (f: PrizeForm) => Promise<void>; eventName: string; eventId: string; combo: number[]; pending?: number }) {
+/** 單選卡片（比勾選框好懂：每個選項都有一句說明） */
+function Choice<T extends string>({ name, value, options, onChange }: { name: string; value: T; options: { value: T; label: string; desc: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="pchoice" role="radiogroup" aria-label={name}>
+      {options.map((o) => (
+        <label key={o.value} className={`pchoice__opt ${value === o.value ? 'is-on' : ''}`}>
+          <input type="radio" name={name} checked={value === o.value} onChange={() => onChange(o.value)} />
+          <b>{o.label}</b>
+          <small>{o.desc}</small>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function PrizeEditor({
+  initial,
+  onSave,
+  onClose,
+  eventName,
+  eventId,
+  combo,
+  pending = 0,
+}: {
+  initial: PrizeForm;
+  onSave: (f: PrizeForm) => Promise<void>;
+  onClose: () => void;
+  eventName: string;
+  eventId: string;
+  combo: number[];
+  pending?: number;
+}) {
   const { toast } = useUI();
   const { draft, patch } = useDraft(initial, 'prize', '獎品');
   const [busy, run] = useBusy();
+  const canUpload = !!currentMe()?.uploadEnabled;
   const img = safeImg(draft.imageUrl);
   const vs = draft.variants;
+  const multi = draft.mode === 'multi';
+  const per = perOf(draft);
+  const distinct = multi && per > 1 && draft.distinct;
   const setV = (k: number, v: Partial<VariantForm>) => patch({ variants: vs.map((x, i) => (i === k ? { ...x, ...v } : x)) });
-  return (
-    <form
-      className="stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        run(() => onSave(draft));
-      }}
-    >
-      <Field label="賞別" hint="例如 A賞、B賞、Last One">
-        <input value={draft.tier} maxLength={20} required autoFocus onChange={(e) => patch({ tier: e.target.value })} />
-      </Field>
-      <Field label="獎品名稱">
-        <input value={draft.name} maxLength={100} required onChange={(e) => patch({ name: e.target.value })} />
-      </Field>
-      <label className="check prize-flag">
-        <input type="checkbox" checked={draft.sp} onChange={(e) => patch({ sp: e.target.checked })} />
-        <span>
-          <b>SP 賞</b>
-          <small>固定排在獎品列表最後面</small>
-        </span>
-      </label>
-      <Field label="剩餘數量" hint={vs.length ? '有款式時是各款數量加總' : initial.prizeId ? '已抽出的不受影響' : undefined}>
-        {vs.length ? (
-          <input type="number" value={variantSum(vs)} readOnly aria-readonly="true" />
-        ) : (
-          <input type="number" min={0} step={1} value={draft.remaining} required onChange={(e) => patch({ remaining: e.target.value })} />
-        )}
-      </Field>
-      <Field label="獎品圖" hint={vs.length ? '選填。正方形 1:1。有款式時當封面，沒填就用第 1 款' : '選填。正方形 1:1'}>
-        <input type="url" value={draft.imageUrl} maxLength={500} placeholder="https://" onChange={(e) => patch({ imageUrl: e.target.value })} />
-      </Field>
-      <span className="url-tools">
-      <ImageToolButton
-        target={{ width: 1024, height: 1024, label: '獎品圖', kind: 'prize', eventId }}
-        currentUrl={draft.imageUrl}
-        onUrl={(u) => patch({ imageUrl: u })}
-      />
-      <button
-        type="button"
-        className="btn btn--small btn--ghost"
-        disabled={!draft.tier || !draft.name}
-        onClick={() =>
-          navigator.clipboard
-            .writeText(prizePrompt({ eventName, combo }, { tier: draft.tier, name: draft.name }))
-            .then(() => toast('已複製獎品圖提示詞'))
-            .catch(() => toast('無法存取剪貼簿', true))
-        }
-      >
-        複製獎品圖提示詞
-      </button>
-      </span>
-      {img && <img className="drawer__preview" src={img} alt="預覽" />}
+  const pieces = multi ? vs.reduce((s, v) => s + num(v.remaining), 0) : 0;
+  const tickets = ticketsOf(draft);
+  const unused = multi ? pieces - tickets * per : 0;
+  const tooFewKinds = distinct && vs.length < per;
+  const lockPending = pending > 0; // 有人還沒挑款式：不能改給法和每張幾個
 
-      {/* 款式：一個獎項多張圖，抽到時依各款剩餘數量隨機給一款 */}
-      <Field label="款式" hint="選填。例如 E 賞有 3 種吊飾，每款上傳一張圖並填數量">
-        <ul className="variant-rows">
-          {vs.map((v, k) => {
-            const vi = safeImg(v.imageUrl);
-            return (
-              <li key={v.id || 'new' + k} className="variant-row">
-                <span className="variant-row__no">{k + 1}</span>
-                <span className="variant-row__thumb">{vi ? <img src={vi} alt="" /> : null}</span>
-                <span className="variant-row__img">
-                  <input type="url" value={v.imageUrl} maxLength={500} placeholder="https://" required aria-label={`第 ${k + 1} 款圖片網址`} onChange={(e) => setV(k, { imageUrl: e.target.value })} />
-                  <ImageToolButton
-                    target={{ width: 1024, height: 1024, label: `第 ${k + 1} 款`, kind: 'prize', eventId }}
-                    currentUrl={v.imageUrl}
-                    onUrl={(u) => setV(k, { imageUrl: u })}
-                  />
-                </span>
-                <span className="variant-row__ctl">
-                <label className="variant-row__num">
-                  <span>數量</span>
-                  <input type="number" min={0} step={1} value={v.remaining} required onChange={(e) => setV(k, { remaining: e.target.value })} />
-                </label>
-                <button type="button" className="btn btn--small btn--ghost" aria-label={`刪除第 ${k + 1} 款`} onClick={() => patch({ variants: vs.filter((_, i) => i !== k) })}>
-                  刪除
-                </button>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-        {vs.length > 0 && (
-          <div className="prize-flags">
-            <label className="check prize-flag">
-              <input type="checkbox" checked={draft.hidden} onChange={(e) => patch({ hidden: e.target.checked })} />
-              <span>
-                <b>抽到前不公開款式</b>
-                <small>獎池只顯示封面，沒放封面時用問號圖</small>
-              </span>
-            </label>
-            <label className="check prize-flag">
-              <input type="checkbox" checked={draft.choose} onChange={(e) => patch({ choose: e.target.checked })} />
-              <span>
-                <b>抽到的人自己挑款式</b>
-                <small>沒勾就隨機給一款</small>
-              </span>
-            </label>
-            {pending > 0 && <p className="fair-warn">還有 {pending} 人還沒挑款式，各款數量已經幫他們保留</p>}
-          </div>
-        )}
-        {vs.length < MAX_VARIANTS && (
-          <button
-            type="button"
-            className="btn btn--small"
-            onClick={() =>
-              // 第一次加款式：原本的剩餘數量放進第 1 款，方便直接拆
-              patch({ variants: [...vs, { id: '', imageUrl: '', remaining: vs.length ? '1' : draft.remaining || '1' }] })
-            }
-          >
-            新增款式
+  const summary = multi ? (
+    vs.length === 0 ? (
+      '還沒有款式'
+    ) : (
+      <>
+        共 <b>{tickets}</b> 張籤{per > 1 && <>，每張 {per} 個</>}
+        {unused > 0 && <span className="pedit__warn">（{unused} 個湊不成一張，不會被抽到）</span>}
+      </>
+    )
+  ) : (
+    <>
+      共 <b>{num(draft.remaining)}</b> 張籤{per > 1 && <>，每張 {per} 個</>}
+    </>
+  );
+
+  return (
+    <Dialog
+      open
+      title={initial.prizeId ? '編輯獎品' : '新增獎品'}
+      onClose={onClose}
+      foot={
+        <>
+          <span className="pedit__sum">{summary}</span>
+          <button type="button" className="btn btn--ghost" onClick={onClose}>
+            取消
           </button>
+          <button type="submit" form="prize-form" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy || tooFewKinds || (multi && !vs.length)}>
+            {initial.prizeId ? '儲存' : '新增'}
+          </button>
+        </>
+      }
+    >
+      <form
+        id="prize-form"
+        className="pedit"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => onSave(draft));
+        }}
+      >
+        {/* ---- 基本 ---- */}
+        <section className="pedit__sec">
+          <div className="pedit__row">
+            <label className="field pedit__tier">
+              <span className="field__label">賞別</span>
+              <input value={draft.tier} maxLength={20} required autoFocus placeholder="A賞" onChange={(e) => patch({ tier: e.target.value })} />
+            </label>
+            <label className="field pedit__grow">
+              <span className="field__label">獎品名稱</span>
+              <input value={draft.name} maxLength={100} required onChange={(e) => patch({ name: e.target.value })} />
+            </label>
+          </div>
+          <label className="check prize-flag">
+            <input type="checkbox" checked={draft.sp} onChange={(e) => patch({ sp: e.target.checked })} />
+            <span>
+              <b>SP 賞</b>
+              <small>固定排在獎品列表最後面</small>
+            </span>
+          </label>
+        </section>
+
+        {/* ---- 封面 ---- */}
+        <section className="pedit__sec pedit__cover">
+          <ImageToolButton className="pedit__coverbtn" label="封面圖" target={{ width: 1024, height: 1024, label: '獎品圖', kind: 'prize', eventId }} currentUrl={draft.imageUrl} onUrl={(u) => patch({ imageUrl: u })}>
+            {img ? <img src={img} alt="" /> : <span>＋ 封面</span>}
+          </ImageToolButton>
+          <div className="pedit__coverinfo">
+            <h3>封面圖</h3>
+            <p className="muted small">選填，正方形 1:1。{multi ? (draft.reveal === 'public' ? '沒放就用第 1 款。' : '沒放就用問號圖。') : ''}</p>
+            <span className="url-tools">
+              {img && (
+                <button type="button" className="btn btn--small btn--ghost" onClick={() => patch({ imageUrl: '' })}>
+                  移除
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn--small btn--ghost"
+                disabled={!draft.tier || !draft.name}
+                onClick={() =>
+                  navigator.clipboard
+                    .writeText(prizePrompt({ eventName, combo }, { tier: draft.tier, name: draft.name }))
+                    .then(() => toast('已複製獎品圖提示詞'))
+                    .catch(() => toast('無法存取剪貼簿', true))
+                }
+              >
+                複製提示詞
+              </button>
+            </span>
+            {!canUpload && <input type="url" value={draft.imageUrl} maxLength={500} placeholder="圖片網址 https://" aria-label="封面圖網址" onChange={(e) => patch({ imageUrl: e.target.value })} />}
+          </div>
+        </section>
+
+        {/* ---- 內容：一種／多種款式 ---- */}
+        <section className="pedit__sec">
+          <h3>獎品內容</h3>
+          <Choice
+            name="獎品內容"
+            value={draft.mode}
+            onChange={(mode) => {
+              if (lockPending && mode === 'single') return toast(`還有 ${pending} 人還沒挑款式，不能移除款式`, true);
+              // 第一次切到多款：原本的數量放進第 1 款，方便直接拆
+              patch(mode === 'multi' && !vs.length ? { mode, variants: [{ id: '', imageUrl: '', remaining: draft.remaining || '1', teaserUrl: '' }] } : { mode });
+            }}
+            options={[
+              { value: 'single', label: '只有一種', desc: '大家抽到的都一樣' },
+              { value: 'multi', label: '有多種款式', desc: '例如 3 種吊飾，每款各有數量' },
+            ]}
+          />
+          {!multi ? (
+            <label className="field pedit__qty">
+              <span className="field__label">數量</span>
+              <span className="pedit__unit">
+                <input type="number" min={0} step={1} value={draft.remaining} required onChange={(e) => patch({ remaining: e.target.value })} />
+                張籤
+              </span>
+            </label>
+          ) : (
+            <ul className="vtiles">
+              {vs.map((v, k) => {
+                const vi = safeImg(v.imageUrl);
+                const ti = safeImg(v.teaserUrl);
+                return (
+                  <li key={v.id || 'new' + k} className="vtile">
+                    <ImageToolButton className="vtile__img" label={`第 ${k + 1} 款圖片`} target={{ width: 1024, height: 1024, label: `第 ${k + 1} 款`, kind: 'prize', eventId }} currentUrl={v.imageUrl} onUrl={(u) => setV(k, { imageUrl: u })}>
+                      {vi ? <img src={vi} alt="" /> : <span>＋ 圖片</span>}
+                    </ImageToolButton>
+                    {!canUpload && <input type="url" value={v.imageUrl} maxLength={500} placeholder="https://" required aria-label={`第 ${k + 1} 款圖片網址`} onChange={(e) => setV(k, { imageUrl: e.target.value })} />}
+                    <span className="vtile__no">第 {k + 1} 款</span>
+                    <label className="vtile__num">
+                      <input type="number" min={0} step={1} value={v.remaining} required aria-label={`第 ${k + 1} 款數量`} onChange={(e) => setV(k, { remaining: e.target.value })} />
+                      <span>個</span>
+                    </label>
+                    {draft.reveal === 'teaser' && (
+                      <ImageToolButton className="vtile__teaser" label={`第 ${k + 1} 款預覽圖`} target={{ width: 1024, height: 1024, label: `第 ${k + 1} 款預覽圖`, kind: 'prize', eventId }} currentUrl={v.teaserUrl} onUrl={(u) => setV(k, { teaserUrl: u })}>
+                        {ti ? <img src={ti} alt="" /> : <span className="vtile__q">？</span>}
+                        <small>{ti ? '預覽圖' : '預覽圖（預設問號）'}</small>
+                      </ImageToolButton>
+                    )}
+                    {!vi && <input className="vtile__req" tabIndex={-1} aria-hidden="true" required value={v.imageUrl} onChange={() => {}} onInvalid={(e) => (e.currentTarget as HTMLInputElement).setCustomValidity(`請上傳第 ${k + 1} 款的圖片`)} />}
+                    <button type="button" className="vtile__del" aria-label={`刪除第 ${k + 1} 款`} onClick={() => patch({ variants: vs.filter((_, i) => i !== k) })}>
+                      ✕
+                    </button>
+                  </li>
+                );
+              })}
+              {vs.length < MAX_VARIANTS && (
+                <li>
+                  <button type="button" className="vtile vtile--add" onClick={() => patch({ variants: [...vs, { id: '', imageUrl: '', remaining: '1', teaserUrl: '' }] })}>
+                    ＋ 新增款式
+                  </button>
+                </li>
+              )}
+            </ul>
+          )}
+        </section>
+
+        {/* ---- 一張籤給幾個、怎麼給 ---- */}
+        <section className="pedit__sec">
+          <h3>抽到時</h3>
+          <label className="field pedit__qty">
+            <span className="field__label">一張籤給</span>
+            <span className="pedit__unit">
+              <input type="number" min={1} max={MAX_PER_DRAW} step={1} value={draft.perDraw} required disabled={lockPending} onChange={(e) => patch({ perDraw: e.target.value })} />個
+            </span>
+          </label>
+          {multi && (
+            <>
+              <Choice
+                name="款式怎麼給"
+                value={draft.choose ? 'choose' : 'random'}
+                onChange={(v) => (lockPending ? toast(`還有 ${pending} 人還沒挑款式，等他們挑完才能改`, true) : patch({ choose: v === 'choose' }))}
+                options={[
+                  { value: 'random', label: '隨機給', desc: '依各款剩餘數量隨機' },
+                  { value: 'choose', label: '抽到的人自己挑', desc: '從還有剩的款式挑' },
+                ]}
+              />
+              {per > 1 && (
+                <Choice
+                  name="同一張籤"
+                  value={draft.distinct ? 'distinct' : 'repeat'}
+                  onChange={(v) => patch({ distinct: v === 'distinct' })}
+                  options={[
+                    { value: 'repeat', label: '可以同款', desc: `${per} 個可能有重複的款式` },
+                    { value: 'distinct', label: '每個都不同款', desc: `${per} 個一定是不同款式` },
+                  ]}
+                />
+              )}
+              {tooFewKinds && <p className="fair-warn">每個都不同款時，款式至少要 {per} 種</p>}
+              {pending > 0 && <p className="fair-warn">還有 {pending} 人還沒挑款式，已經幫他們保留數量</p>}
+            </>
+          )}
+        </section>
+
+        {/* ---- 公開方式（有款式才有） ---- */}
+        {multi && (
+          <section className="pedit__sec">
+            <h3>獎池怎麼顯示款式</h3>
+            <Choice
+              name="款式公開方式"
+              value={draft.reveal}
+              onChange={(reveal) => patch({ reveal })}
+              options={[
+                { value: 'public', label: '公開', desc: '顯示每款的圖片和剩餘數量' },
+                { value: 'hidden', label: '不公開', desc: '只顯示封面和有幾款' },
+                { value: 'teaser', label: '不公開，顯示問號', desc: '每款用問號或預覽圖代替，看得到剩幾個' },
+              ]}
+            />
+          </section>
         )}
-      </Field>
-      <div className="drawer__foot">
-        <button type="submit" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy}>
-          {initial.prizeId ? '儲存獎品' : '新增獎品'}
-        </button>
-      </div>
-    </form>
+      </form>
+    </Dialog>
   );
 }

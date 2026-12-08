@@ -80,13 +80,22 @@ export interface Prize {
   hidden?: boolean;
   /** 抽到的人自己挑款式 */
   choose?: boolean;
+  /** 不公開時仍展示每款的問號預覽（跑馬燈） */
+  teaser?: boolean;
+  /** 每張籤給幾個（預設 1） */
+  perDraw?: number;
+  /** 每張籤的多個不能同款 */
+  distinct?: boolean;
   /** 管理頁：還沒挑款式的張數 */
   pending?: number;
 }
 
 export interface PrizeVariant {
   id: string;
+  /** 不公開＋展示問號時，一般成員拿到空字串 */
   imageUrl: string;
+  /** 不公開時的預覽圖（沒有就用預設問號） */
+  teaserUrl?: string;
   remaining: number;
   total: number;
 }
@@ -108,10 +117,16 @@ export interface Draw {
   variantId?: string;
   /** 抽到那一款的圖 */
   imageUrl?: string;
+  /** 一張籤多個時的每一個 */
+  variantIds?: string[];
+  imageUrls?: string[];
   /** 可以自己挑款式、還沒挑 */
   variantPending?: boolean;
   /** 還沒挑款式時：可以挑的款式（只有本人拿得到） */
   choices?: { id: string; imageUrl: string; remaining: number }[];
+  /** 要挑幾個、能不能同款 */
+  chooseCount?: number;
+  chooseDistinct?: boolean;
 }
 
 export interface LogItem {

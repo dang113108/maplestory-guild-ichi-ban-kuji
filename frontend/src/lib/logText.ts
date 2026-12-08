@@ -123,6 +123,9 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
       if (d.before && d.after && !!d.before.sp !== !!d.after.sp) s += d.after.sp ? '，設為 SP 賞' : '，取消 SP 賞';
       if (d.before && d.after && !!d.before.hidden !== !!d.after.hidden) s += d.after.hidden ? '，款式改為抽到前不公開' : '，款式改為公開';
       if (d.before && d.after && !!d.before.choose !== !!d.after.choose) s += d.after.choose ? '，改為自己挑款式' : '，改為隨機給款式';
+      if (d.before && d.after && (d.before.perDraw || 1) !== (d.after.perDraw || 1)) s += `，一張籤 ${d.before.perDraw || 1} 個 → ${d.after.perDraw || 1} 個`;
+      if (d.before && d.after && !!d.before.distinct !== !!d.after.distinct) s += d.after.distinct ? '，改為每個不同款' : '，改為可以同款';
+      if (d.before && d.after && !!d.before.teaser !== !!d.after.teaser) s += d.after.teaser ? '，不公開時顯示問號' : '，不再顯示問號';
       if (d.before && d.after && (d.before.tier !== d.after.tier || d.before.name !== d.after.name)) s += `，改名為 ${p(d.after)}`;
       return s;
     }
@@ -186,7 +189,7 @@ export function logLevel(l: LogItem): LogLevel {
         const d = JSON.parse(l.detail || '{}');
         const a = d.before || {};
         const b = d.after || {};
-        return String(a.remaining) !== String(b.remaining) || variantCounts(a.variants) !== variantCounts(b.variants) || a.tier !== b.tier || a.name !== b.name ? 'high' : 'mid';
+        return String(a.remaining) !== String(b.remaining) || variantCounts(a.variants) !== variantCounts(b.variants) || (a.perDraw || 1) !== (b.perDraw || 1) || !!a.distinct !== !!b.distinct || a.tier !== b.tier || a.name !== b.name ? 'high' : 'mid';
       } catch {
         return 'high';
       }

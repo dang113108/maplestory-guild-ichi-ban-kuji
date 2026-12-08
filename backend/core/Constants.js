@@ -7,7 +7,7 @@ var SHEETS = {
   EVENTS: { name: 'Events', headers: ['id', 'name', 'description', 'coverUrl', 'startAt', 'endAt', 'closed', 'allowedRoles', 'createdBy', 'createdAt', 'theme', 'showToAll', 'drawsPerUser', 'extraDraws'] },
   EVENT_ADMINS: { name: 'EventAdmins', headers: ['eventId', 'discordId', 'name', 'canPrize', 'canAccess', 'addedBy', 'addedAt'] },
   DEFAULT_ADMINS: { name: 'DefaultAdmins', headers: ['discordId', 'name', 'canPrize', 'canAccess', 'addedBy', 'addedAt'] },
-  PRIZES: { name: 'Prizes', headers: ['id', 'eventId', 'tier', 'name', 'remaining', 'imageUrl', 'variants', 'sp', 'hidden', 'choose'] },
+  PRIZES: { name: 'Prizes', headers: ['id', 'eventId', 'tier', 'name', 'remaining', 'imageUrl', 'variants', 'sp', 'hidden', 'choose', 'perDraw', 'distinct', 'teaser'] },
   DRAWS: { name: 'Draws', headers: ['id', 'eventId', 'time', 'discordId', 'name', 'prizeId', 'tier', 'prizeName', 'reqId', 'message', 'messageAt', 'variantId', 'variantImg'] },
   LOGS: { name: 'AuditLog', headers: ['time', 'actorId', 'actorName', 'eventId', 'action', 'detail'] },
   SESSIONS: { name: 'Sessions', headers: ['jti', 'discordId', 'name', 'createdAt', 'expiresAt', 'revokedAt', 'revokedBy'] },
@@ -38,7 +38,7 @@ var DISCORD_ID_RE = /^\d{15,21}$/;
 
 // 活動外觀：每一項都是圖片網址，沒設定就用預設風格（規格見前端「外觀」頁）
 var THEME_KEYS = ['boxNet', 'ticket', 'seal', 'posterHead', 'stageBg', 'boardBg'];
-var LIMITS = { name: 60, tier: 20, prizeName: 100, description: 1000, url: 500, roleLabel: 40, reason: 200, maxRoles: 20, maxPrizes: 100, maxRemaining: 100000, maxDraws: 100, message: 40, maxVariants: 20 };
+var LIMITS = { name: 60, tier: 20, prizeName: 100, description: 1000, url: 500, roleLabel: 40, reason: 200, maxRoles: 20, maxPrizes: 100, maxRemaining: 100000, maxDraws: 100, message: 40, maxVariants: 20, maxPerDraw: 10 };
 
 // 抽完之後幾分鐘內可以留言（只有開籤畫面有留言框，這是後端的保險）
 var MESSAGE_WINDOW_MIN = 30;
