@@ -21,7 +21,7 @@ run_worker_first = ["/", "/index.html", "/api", "/api/*", "/auth/*", "/favicon.i
 [[d1_databases]]
 binding = "DB"
 database_name = "kuji"
-database_id = "TO_BE_FILLED"
+database_id = "ca24e03f-5e8e-44f6-97ce-0cfec774262d"
 migrations_dir = "migrations"
 
 [vars]
