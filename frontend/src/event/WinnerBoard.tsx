@@ -18,7 +18,7 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
     <section className="board" aria-label="中獎牆">
       <header className="section-head">
         <h2 className="section-title">中獎牆</h2>
-        <span className="section-sub">{draws.length} 人已抽</span>
+        <span className="section-sub">已抽出 {draws.length} 張</span>
       </header>
       <div className={`cork ${bgImage ? 'cork--custom' : ''}`} style={bgImage ? { backgroundImage: `url("${bgImage}")` } : undefined}>
         {!draws.length ? (

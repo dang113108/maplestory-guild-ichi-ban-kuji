@@ -23,7 +23,11 @@ export function OverviewSection({ data }: SectionProps) {
       <div className="stats">
         <Stat label="狀態" value={STATUS_LABEL[ev.status]} sub={ev.closed ? '手動關閉中' : `${fmtTime(ev.startAt)} 起`} />
         <Stat label="剩餘籤數" value={`${left} / ${total}`} sub={`${data.prizes.length} 種獎品`} />
-        <Stat label="已抽人數" value={data.draws.length} sub={data.draws[0] ? `最近 ${fmtTime(data.draws[0].time)}` : '還沒有人抽'} />
+        <Stat
+          label="已抽出"
+          value={data.draws.length}
+          sub={data.draws[0] ? `共 ${new Set(data.draws.map((x) => x.discordId)).size} 人・最近 ${fmtTime(data.draws[0].time)}` : '還沒有人抽'}
+        />
         <Stat label="外觀" value={customized ? `自訂 ${customized} 項` : '預設風格'} sub={`共 ${ASSET_SPECS.length} 個可自訂部位`} />
       </div>
 

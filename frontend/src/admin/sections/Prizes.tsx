@@ -45,7 +45,7 @@ export function PrizesSection({ data, call }: SectionProps) {
   const fairnessOk = async (what: string) => {
     if (!drawn) return true;
     return !!(await ask(
-      `已有 ${drawn} 人抽過，${what}會影響之後的機率，並公開標示。確定？`,
+      `已抽出 ${drawn} 張，${what}會影響之後的機率，並公開標示。確定？`,
       [{ label: '確定', value: true, tone: 'danger' }],
     ));
   };
@@ -67,7 +67,7 @@ export function PrizesSection({ data, call }: SectionProps) {
     >
       {drawn > 0 && (
         <p className="fair-warn" role="note">
-          <b>已有 {drawn} 人抽過。</b>現在新增、刪除或改數量會影響之後的機率，並公開標示。
+          <b>已抽出 {drawn} 張。</b>現在新增、刪除或改數量會影響之後的機率，並公開標示。
         </p>
       )}
       {data.prizes.length > 1 && (
