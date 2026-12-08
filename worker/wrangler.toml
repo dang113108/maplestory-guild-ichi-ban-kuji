@@ -1,6 +1,9 @@
 name = "kuji-img"
 main = "src/index.js"
 compatibility_date = "2025-12-01"
+# 只從自訂網域進入，不開 xxx.workers.dev 與預覽網址
+workers_dev = false
+preview_urls = false
 
 # 自訂網域：上傳與讀圖都走這裡（需先在 Cloudflare 有 common-cats-tail.fyi 這個網域）
 routes = [{ pattern = "img.common-cats-tail.fyi", custom_domain = true }]
