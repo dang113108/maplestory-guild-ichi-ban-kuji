@@ -69,3 +69,39 @@ test('HTML 注入', async (t) => {
     assert.ok(h.includes('\\u003c/script'));
   });
 });
+
+test('資料庫暫時連不上', async (t) => {
+  const w = await standardWorld();
+  const worker = (await import('../src/index.ts')).default;
+  const html = '<!doctype html><html><head><title>x</title></head><body></body></html>';
+  const ASSETS = { fetch: async () => new Response(html, { headers: { 'Content-Type': 'text/html' } }) };
+  let broken = false;
+  const DB = new Proxy(w.env.DB, {
+    get(target, k) {
+      if (broken && k === 'prepare') throw new Error('D1_ERROR: Network connection lost.');
+      const v = (target as unknown as Record<string | symbol, unknown>)[k];
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+  });
+  const env = { ...w.env, DB, ASSETS } as unknown as Parameters<typeof worker.fetch>[1];
+  const ectx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+  const get = (host: string) => worker.fetch(new Request(`https://${host}/`), env, ectx);
+
+  await t.test('space already looked up: page still opens', async () => {
+    assert.equal((await get(P_HOST)).status, 200);
+    broken = true;
+    const res = await get(P_HOST);
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /kuji-space/);
+  });
+  await t.test('no fallback: friendly auto-refresh page, API says OVERLOADED', async () => {
+    broken = true;
+    const res = await get(C_HOST);
+    assert.equal(res.status, 503);
+    const body = await res.text();
+    assert.match(body, /伺服器忙碌中/);
+    assert.match(body, /http-equiv="refresh"/);
+    const api = await worker.fetch(new Request(`https://${C_HOST}/api`, { method: 'POST', body: '{}' }), env, ectx);
+    assert.equal(((await api.json()) as { code: string }).code, 'OVERLOADED');
+  });
+});
