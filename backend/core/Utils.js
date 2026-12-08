@@ -2,13 +2,19 @@
 /* 其他工具                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * 全站寫入鎖。拿不到鎖時丟 BUSY：此時什麼都還沒寫，前端可以安全地自動重試。
+ * 鎖內的工作要盡量短（只做必要的讀寫），人多時排隊的人才不會等太久。
+ */
 function withLock_(fn, busyMessage) {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) throw apiError_('BUSY', busyMessage || '系統忙碌中，請稍後再試');
+  if (!lock.tryLock(25000)) throw apiError_('BUSY', busyMessage || '人潮擁擠，請稍後再試');
   try {
     invalidateCache_();
+    TOUCHED_EVENTS_ = [];
     var result = fn();
     SpreadsheetApp.flush();
+    TOUCHED_EVENTS_.forEach(dropEventCache_);
     return result;
   } finally {
     lock.releaseLock();

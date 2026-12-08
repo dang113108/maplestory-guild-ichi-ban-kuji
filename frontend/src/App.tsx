@@ -1,6 +1,6 @@
 import { setCurrentMe } from './lib/session';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { api, getToken, handleOAuthCallback, logoutRemote, setAuthLostHandler } from './api/client';
+import { api, getToken, handleOAuthCallback, logoutRemote, onRetryWaiting, setAuthLostHandler } from './api/client';
 import type { Me } from './types';
 import { AppUIProvider, useUI } from './ui/AppUI';
 import { Masthead } from './pages/Masthead';
@@ -65,6 +65,7 @@ function Shell() {
         {boot.kind === 'login' && <LoginPage message={boot.message} />}
         {me && <Routes me={me} route={route} />}
       </main>
+      <RetryBanner />
       <footer className="colophon">
         <span>貓尾草公會</span>
         <span className="colophon__rule" />
@@ -86,9 +87,22 @@ function Routes({ me, route }: { me: Me; route: string }) {
   if (ev) return <EventPage key={route} eventId={ev[1]} me={me} preview={!!ev[2]} />;
   const settings = route.match(/^#\/settings(?:\/(\w+))?$/);
   if (settings && me.isOwner) return <SettingsPage me={me} tab={settings[1] || 'defaults'} />;
-  if (route === '#/new' && me.isOwner) return <CreateEventPage />;
+  if (route === '#/new' && me.canCreateEvents) return <CreateEventPage />;
   if (route === '#/sessions' && me.canManageSessions) return <SessionsPage me={me} />;
   return <EventListPage me={me} />;
+}
+
+/** 人多時請求會自動排隊重試，這裡告訴使用者「不用重新整理，等一下就好」 */
+function RetryBanner() {
+  const [n, setN] = useState(0);
+  useEffect(() => onRetryWaiting(setN), []);
+  if (!n) return null;
+  return (
+    <div className="retry-banner" role="status">
+      <span className="retry-banner__dot" />
+      人潮擁擠，自動排隊中…請不要重新整理
+    </div>
+  );
 }
 
 export function Loading() {

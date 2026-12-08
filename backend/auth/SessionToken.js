@@ -8,7 +8,8 @@
  */
 function recheckMember_(user, cacheSec) {
   var cache = CacheService.getScriptCache();
-  var okKey = 'mok:' + user.jti;
+  // 短快取（抽獎用，≤ 15 秒）與長快取（管理頁用）分開存，抽獎不會吃到幾分鐘前的身分組
+  var okKey = (cacheSec > 0 && cacheSec <= 15 ? 'mokd:' : 'mok:') + user.jti;
   if (cacheSec > 0) {
     var hit = cache.get(okKey);
     if (hit) return JSON.parse(hit);

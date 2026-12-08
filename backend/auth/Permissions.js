@@ -27,6 +27,27 @@ function canManageSessions_(user) {
   return !!findRow_(SHEETS.SESSION_ADMINS, function (r) { return r.discordId === user.id; });
 }
 
+/** 能建立活動的人：擁有者，或擁有者指派的「活動建立者」（存在指令碼屬性 EVENT_CREATORS） */
+var EVENT_CREATORS_KEY = 'EVENT_CREATORS';
+
+function eventCreators_() {
+  try {
+    var a = JSON.parse(PropertiesService.getScriptProperties().getProperty(EVENT_CREATORS_KEY) || '[]');
+    return Array.isArray(a) ? a.filter(function (r) { return r && DISCORD_ID_RE.test(String(r.discordId)); }) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function canCreateEvents_(user) {
+  if (isOwner_(user)) return true;
+  return eventCreators_().some(function (r) { return r.discordId === user.id; });
+}
+
+function requireCreator_(user) {
+  if (!canCreateEvents_(user)) throw apiError_('FORBIDDEN', '你沒有建立活動的權限');
+}
+
 function requireOwner_(user) {
   if (!isOwner_(user)) throw apiError_('FORBIDDEN', '只有擁有者可以執行');
 }

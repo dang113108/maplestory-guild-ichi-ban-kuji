@@ -45,6 +45,11 @@ function doPost(e) {
     return json_({ ok: true, data: data });
   } catch (err) {
     var code = err && err.code ? err.code : 'ERROR';
+    // Google 服務本身過載（試算表逾時、呼叫次數過多等）：前端會對「重試也安全」的操作自動重試
+    if (code === 'ERROR' && /too many|timed out|temporarily unavailable|service error|try again|rate limit|exceeded/i.test(String(err && err.message))) {
+      console.warn(err && err.message);
+      return json_({ ok: false, code: 'OVERLOADED', error: '人潮擁擠，請稍後再試' });
+    }
     if (code === 'ERROR') {
       console.error(err && err.stack ? err.stack : err);
       return json_({ ok: false, code: code, error: '系統錯誤，請稍後再試' });
@@ -56,7 +61,7 @@ function doPost(e) {
 function route_(action, p, user) {
   switch (action) {
     // 一般使用者
-    case 'me': return { user: publicUser_(user), isOwner: isOwner_(user), canManageSessions: canManageSessions_(user), uploadEnabled: uploadConfigured_() };
+    case 'me': return { user: publicUser_(user), isOwner: isOwner_(user), canManageSessions: canManageSessions_(user), canCreateEvents: canCreateEvents_(user), uploadEnabled: uploadConfigured_() };
     case 'upload.ticket': return uploadTicket_(user, p.eventId ? String(p.eventId) : '', p.kind);
     case 'logout': return logoutSession_(user);
 
@@ -79,7 +84,7 @@ function route_(action, p, user) {
     case 'draws.reset': return resetDraws_(user, p.eventId, p.restock === true);
     case 'event.setClosed': return setEventClosed_(user, p.eventId, p.closed === true);
     case 'event.setRoles': return setEventRoles_(user, p.eventId, p.roles, p.showToAll);
-    case 'guild.roles': requireOwner_(user); return { roles: guildRoles_(), saved: savedRoles_() };
+    case 'guild.roles': requireCreator_(user); return { roles: guildRoles_(), saved: savedRoles_() };
     case 'roles.forget': return forgetRole_(user, p.id, p.eventId);
     case 'event.setTheme': return setEventTheme_(user, p.eventId, p.theme);
     case 'eventAdmin.save': return saveEventAdmin_(user, p);
@@ -90,6 +95,7 @@ function route_(action, p, user) {
     case 'event.create': return createEvent_(user, p);
     case 'defaultAdmin.save': return saveDefaultAdmin_(user, p);
     case 'sessionAdmin.save': return saveSessionAdmin_(user, p.discordId, p.enabled === true);
+    case 'eventCreator.save': return saveEventCreator_(user, p.discordId, p.enabled === true);
   }
   throw apiError_('BAD_REQUEST', '未知的動作');
 }

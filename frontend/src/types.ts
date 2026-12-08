@@ -12,6 +12,7 @@ export interface Me {
   user: User;
   isOwner: boolean;
   canManageSessions: boolean;
+  canCreateEvents: boolean;
   /** 後端已設定 Cloudflare 圖片上傳 */
   uploadEnabled?: boolean;
 }
@@ -138,6 +139,7 @@ export interface AdminData {
 export interface OwnerData {
   defaultAdmins: AdminEntry[];
   sessionAdmins: { discordId: string; name: string }[];
+  eventCreators: { discordId: string; name: string }[];
   users: UserRef[];
   events: { id: string; name: string }[];
   logs: LogPage;

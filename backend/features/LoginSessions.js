@@ -80,6 +80,7 @@ function logoutSession_(user) {
   cache.put('lo:' + user.jti, '1', Math.min(CONFIG.SESSION_HOURS, 6) * 3600);
   cache.remove('dtok:' + user.jti);
   cache.remove('mok:' + user.jti);
+  cache.remove('mokd:' + user.jti);
   withLock_(function () {
     var row = findRow_(SHEETS.SESSIONS, function (s) { return s.jti === user.jti; });
     if (row && !row.revokedAt) setCells_(SHEETS.SESSIONS, row._row, { revokedAt: new Date(), revokedBy: user.id });
@@ -115,6 +116,7 @@ function revokeSessions_(user, jtis, reason, extra) {
       shards[key][jti.slice(0, 16)] = exp;
       cache.remove('dtok:' + jti);
       cache.remove('mok:' + jti);
+      cache.remove('mokd:' + jti);
       if (row && !row.revokedAt) {
         setCells_(SHEETS.SESSIONS, row._row, { revokedAt: new Date(), revokedBy: user.id });
         affected.push({ jti: jti.slice(0, 8), discordId: row.discordId, name: row.name });

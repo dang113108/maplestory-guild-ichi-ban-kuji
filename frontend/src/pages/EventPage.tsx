@@ -74,6 +74,15 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       pending.current = await api<DrawResult>('event.draw', { eventId });
       return true;
     } catch (e) {
+      // 人多時：第一次其實抽成功了、只是回應沒收到，自動重送後才拿到 ALREADY_DRAWN → 把那張籤拿回來照常開
+      if (e instanceof ApiError && e.code === 'ALREADY_DRAWN') {
+        const g = await api<EventDetail>('event.get', { eventId }).catch(() => null);
+        if (g?.myDraw) {
+          const prize = g.prizes.find((p) => p.id === g.myDraw!.prizeId);
+          pending.current = { draw: g.myDraw, imageUrl: prize?.imageUrl || '', prizes: g.prizes };
+          return true;
+        }
+      }
       showError(e);
       if (e instanceof ApiError && ['ALREADY_DRAWN', 'SOLD_OUT', 'EVENT_CLOSED', 'FORBIDDEN'].includes(e.code)) load();
       return false;

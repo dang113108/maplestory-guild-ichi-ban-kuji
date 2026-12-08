@@ -38,7 +38,7 @@ export function EventListPage({ me }: { me: Me }) {
     <section className="page">
       <header className="page-head">
         <h1 className="page-title">活動一覽</h1>
-        {me.isOwner && (
+        {me.canCreateEvents && (
           <a href="#/new" className="btn btn--primary">
             建立活動
           </a>

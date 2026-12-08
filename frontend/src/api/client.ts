@@ -1,4 +1,7 @@
 import { CONFIG } from '../config';
+import { withRetry } from './retry';
+
+export { onRetryWaiting } from './retry';
 
 const TOKEN_KEY = 'kuji_session';
 const STATE_KEY = 'kuji_oauth_state';
@@ -74,7 +77,8 @@ async function post<T>(body: unknown): Promise<T> {
   } catch {
     throw new ApiError('連線失敗，請檢查網路後再試', 'NETWORK');
   }
-  const j = await res.json().catch(() => ({ ok: false, error: '伺服器回應格式錯誤', code: 'ERROR' }));
+  // Google 過載時會回 HTML 錯誤頁或 429/5xx，而不是我們的 JSON
+  const j = await res.json().catch(() => ({ ok: false, error: '人潮擁擠，請稍後再試', code: 'OVERLOADED' }));
   if (j.ok) return j.data as T;
   throw new ApiError(j.error || '發生錯誤', j.code || 'ERROR');
 }
@@ -90,7 +94,7 @@ export async function api<T = unknown>(action: string, payload: Record<string, u
     throw new ApiError('請重新登入', 'AUTH_REQUIRED');
   }
   try {
-    return await post<T>({ action, payload, token });
+    return await withRetry(action, () => post<T>({ action, payload, token }));
   } catch (e) {
     if (e instanceof ApiError && /^AUTH_/.test(e.code)) {
       rememberReturn();
@@ -149,7 +153,8 @@ export async function handleOAuthCallback(): Promise<CallbackResult> {
   if (!expected || q.get('state') !== expected) return { kind: 'error', message: '登入驗證失敗，請重新登入' };
 
   try {
-    const data = await post<{ token: string }>({ action: 'login', payload: { code: q.get('code'), redirectUri: REDIRECT_URI } });
+    // 登入人數過多（BUSY）時自動排隊重試；授權碼在被後端用掉之前都還有效
+    const data = await withRetry('login', () => post<{ token: string }>({ action: 'login', payload: { code: q.get('code'), redirectUri: REDIRECT_URI } }));
     localStorage.setItem(TOKEN_KEY, data.token);
     return { kind: 'ok' };
   } catch (e) {

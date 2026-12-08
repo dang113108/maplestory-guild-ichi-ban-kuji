@@ -12,7 +12,13 @@ function log_(user, eventId, action, detail) {
     // 試算表單格上限 50,000 字元
     detail: clip_(JSON.stringify(detail || {}), 45000),
   });
+  // 活動頁快取（見 eventPublicData_）：現在清一次，withLock_ 寫入完成（flush）後再清一次，
+  // 避免剛好有人在寫入中途讀到舊資料又放回快取
+  dropEventCache_(eventId);
+  if (eventId && TOUCHED_EVENTS_.indexOf(eventId) < 0) TOUCHED_EVENTS_.push(eventId);
 }
+
+var TOUCHED_EVENTS_ = [];
 
 var LOG_PAGE_SIZE = 100;
 

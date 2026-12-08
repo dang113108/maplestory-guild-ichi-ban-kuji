@@ -278,10 +278,10 @@ function rememberRoles_(roles) {
   PropertiesService.getScriptProperties().setProperty(SAVED_ROLES_KEY, JSON.stringify(list.slice(-50)));
 }
 
-/** 從記住的清單移除（不影響已設定的活動）；擁有者，或該活動有權限管理的人 */
+/** 從記住的清單移除（不影響已設定的活動）；能建立活動的人，或該活動有權限管理的人 */
 function forgetRole_(user, id, eventId) {
   id = String(id || '');
-  if (!isOwner_(user)) requirePerm_(user, String(eventId || ''), 'access');
+  if (!canCreateEvents_(user)) requirePerm_(user, String(eventId || ''), 'access');
   return withLock_(function () {
     var list = savedRoles_();
     var gone = list.filter(function (x) { return x.id === id; })[0];

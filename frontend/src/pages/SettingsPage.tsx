@@ -9,9 +9,10 @@ import { AdminEditor } from '../admin/AdminEditor';
 import { LogTable } from '../admin/LogTable';
 import { LOG_GROUPS } from '../lib/logText';
 
-type Tab = 'defaults' | 'sessionAdmins' | 'logs';
+type Tab = 'defaults' | 'creators' | 'sessionAdmins' | 'logs';
 const TABS: { key: Tab; label: string; group: string }[] = [
   { key: 'defaults', label: '預設管理員', group: '權限' },
+  { key: 'creators', label: '活動建立者', group: '權限' },
   { key: 'sessionAdmins', label: '登入管理員', group: '權限' },
   { key: 'logs', label: '全部紀錄', group: '紀錄' },
 ];
@@ -49,6 +50,7 @@ export function SettingsPage({ me, tab }: { me: Me; tab: string }) {
           />
         </Panel>
       )}
+      {active.key === 'creators' && <EventCreators d={d} me={me} onData={setD} />}
       {active.key === 'sessionAdmins' && <SessionAdmins d={d} me={me} onData={setD} />}
       {active.key === 'logs' && <OwnerLogs d={d} />}
     </Workspace>
@@ -56,17 +58,52 @@ export function SettingsPage({ me, tab }: { me: Me; tab: string }) {
 }
 
 function SessionAdmins({ d, me, onData }: { d: OwnerData; me: Me; onData: (d: OwnerData) => void }) {
+  return <PeoplePanel title="登入管理員" desc="可撤銷擁有者以外的登入。" list={d.sessionAdmins} action="sessionAdmin.save" d={d} me={me} onData={onData} />;
+}
+
+function EventCreators({ d, me, onData }: { d: OwnerData; me: Me; onData: (d: OwnerData) => void }) {
+  return (
+    <PeoplePanel
+      title="活動建立者"
+      desc="可以建立活動。建立後自動成為該活動的管理員（獎項＋權限），其他活動不受影響。"
+      list={d.eventCreators}
+      action="eventCreator.save"
+      d={d}
+      me={me}
+      onData={onData}
+    />
+  );
+}
+
+/** 全站名單（登入管理員、活動建立者）：擁有者固定在內，其他人由擁有者新增／移除 */
+function PeoplePanel({
+  title,
+  desc,
+  list,
+  action,
+  d,
+  me,
+  onData,
+}: {
+  title: string;
+  desc: string;
+  list: { discordId: string; name: string }[];
+  action: string;
+  d: OwnerData;
+  me: Me;
+  onData: (d: OwnerData) => void;
+}) {
   const { ask, toast } = useUI();
   const [pick, setPick] = useState('');
   const [busy, run] = useBusy();
-  const listed = new Set(d.sessionAdmins.map((a) => a.discordId));
+  const listed = new Set(list.map((a) => a.discordId));
   const cands = d.users.filter((u) => !listed.has(u.discordId) && u.discordId !== me.user.id);
   const save = async (discordId: string, enabled: boolean) => {
-    onData(await api<OwnerData>('sessionAdmin.save', { discordId, enabled }));
-    toast('已更新登入管理員');
+    onData(await api<OwnerData>(action, { discordId, enabled }));
+    toast(`已更新${title}`);
   };
   return (
-    <Panel title="登入管理員" desc="可撤銷擁有者以外的登入。">
+    <Panel title={title} desc={desc}>
       <ul className="role-list">
         <li>
           <span>
@@ -74,7 +111,7 @@ function SessionAdmins({ d, me, onData }: { d: OwnerData; me: Me; onData: (d: Ow
           </span>
           <span className="muted small">固定</span>
         </li>
-        {d.sessionAdmins.map((a) => (
+        {list.map((a) => (
           <li key={a.discordId}>
             <span>
               {a.name || a.discordId} <span className="muted small">{a.discordId}</span>
@@ -83,7 +120,7 @@ function SessionAdmins({ d, me, onData }: { d: OwnerData; me: Me; onData: (d: Ow
               small
               tone="danger"
               onClick={async () => {
-                if (await ask(`確定移除「${a.name}」的登入管理權限？`, [{ label: '移除', value: true, tone: 'danger' }])) await save(a.discordId, false);
+                if (await ask(`確定把「${a.name}」從${title}移除？`, [{ label: '移除', value: true, tone: 'danger' }])) await save(a.discordId, false);
               }}
             >
               移除

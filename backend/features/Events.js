@@ -67,24 +67,64 @@ function getEvent_(user, eventId) {
   if (!canSeeEvent_(user, ev, hasRole)) throw apiError_('FORBIDDEN', '你沒有參加這個活動的資格');
   // 尚未開始：管理員以外不能進入。已結束／已關閉：可唯讀查看結果與公開紀錄（不能抽，抽獎另有檢查）
   if (!perms.any && status === 'upcoming') throw apiError_('EVENT_CLOSED', statusMessage_(status));
-  var myDraw = findRow_(SHEETS.DRAWS, function (d) { return d.eventId === ev.id && d.discordId === user.id; });
+  var pub = eventPublicData_(ev.id);
+  var myDraw = pub.byUser[user.id] || null;
   return {
     event: publicEvent_(ev, status),
-    prizes: prizeSummary_(ev.id),
-    admins: listEventAdmins_(ev.id),
-    myDraw: myDraw ? serializeDraw_(myDraw) : null,
+    prizes: pub.prizes,
+    admins: pub.admins,
+    myDraw: myDraw,
     canDraw: status === 'open' && hasRole && !myDraw,
     hasRole: hasRole,
     // 沒資格時告訴他需要哪些身分組（只給名稱）
     requiredRoles: hasRole ? [] : parseRoles_(ev.allowedRoles).map(function (r) { return r.label; }),
     perms: { prize: perms.prize, access: perms.access },
-    publicLog: publicLog_(ev.id, 0),
-    // 公開每個人的抽獎結果（不含 Discord ID）
-    publicDraws: readRows_(SHEETS.DRAWS)
-      .filter(function (d) { return d.eventId === ev.id; })
-      .map(function (d) { return { time: iso_(d.time), name: d.name, tier: d.tier, prizeName: d.prizeName }; })
-      .reverse(),
+    publicLog: pub.publicLog,
+    publicDraws: pub.publicDraws,
   };
+}
+
+/*
+ * 活動頁裡「每個人都一樣」的部分（獎品、管理員、中獎牆、公開紀錄）先算好放進快取。
+ * 人多時大家同時開活動頁，不必每次都讀整張抽獎紀錄與 log 表，也減少和抽獎搶試算表的時間。
+ * 任何寫入都會經過 log_()，由它清掉該活動的快取，所以抽完、改完馬上看得到。
+ */
+var EVENT_PUB_TTL = 30;
+
+function eventPubKey_(eventId) {
+  return 'evpub:' + eventId;
+}
+
+function eventPublicData_(eventId) {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get(eventPubKey_(eventId));
+  if (hit) {
+    try { return JSON.parse(hit); } catch (e) { /* 重算 */ }
+  }
+  var byUser = {};
+  var publicDraws = [];
+  readRows_(SHEETS.DRAWS).forEach(function (d) {
+    if (d.eventId !== eventId) return;
+    byUser[d.discordId] = serializeDraw_(d);
+    publicDraws.push({ time: iso_(d.time), name: d.name, tier: d.tier, prizeName: d.prizeName });
+  });
+  var data = {
+    prizes: prizeSummary_(eventId),
+    admins: listEventAdmins_(eventId),
+    publicLog: publicLog_(eventId, 0),
+    // 公開每個人的抽獎結果（不含 Discord ID）
+    publicDraws: publicDraws.reverse(),
+    byUser: byUser, // 只用來找「我的籤」，不會回傳給前端
+  };
+  var json = JSON.stringify(data);
+  if (json.length < 90000) {
+    try { cache.put(eventPubKey_(eventId), json, EVENT_PUB_TTL); } catch (e) { /* 太大就不快取 */ }
+  }
+  return data;
+}
+
+function dropEventCache_(eventId) {
+  if (eventId) CacheService.getScriptCache().remove(eventPubKey_(eventId));
 }
 
 /** 公開的公平性變更紀錄（所有參加者可見）：分頁、可翻到最舊，detail 會移除 Discord ID 與身分組 ID */
@@ -135,7 +175,11 @@ function drawEvent_(user, eventId) {
   rateLimit_('draw:' + user.id, 1, RATE.drawCooldownSec, '請稍等幾秒再試');
 
   // 用 Discord 即時重新檢查身分組（避免登入後被移除身分組仍能抽）
-  if (!hasEventRole_(recheckMember_(user, 0), ev)) throw apiError_('FORBIDDEN', '你目前沒有參加這個活動所需的身分組');
+  // 快取 15 秒：人多排隊自動重試時，不必每次都再問 Discord（避免被 Discord 限流）
+  if (!hasEventRole_(recheckMember_(user, 15), ev)) throw apiError_('FORBIDDEN', '你目前沒有參加這個活動所需的身分組');
+
+  // 被刪過幾次（重抽紀錄用）：要讀整張 log 表，放在鎖外面，不拖慢排隊中的其他人
+  var deletes = countDrawDeletes_(ev.id, user.id);
 
   return withLock_(function () {
     // 取得鎖之後重新讀取，確保活動狀態與庫存是最新的
@@ -143,7 +187,8 @@ function drawEvent_(user, eventId) {
     var fresh = requireEvent_(eventId);
     var status = eventStatus_(fresh, Date.now());
     if (status !== 'open') throw apiError_('EVENT_CLOSED', statusMessage_(status));
-    if (findRow_(SHEETS.DRAWS, function (d) { return d.eventId === fresh.id && d.discordId === user.id; })) {
+    var drawRows = readRows_(SHEETS.DRAWS);
+    if (drawRows.some(function (d) { return d.eventId === fresh.id && d.discordId === user.id; })) {
       throw apiError_('ALREADY_DRAWN', '你已經抽過這個活動了');
     }
 
@@ -174,12 +219,12 @@ function drawEvent_(user, eventId) {
     };
     appendObject_(SHEETS.DRAWS, record);
     log_(user, fresh.id, 'draw', { drawId: record.id, prizeId: picked.id, tier: picked.tier, prizeName: picked.name, poolBefore: pool });
-    var deletes = countDrawDeletes_(fresh.id, user.id);
     if (deletes > 0) log_(user, fresh.id, 'draw.redo', { name: user.name, tier: picked.tier, prizeName: picked.name, times: deletes });
 
-    // 用鎖內已讀到的獎品資料算回傳值（Draws 因剛寫入需要重讀一次）
+    // 用鎖內已讀到的資料算回傳值（剛寫入的這一筆自己加上，不再重讀整張表）
     var drawn = {};
-    readRows_(SHEETS.DRAWS).forEach(function (d) { if (d.eventId === fresh.id) drawn[d.prizeId] = (drawn[d.prizeId] || 0) + 1; });
+    drawRows.forEach(function (d) { if (d.eventId === fresh.id) drawn[d.prizeId] = (drawn[d.prizeId] || 0) + 1; });
+    drawn[picked.id] = (drawn[picked.id] || 0) + 1;
     return {
       draw: serializeDraw_(record),
       imageUrl: picked.imageUrl || '',
@@ -188,7 +233,7 @@ function drawEvent_(user, eventId) {
         return { id: p.id, tier: p.tier, name: p.name, remaining: rem, total: rem + (drawn[p.id] || 0), imageUrl: p.imageUrl || '' };
       }),
     };
-  }, '抽獎人數眾多，請稍後再試');
+  }, '抽獎人數眾多，排隊中');
 }
 
 function statusMessage_(status) {

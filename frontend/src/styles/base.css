@@ -266,6 +266,46 @@ textarea {
   background: var(--ink-2);
 }
 
+/* ---------------- 人多排隊中 ---------------- */
+
+.retry-banner {
+  position: fixed;
+  z-index: 300; /* 開籤畫面之上 */
+  left: 50%;
+  top: 14px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  background: var(--mustard);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-weight: 800;
+  font-size: 14px;
+  white-space: nowrap;
+  animation: retry-in 0.25s ease-out both;
+}
+.retry-banner__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--vermilion);
+  animation: retry-blink 1s ease-in-out infinite;
+}
+@keyframes retry-in {
+  from {
+    opacity: 0;
+    translate: -50% -10px;
+  }
+}
+@keyframes retry-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
 /* ---------------- 載入中 ---------------- */
 
 .loading {

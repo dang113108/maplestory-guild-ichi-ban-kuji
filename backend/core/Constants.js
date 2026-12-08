@@ -22,7 +22,7 @@ var RATE = { loginPerMinute: 60, userPerMinute: 60, drawCooldownSec: 3 };
 var ADMIN_MUTATIONS = [
   'event.update', 'prize.save', 'prize.delete', 'prize.reorder', 'draw.delete', 'draws.reset',
   'event.setClosed', 'event.setRoles', 'event.setTheme', 'eventAdmin.save', 'event.create', 'defaultAdmin.save',
-  'sessions.revoke', 'sessions.revokeUser', 'sessionAdmin.save', 'roles.forget',
+  'sessions.revoke', 'sessions.revokeUser', 'sessionAdmin.save', 'roles.forget', 'eventCreator.save',
 ];
 
 // 公開給所有參加者看的「公平性相關」變更紀錄

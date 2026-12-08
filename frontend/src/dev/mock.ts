@@ -61,7 +61,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 250));
   switch (action) {
     case 'me':
-      return { user: ME, isOwner: true, canManageSessions: true, uploadEnabled: true };
+      return { user: ME, isOwner: true, canManageSessions: true, canCreateEvents: true, uploadEnabled: true };
     case 'upload.ticket': {
       // 本機 wrangler dev 的 Worker（.dev.vars 的 UPLOAD_SECRET）
       const body = b64url(JSON.stringify({ v: 1, e: p.eventId || '_new', k: p.kind, u: ME.id, exp: Math.floor(Date.now() / 1000) + 600, n: String(Math.random()) }));
@@ -128,7 +128,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
       return adminData();
     }
     case 'owner.data':
-      return { defaultAdmins: admins.slice(1), sessionAdmins: [], users, events: [{ id: 'ev1', name: event().name }], logs };
+      return { defaultAdmins: admins.slice(1), sessionAdmins: [], eventCreators: [], users, events: [{ id: 'ev1', name: event().name }], logs };
     case 'logs.list':
     case 'event.publicLog':
       return logs;
