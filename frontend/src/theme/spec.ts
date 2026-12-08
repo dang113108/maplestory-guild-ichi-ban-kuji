@@ -222,7 +222,7 @@ export interface PromptCtx {
 
 const COLLAB = '這是「貓尾草公會 × 新楓之谷：經典版」的聯名抽獎活動';
 const ART =
-  '畫風：新楓之谷：經典版的 2D 遊戲美術（懷舊、Q 版角色比例、乾淨描邊），可用楓葉、菇菇寶貝、嫩寶、史萊姆等經典元素。畫面文字一律用繁體中文。';
+  '畫風：新楓之谷：經典版的 2D 遊戲美術（懷舊、Q 版角色比例、乾淨描邊），可用楓葉、菇菇寶貝、嫩寶、史萊姆等經典元素。畫面文字一律用繁體中文（「貓」不可寫成「猫」）。';
 
 const WINDOW_ON =
   '正面中間（範本虛線框）是透明窗：請把這個區域整塊填滿純綠色 #00FF00，不要漸層、陰影、圖案或文字；' +
@@ -258,14 +258,16 @@ export const COVER_SPEC = {
 };
 
 export function coverPrompt(ctx: PromptCtx): string {
+  const name = ctx.eventName || '公會活動';
+  // 只列出要印在海報上的字；版面要求另外講，避免 AI 把說明文字也畫上去
+  const texts = [`大標題「${name}」`, '副標「貓尾草 × 新楓之谷：經典版」'];
+  if (ctx.period) texts.push(`「活動期間 ${ctx.period}」`);
+  if (ctx.prizes?.length) texts.push('獎品一覽：' + ctx.prizes.map((p) => `「${p.tier} ${p.name}」`).join(''));
   const body =
-    `設計「${ctx.eventName || '公會活動'}」的活動主視覺海報，尺寸 900×1200 像素，直式 3:4。` +
-    '這張海報就是活動的門面，資訊都放在海報裡：' +
-    `最醒目的大標題「${ctx.eventName || '公會活動'}」、副標「貓尾草 × 新楓之谷：經典版」` +
-    (ctx.period ? `、活動期間「${ctx.period}」` : '') +
-    (ctx.prizes?.length ? '、各賞獎品一覽（賞別要清楚標示）' : '') +
-    '。文字與主體集中在中間 85% 範圍，縮成小圖時標題仍清楚可讀。';
-  return assemble(body, ctx, ctx.prizes || []);
+    `設計「${name}」的活動主視覺海報，直式 3:4（900×1200）。` +
+    `海報上只出現這些文字：${texts.join('；')}。除此之外不要有其他文字。` +
+    '大標題最大最醒目；標題與主體放在畫面中央，縮成小圖也看得清楚。';
+  return assemble(body, ctx, []);
 }
 
 export function prizePrompt(ctx: PromptCtx, prize: PrizeRef): string {
