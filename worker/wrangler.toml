@@ -22,7 +22,7 @@ tag = "v1"
 new_sqlite_classes = ["Quota"]
 
 [vars]
-ALLOWED_ORIGINS = "https://kuji.common-cats-tail.fyi"
+ALLOWED_ORIGINS = "https://kuji.common-cats-tail.fyi,https://penguin.common-cats-tail.fyi"
 PUBLIC_BASE = "https://img.common-cats-tail.fyi"
 # 硬上限：確保永遠在 R2 免費額度內（免費 10 GB；這裡只用一半）
 MAX_TOTAL_BYTES = "5368709120"
