@@ -793,7 +793,269 @@
 }
 .cork__more {
   text-align: center;
-  margin-top: 20px;
+  margin-top: 16px;
+}
+/* 篩選選單 */
+/* 手機上搜尋框放不下時換到下一行 */
+.board .section-head {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+/* 搜尋抽獎者：跟按鈕同款（米白底、墨線框、硬陰影） */
+.board__search {
+  position: relative;
+  align-self: center;
+  width: min(240px, 100%);
+  margin-left: auto;
+}
+/* 選擇器要夠具體，才蓋得過全站 input:not([type='checkbox']) 的樣式 */
+.board .board__search input[type='search'] {
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 30px 4px 30px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: #fffaf0;
+  box-shadow: 2px 2px 0 var(--ink);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 13px;
+  color: var(--ink);
+}
+.board__search input::placeholder {
+  color: var(--ink-3);
+  font-weight: 700;
+}
+.board__search input::-webkit-search-cancel-button {
+  display: none;
+}
+.board .board__search input[type='search']:focus-visible {
+  outline: 3px solid var(--mustard);
+  outline-offset: 2px;
+}
+/* 篩選中：搜尋框變成芥末黃，提醒現在只看部分的人 */
+.board .board__search.is-on input[type='search'] {
+  background: #f6dc8a;
+}
+.board__search-icon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.board__search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--ink);
+  cursor: pointer;
+}
+.board__people {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: #fffaf0;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.board__people button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.board__people button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board__people button small {
+  flex: none;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.board__people button.is-hi {
+  background: #f6dc8a;
+}/* 頭獎的籤大一號 */
+.cork__group.is-first .cork__list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 18px 16px;
+}
+.cork__group.is-first .wticket__paper {
+  --tear: 52px;
+  min-height: 86px;
+}
+.cork__group.is-first .wticket__main {
+  gap: 10px;
+  padding: 10px;
+}
+.cork__group.is-first .wticket__badge {
+  width: 44px;
+}
+.cork__group.is-first .wticket__mark {
+  font-size: 22px;
+}
+.cork__group.is-first .wticket__name {
+  font-size: 16px;
+}
+.cork__group.is-first .wticket__prize {
+  font-size: 13px;
+}
+.cork__group.is-first .wticket__date {
+  font-size: 11px;
+}
+/* 頭獎、二獎以外的籤小一號 */
+.cork__group:not(.is-first):not(.is-second) .cork__list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 176px), 1fr));
+  gap: 14px 12px;
+}
+.cork__group:not(.is-first):not(.is-second) .wticket__paper {
+  --tear: 40px;
+  min-height: 62px;
+}
+.cork__group:not(.is-first):not(.is-second) .wticket__main {
+  gap: 6px;
+  padding: 6px;
+}
+.cork__group:not(.is-first):not(.is-second) .wticket__badge {
+  width: 30px;
+}
+.cork__group:not(.is-first):not(.is-second) .wticket__name {
+  font-size: 13px;
+}
+.cork__group:not(.is-first):not(.is-second) .wticket__prize {
+  font-size: 11px;
+}
+/* 「你」章不要蓋到名字 */
+.wticket.is-mine .wticket__name {
+  padding-right: 22px;
+}
+/* 依賞分區：每一區頂端是一張釘在軟木板上的標籤條 */
+.cork__group + .cork__group {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 2px dashed rgba(59, 38, 20, 0.35);
+}
+.cork__label {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0 0 16px;
+  padding: 6px 14px 6px 8px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  background-image: var(--grain);
+  box-shadow: 3px 3px 0 var(--ink);
+  rotate: -1deg;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 15px;
+  line-height: 1.2;
+}
+.cork__badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  font-family: var(--mark);
+  font-weight: 400;
+  font-size: 15px;
+  color: #fff8ec;
+}
+.cork__tier {
+  flex: none;
+}
+.cork__pname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cork__count {
+  flex: none;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border: 1.5px solid var(--ink);
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.cork__group.is-first .cork__label {
+  background: linear-gradient(135deg, #fff1b8 0%, #f3c64a 38%, #fbe39a 55%, #d9a521 100%);
+  font-size: 17px;
+}
+.cork__group.is-second .cork__label {
+  background: linear-gradient(135deg, #fbfbfd 0%, #cfd3db 40%, #eef0f4 58%, #a9afba 100%);
+}
+/* 還沒人抽到的賞：標籤照常，下面一個虛線空位 */
+.cork__vacant {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 10px;
+  min-width: min(100%, 210px);
+  min-height: 62px;
+  padding: 8px 16px 8px 10px;
+  border: 2px dashed rgba(255, 248, 236, 0.85);
+  border-radius: var(--radius);
+  background: rgba(33, 26, 20, 0.28);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: #fff8ec;
+}
+.cork__vacant-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  aspect-ratio: 3 / 4;
+  border: 2px dashed currentColor;
+  font-family: var(--mark);
+  font-weight: 400;
+  font-size: 15px;
+  background: rgba(255, 248, 236, 0.85);
+}
+.cork__group.is-first .cork__vacant {
+  border-color: #f3c64a;
+  color: #fbe39a;
 }
 /* 中獎的籤：和活動一覽的票根同款，右側是撕線票根 */
 .wticket {

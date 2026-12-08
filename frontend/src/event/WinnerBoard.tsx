@@ -1,84 +1,208 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import type { Draw, Prize } from '../types';
 import { fmtTime, hash01, tierColor, tierMark } from '../lib/format';
 
-const PAGE = 30;
+/** 每一區一開始顯示幾張，多的按「再顯示」 */
+const PAGE = 12;
 
-/** 中獎牆：軟木板上用圖釘釘著每個人的籤 */
+type Group = { key: string; idx: number; tier: string; name: string; items: { d: Draw; no: number }[] };
+
+/**
+ * 中獎牆：像店頭的「當選者一覽」，同一個賞的籤貼在同一區（照獎品順序，A 賞在最上面）。
+ * 區內新的在前；已刪除的獎品抽到的籤放在最後一區。
+ */
 export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: { draws: Draw[]; prizes: Prize[]; myName: string; highlightTime?: string; bgImage?: string }) {
-  const [limit, setLimit] = useState(PAGE);
+  const [limits, setLimits] = useState<Record<string, number>>({});
+  // 篩選：q 是搜尋字；exact = 從清單點選的人（名字完全相同才算），否則名字包含 q 就算
+  const [filter, setFilter] = useState({ q: '', exact: false });
+  const needle = filter.q.trim().toLowerCase();
+  const match = (name: string) => !needle || (filter.exact ? name === filter.q : name.toLowerCase().includes(needle));
   const tierIndex = (d: Draw) => {
     const i = prizes.findIndex((p) => p.tier === d.tier && p.name === d.prizeName);
     return i >= 0 ? i : prizes.findIndex((p) => p.tier === d.tier);
   };
-  const shown = draws.slice(0, limit);
+
+  const groups: Group[] = prizes.map((p, i) => ({ key: p.id, idx: i, tier: p.tier, name: p.name, items: [] }));
+  const other: Group = { key: '_other', idx: -1, tier: '其他', name: '已移除的獎品', items: [] };
+  // 選單：抽過的人，抽最多的在前
+  const people = [...draws.reduce((m, d) => m.set(d.name, (m.get(d.name) || 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
+  let hits = 0;
+  draws.forEach((d, i) => {
+    if (!match(d.name)) return;
+    hits++;
+    const idx = tierIndex(d);
+    (idx >= 0 ? groups[idx] : other).items.push({ d, no: draws.length - i });
+  });
+  if (other.items.length) groups.push(other);
 
   return (
     <section className="board" aria-label="中獎牆">
       <header className="section-head">
         <h2 className="section-title">中獎牆</h2>
         <span className="section-sub">已抽出 {draws.length} 張</span>
+        {people.length > 1 && <PeopleSearch people={people} myName={myName} filter={filter} onChange={setFilter} />}
       </header>
       <div className={`cork ${bgImage ? 'cork--custom' : ''}`} style={bgImage ? { backgroundImage: `url("${bgImage}")` } : undefined}>
         {!draws.length ? (
           <p className="cork__empty">還沒有人抽獎，第一張籤等你來貼</p>
+        ) : needle && !hits ? (
+          <p className="cork__empty">找不到「{filter.q.trim()}」抽到的籤</p>
         ) : (
-          <ul className="cork__list">
-            {shown.map((d, i) => {
-              const key = d.time + d.name;
-              const h = hash01(key);
-              const idx = tierIndex(d);
-              const color = idx >= 0 ? tierColor(idx) : 'var(--ink)';
-              const mine = d.name === myName;
-              const fresh = highlightTime === d.time && mine;
-              const tilt = (h - 0.5) * 4;
-              // 一獎（獎品清單第一項）金色、二獎銀色；獎品種類太少時不分（只有一種＝沒有大小，只有兩種＝第二種就是最小獎）
-              const rank = idx === 0 && prizes.length > 1 ? 'is-first' : idx === 1 && prizes.length > 2 ? 'is-second' : '';
-              return (
-                <motion.li
-                  key={key}
-                  className={`wticket ${mine ? 'is-mine' : ''} ${rank}`}
-                  style={{ rotate: tilt }}
-                  initial={fresh ? { scale: 1.5, y: -80, opacity: 0, rotate: -12 } : false}
-                  animate={{ scale: 1, y: 0, opacity: 1, rotate: tilt }}
-                  transition={{ type: 'spring', stiffness: 260, damping: 16, delay: fresh ? 0.2 : 0 }}
-                >
-                  <span className="wticket__pin" style={rank ? undefined : { backgroundColor: ['#c8372d', '#23395b', '#d9a521'][Math.floor(h * 3)] }} />
-                  {rank && <span className="wticket__ribbon">{rank === 'is-first' ? '頭獎' : '二獎'}</span>}
-                  <div className="wticket__paper">
-                    <div className="wticket__main">
-                      <span className="wticket__badge" style={{ backgroundColor: color }}>
-                        <span className="wticket__mark">{tierMark(d.tier)}</span>
-                      </span>
-                      <span className="wticket__info">
-                        {mine && <span className="stamp stamp--open wticket__you">你</span>}
-                        <span className="wticket__name">{d.name}</span>
-                        <span className="wticket__prize">{d.prizeName}</span>
-                        <span className="wticket__date">{fmtTime(d.time)}</span>
-                      </span>
-                    </div>
-                    <div className="wticket__tear">
-                      <span className="wticket__no">No.{String(draws.length - i).padStart(3, '0')}</span>
-                      {/* 直書：去掉空白，超過兩個字縮小，避免折成兩行（折行會跑到左邊，看起來像「賞 A」） */}
-                      <b className={`wticket__tier ${d.tier.replace(/\s+/g, '').length > 2 ? 'is-long' : ''}`} style={{ color }} title={d.tier}>
-                        {d.tier.replace(/\s+/g, '')}
-                      </b>
-                    </div>
+          // 篩選時只列出這個人有抽到的賞
+          groups
+            .filter((g) => !needle || g.items.length)
+            .map((g) => {
+            const color = g.idx >= 0 ? tierColor(g.idx) : 'var(--ink)';
+            // 一獎（獎品清單第一項）金色、二獎銀色；獎品種類太少時不分（只有一種＝沒有大小，只有兩種＝第二種就是最小獎）
+            const rank = g.idx === 0 && prizes.length > 1 ? 'is-first' : g.idx === 1 && prizes.length > 2 ? 'is-second' : '';
+            const limit = limits[g.key] || PAGE;
+            const shown = g.items.slice(0, limit);
+            return (
+              <section key={g.key} className={`cork__group ${rank} ${g.items.length ? '' : 'is-empty'}`} aria-label={`${g.tier} ${g.name}`}>
+                <h3 className="cork__label">
+                  <span className="cork__badge" style={{ backgroundColor: color }}>
+                    {g.idx >= 0 ? tierMark(g.tier) : '?'}
+                  </span>
+                  <span className="cork__tier">{g.tier}</span>
+                  <span className="cork__pname">{g.name}</span>
+                  {g.items.length > 0 && <span className="cork__count">{g.items.length} 張</span>}
+                </h3>
+                {/* 還沒人抽到：留一個虛線空位，像獎單上還空著的格子 */}
+                {!g.items.length && (
+                  <div className="cork__vacant">
+                    <span className="cork__vacant-mark" style={{ color }}>
+                      {g.idx >= 0 ? tierMark(g.tier) : '?'}
+                    </span>
+                    還沒有人抽到
                   </div>
-                </motion.li>
-              );
-            })}
-          </ul>
-        )}
-        {draws.length > limit && (
-          <div className="cork__more">
-            <button className="btn btn--small" onClick={() => setLimit((l) => l + PAGE)}>
-              再顯示 {Math.min(PAGE, draws.length - limit)} 張
-            </button>
-          </div>
+                )}
+                {g.items.length > 0 && (
+                  <ul className="cork__list">
+                    {shown.map(({ d, no }) => {
+                      const key = d.time + d.name;
+                      const h = hash01(key);
+                      const mine = d.name === myName;
+                      const fresh = highlightTime === d.time && mine;
+                      const tilt = (h - 0.5) * 4;
+                      return (
+                        <motion.li
+                          key={key}
+                          className={`wticket ${mine ? 'is-mine' : ''} ${rank}`}
+                          style={{ rotate: tilt }}
+                          initial={fresh ? { scale: 1.5, y: -80, opacity: 0, rotate: -12 } : false}
+                          animate={{ scale: 1, y: 0, opacity: 1, rotate: tilt }}
+                          transition={{ type: 'spring', stiffness: 260, damping: 16, delay: fresh ? 0.2 : 0 }}
+                        >
+                          <span className="wticket__pin" style={rank ? undefined : { backgroundColor: ['#c8372d', '#23395b', '#d9a521'][Math.floor(h * 3)] }} />
+                          <div className="wticket__paper">
+                            <div className="wticket__main">
+                              <span className="wticket__badge" style={{ backgroundColor: color }}>
+                                <span className="wticket__mark">{tierMark(d.tier)}</span>
+                              </span>
+                              <span className="wticket__info">
+                                {mine && <span className="stamp stamp--open wticket__you">你</span>}
+                                <span className="wticket__name">{d.name}</span>
+                                <span className="wticket__prize">{d.prizeName}</span>
+                                <span className="wticket__date">{fmtTime(d.time)}</span>
+                              </span>
+                            </div>
+                            <div className="wticket__tear">
+                              <span className="wticket__no">No.{String(no).padStart(3, '0')}</span>
+                              {/* 直書：去掉空白，超過兩個字縮小，避免折成兩行（折行會跑到左邊，看起來像「賞 A」） */}
+                              <b className={`wticket__tier ${d.tier.replace(/\s+/g, '').length > 2 ? 'is-long' : ''}`} style={{ color }} title={d.tier}>
+                                {d.tier.replace(/\s+/g, '')}
+                              </b>
+                            </div>
+                          </div>
+                        </motion.li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {g.items.length > limit && (
+                  <div className="cork__more">
+                    <button className="btn btn--small" onClick={() => setLimits((l) => ({ ...l, [g.key]: limit + PAGE }))}>
+                      再顯示 {Math.min(PAGE, g.items.length - limit)} 張
+                    </button>
+                  </div>
+                )}
+              </section>
+            );
+          })
         )}
       </div>
     </section>
+  );
+}
+
+type Filter = { q: string; exact: boolean };
+
+/** 搜尋抽獎者：打字即時篩選（名字包含即可），下拉清單點選＝只看這個人 */
+function PeopleSearch({ people, myName, filter, onChange }: { people: [string, number][]; myName: string; filter: Filter; onChange: (f: Filter) => void }) {
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const needle = filter.q.trim().toLowerCase();
+  const iDrew = people.some(([n]) => n === myName);
+  // 清單：沒打字時「只看我」放最前面；有打字時列出名字包含它的人
+  const list: { label: string; name: string; count: number }[] = [
+    ...(iDrew && !needle ? [{ label: '只看我', name: myName, count: people.find(([n]) => n === myName)?.[1] || 0 }] : []),
+    ...people.filter(([n]) => !needle || n.toLowerCase().includes(needle)).map(([n, c]) => ({ label: n, name: n, count: c })),
+  ].slice(0, 30);
+  const pick = (name: string) => {
+    onChange({ q: name, exact: true });
+    setOpen(false);
+  };
+
+  return (
+    <div
+      className={`board__search ${filter.q ? 'is-on' : ''}`}
+      ref={box}
+      onBlur={(e) => !box.current?.contains(e.relatedTarget as Node) && setOpen(false)}
+    >
+      <span className="board__search-icon" aria-hidden="true">
+        ⌕
+      </span>
+      <input
+        type="search"
+        value={filter.q}
+        placeholder="搜尋抽獎者"
+        aria-label="搜尋抽獎者"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="board-people"
+        autoComplete="off"
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          onChange({ q: e.target.value, exact: false });
+          setOpen(true);
+          setHi(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') (e.preventDefault(), setOpen(true), setHi((h) => Math.min(h + 1, list.length - 1)));
+          else if (e.key === 'ArrowUp') (e.preventDefault(), setHi((h) => Math.max(h - 1, 0)));
+          else if (e.key === 'Enter' && open && list[hi]) (e.preventDefault(), pick(list[hi].name));
+          else if (e.key === 'Escape') setOpen(false);
+        }}
+      />
+      {filter.q && (
+        <button type="button" className="board__search-clear" aria-label="清除搜尋" onClick={() => onChange({ q: '', exact: false })}>
+          ✕
+        </button>
+      )}
+      {open && list.length > 0 && (
+        <ul className="board__people" id="board-people" role="listbox">
+          {list.map((x, i) => (
+            <li key={x.label + i} role="option" aria-selected={i === hi}>
+              <button type="button" className={i === hi ? 'is-hi' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(x.name)} onMouseEnter={() => setHi(i)}>
+                <span>{x.label}</span>
+                <small>{x.count} 張</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
