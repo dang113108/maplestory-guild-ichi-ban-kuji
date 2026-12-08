@@ -7,6 +7,7 @@ import { useUI } from '../ui/AppUI';
 import { PermTag, StatusStamp } from '../ui/controls';
 import { Loading } from '../App';
 import { PrizePoster } from '../event/PrizePoster';
+import { ZoomImg } from '../ui/ZoomImg';
 import { WinnerBoard } from '../event/WinnerBoard';
 import { PublicLog } from '../event/PublicLog';
 import { TicketReveal } from '../event/TicketReveal';
@@ -158,7 +159,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       </div>
 
       <header className="hero">
-        {cover && <img className="hero__cover" src={cover} alt="" />}
+        {cover && <ZoomImg className="hero__cover" src={cover} alt={`${ev.name} 海報`} />}
         <div className="hero__text">
           <StatusStamp status={ev.status} />
           <h1 className="hero__title">{ev.name}</h1>

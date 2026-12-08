@@ -1203,3 +1203,49 @@
     padding: 18px 10px;
   }
 }
+/* 點圖片放大 */
+.zoomable {
+  cursor: zoom-in;
+}
+.zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 14, 8, 0.88);
+  cursor: zoom-out;
+  animation: zoom-in 0.18s ease-out;
+}
+.zoom img {
+  /* 小圖也放大到接近全螢幕，大圖縮到放得下 */
+  width: min(100%, 1200px);
+  height: calc(100vh - 48px);
+  height: calc(100dvh - 48px);
+  object-fit: contain;
+  filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.5));
+}
+.zoom__close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--paper);
+  font-size: 18px;
+  cursor: pointer;
+}
+@keyframes zoom-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zoom {
+    animation: none;
+  }
+}

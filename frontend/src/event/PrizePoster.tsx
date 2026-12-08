@@ -1,5 +1,6 @@
 import type { Prize } from '../types';
 import { safeImg, tierColor, tierMark } from '../lib/format';
+import { ZoomImg } from '../ui/ZoomImg';
 
 /** 獎品海報：仿一番賞店頭海報，第一個獎品放最大 */
 export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: { prizes: Prize[]; eventName: string; myPrizeIds?: string[]; headImage?: string }) {
@@ -11,7 +12,7 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
     <section className="poster" aria-label="獎品一覽">
       {headImage ? (
         <header className="poster__head poster__head--image">
-          <img src={headImage} alt={`${eventName} 一番賞`} />
+          <ZoomImg src={headImage} alt={`${eventName} 一番賞`} />
         </header>
       ) : (
         <header className="poster__head">
@@ -40,7 +41,7 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
                   <span className="prize__mark">{tierMark(p.tier)}</span>
                   <span className="prize__shou">賞</span>
                 </div>
-                <div className="prize__frame">{img ? <img src={img} alt="" loading="lazy" /> : <span className="prize__noimg">{p.tier}</span>}</div>
+                <div className="prize__frame">{img ? <ZoomImg src={img} alt={`${p.tier} ${p.name}`} loading="lazy" /> : <span className="prize__noimg">{p.tier}</span>}</div>
                 <div className="prize__body">
                   <span className="prize__tier">{p.tier}</span>
                   <span className="prize__name">{p.name}</span>

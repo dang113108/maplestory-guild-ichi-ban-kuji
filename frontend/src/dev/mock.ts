@@ -7,7 +7,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const ME = { id: '282776073937223690', name: '測試擁有者', avatar: '' };
 
 const prizes = [
-  { id: 'p1', tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 1, total: 2, imageUrl: '' },
+  { id: 'p1', tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 1, total: 2, imageUrl: 'https://kuji.common-cats-tail.fyi/apple-touch-icon-180.png' },
   { id: 'p2', tier: 'B賞', name: '菇菇寶貝公仔', remaining: 3, total: 4, imageUrl: '' },
   { id: 'p3', tier: 'C賞', name: '公會限定徽章', remaining: 8, total: 10, imageUrl: '' },
   { id: 'p4', tier: 'D賞', name: '貓尾草貼紙組', remaining: 20, total: 24, imageUrl: '' },
@@ -45,7 +45,7 @@ const event = () => ({
   id: 'ev1',
   name: '2026 冬季公會一番賞',
   description: '感謝大家這一季的努力！每人一抽，抽完為止。',
-  coverUrl: '',
+  coverUrl: 'https://kuji.common-cats-tail.fyi/apple-touch-icon-180.png',
   startAt: iso(now - 86400_000),
   endAt: iso(now + 7 * 86400_000),
   status: closed ? 'closed' : 'open',
