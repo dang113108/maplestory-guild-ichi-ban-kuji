@@ -210,6 +210,16 @@
   line-height: 1;
   color: var(--mustard);
 }
+.flipnum {
+  display: inline-grid;
+  overflow: hidden;
+  perspective: 300px;
+  padding: 0 2px;
+}
+.flipnum__v {
+  grid-area: 1 / 1;
+  display: inline-block;
+}
 .counter__total {
   color: rgba(246, 236, 214, 0.75);
 }
@@ -741,6 +751,42 @@
   letter-spacing: 0.12em;
   color: var(--paper);
   text-shadow: 2px 2px 0 var(--vermilion);
+}
+/* 大獎：籤後方的旋轉光芒、標題放大 */
+.reveal__inner {
+  position: relative;
+  isolation: isolate;
+}
+.reveal__rays {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: min(900px, 160vw);
+  aspect-ratio: 1;
+  margin: calc(min(900px, 160vw) / -2) 0 0 calc(min(900px, 160vw) / -2);
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(217, 165, 33, 0.55) 0 8deg, transparent 8deg 20deg);
+  -webkit-mask: radial-gradient(circle, #000 18%, transparent 68%);
+  mask: radial-gradient(circle, #000 18%, transparent 68%);
+  animation: rays-spin 14s linear infinite;
+}
+@keyframes rays-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+.reveal__kicker.is-big {
+  color: var(--mustard);
+  font-size: 40px;
+  text-shadow: 3px 3px 0 var(--vermilion);
+  animation: big-pop 0.6s cubic-bezier(0.3, 1.8, 0.5, 1) both;
+}
+@keyframes big-pop {
+  from {
+    transform: scale(0.4);
+  }
 }
 .reveal__ticket {
   position: relative;

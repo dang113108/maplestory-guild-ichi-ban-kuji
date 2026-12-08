@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { api, ApiError } from '../api/client';
 import type { DrawResult, EventDetail, Me } from '../types';
 import { fmtTime, safeImg, STATUS_LABEL, tierColor, tierMark } from '../lib/format';
@@ -181,7 +181,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
         <aside className="event-side">
           <div className="counter">
             <span className="counter__label">剩餘</span>
-            <span className="counter__num">{left}</span>
+            <FlipNum n={left} />
             <span className="counter__total">/ {total} 張</span>
           </div>
           {myDraw ? (
@@ -213,9 +213,39 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       <PublicLog eventId={ev.id} page={d.publicLog} onPage={(p) => setD({ ...d, publicLog: p })} />
 
       <AnimatePresence>
-        {reveal && <TicketReveal draw={reveal.draw} imageUrl={reveal.imageUrl} tierIndex={reveal.prizes.findIndex((p) => p.id === reveal.draw.prizeId)} sealImage={safeImg(theme.seal)} onClose={finishReveal} />}
+        {reveal && (
+          <TicketReveal
+            draw={reveal.draw}
+            imageUrl={reveal.imageUrl}
+            tierIndex={reveal.prizes.findIndex((p) => p.id === reveal.draw.prizeId)}
+            // 最高賞：獎品清單的第一項（只有一種獎品時不算）
+            big={reveal.prizes.length > 1 && reveal.prizes[0]?.id === reveal.draw.prizeId}
+            sealImage={safeImg(theme.seal)}
+            onClose={finishReveal}
+          />
+        )}
       </AnimatePresence>
     </section>
+  );
+}
+
+/** 剩餘張數：數字變動時像翻牌一樣往下翻一格 */
+function FlipNum({ n }: { n: number }) {
+  return (
+    <span className="counter__num flipnum" aria-live="polite">
+      <AnimatePresence initial={false} mode="popLayout">
+        <motion.span
+          key={n}
+          className="flipnum__v"
+          initial={{ y: '-90%', rotateX: 80, opacity: 0 }}
+          animate={{ y: 0, rotateX: 0, opacity: 1 }}
+          exit={{ y: '90%', rotateX: -80, opacity: 0 }}
+          transition={{ type: 'spring', stiffness: 320, damping: 20 }}
+        >
+          {n}
+        </motion.span>
+      </AnimatePresence>
+    </span>
   );
 }
 

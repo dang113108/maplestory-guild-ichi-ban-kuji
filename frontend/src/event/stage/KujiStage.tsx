@@ -37,11 +37,14 @@ interface Control {
   dragging: boolean;
   shakeAt: number;
   releasedAt: number;
+  /** 閒置提示：上次自己晃的時間；touched 之後就不再晃 */
+  nudgeAt: number;
+  touched: boolean;
 }
 
 export default function KujiStage({ count, title, onPick, onArrived, theme, hint, onTextureFail }: KujiStageProps) {
   const [tex, setTex] = useState<StageTextures | null>(null);
-  const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1 });
+  const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: performance.now() / 1000 - 4, touched: false });
   const drag = useRef<{ x: number; y: number; id: number; moved: boolean } | null>(null);
   const boxNet = theme?.boxNet || '';
   const ticketUrl = theme?.ticket || '';
@@ -61,6 +64,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
   }, [title, boxNet, ticketUrl]);
 
   const shake = () => {
+    control.current.touched = true;
     control.current.shakeAt = performance.now() / 1000;
   };
 
@@ -69,6 +73,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
       <div
         className="stage__canvas"
         onPointerDown={(e) => {
+          control.current.touched = true;
           drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
         }}
         onPointerMove={(e) => {
@@ -118,6 +123,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
 /* ------------------------------------------------------------------ */
 
 const tmpObj = new THREE.Object3D();
+const REDUCE_MOTION = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const UP_G = new THREE.Vector3(0, -9.82, 0);
 const RX90 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 
@@ -215,6 +221,16 @@ function Scene({
       const w = Math.PI * 2 * 5.5;
       s.pos.set(0.2 * Math.sin(w * ts) * fall, 0.1 * Math.abs(Math.sin(w * ts * 1.5)) * fall, 0.05 * Math.sin(w * ts * 0.7) * fall);
       roll = 0.14 * Math.sin(w * ts + 0.7) * fall;
+    } else if (!c.touched && !busy.current && !REDUCE_MOTION) {
+      // 閒置提示：每 7 秒自己輕輕晃一下（幅度約搖一搖的 1/4），讓人知道可以拖、可以點
+      if (now - c.nudgeAt > 7) c.nudgeAt = now;
+      const tn = now - c.nudgeAt;
+      if (tn < 0.8) {
+        const fall = 1 - tn / 0.8;
+        const w = Math.PI * 2 * 3;
+        s.pos.set(0.05 * Math.sin(w * tn) * fall, 0.03 * Math.abs(Math.sin(w * tn)) * fall, 0);
+        roll = 0.045 * Math.sin(w * tn) * fall;
+      }
     }
 
     s.q.setFromEuler(new THREE.Euler(c.pitch, c.yaw, roll, 'YXZ'));

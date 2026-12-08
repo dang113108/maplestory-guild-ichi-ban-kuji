@@ -49,8 +49,8 @@ export function EventListPage({ me }: { me: Me }) {
         <p className="empty">目前沒有可以參加的活動</p>
       ) : (
         <div className={`poster-grid ${busy ? 'is-busy' : ''}`}>
-          {data.items.map((ev) => (
-            <EventPoster key={ev.id} ev={ev} />
+          {data.items.map((ev, i) => (
+            <EventPoster key={ev.id} ev={ev} i={i} />
           ))}
         </div>
       )}
@@ -75,7 +75,8 @@ export function EventListPage({ me }: { me: Me }) {
 }
 
 /** 活動卡：海報就是主視覺，旁邊只留必要資訊 */
-function EventPoster({ ev }: { ev: EventSummary }) {
+function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
+  const style = { '--i': i } as React.CSSProperties; // 進場依序貼上
   const cover = safeImg(ev.coverUrl);
   const cta = !ev.canEnter ? (ev.status === 'open' ? '沒有參加資格' : STATUS_LABEL[ev.status]) : !ev.hasRole && !ev.isAdmin ? '限定身分組' : ev.status === 'open' && !ev.myDraw ? '去抽獎' : ev.isAdmin && ev.status !== 'open' ? '管理' : '看結果';
   const body = (
@@ -111,11 +112,11 @@ function EventPoster({ ev }: { ev: EventSummary }) {
     </>
   );
   return ev.canEnter ? (
-    <a className="pcard" href={`#/event/${ev.id}`} title={ev.description || ev.name}>
+    <a className="pcard" href={`#/event/${ev.id}`} title={ev.description || ev.name} style={style}>
       {body}
     </a>
   ) : (
-    <div className="pcard is-disabled" aria-disabled="true">
+    <div className="pcard is-disabled" aria-disabled="true" style={style}>
       {body}
     </div>
   );

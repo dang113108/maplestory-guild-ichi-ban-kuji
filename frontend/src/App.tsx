@@ -93,8 +93,14 @@ function Routes({ me, route }: { me: Me; route: string }) {
 
 export function Loading() {
   return (
-    <div className="loading" aria-label="載入中">
-      <span className="loading__ticket" />
+    <div className="loading" role="status" aria-label="載入中">
+      {/* 小籤箱：籤輪流從洞口跳出來 */}
+      <div className="loading__box">
+        <span className="loading__ticket" />
+        <span className="loading__ticket" />
+        <span className="loading__ticket" />
+        <span className="loading__front">賞</span>
+      </div>
     </div>
   );
 }
