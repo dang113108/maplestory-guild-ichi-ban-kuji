@@ -74,6 +74,8 @@ function route_(action, p, user) {
     case 'events.list': return listEvents_(user, p.page);
     case 'event.get': return getEvent_(user, p.eventId);
     case 'event.draw': return drawEvent_(user, p.eventId, p.reqId);
+    case 'draw.message': return postDrawMessage_(user, p.eventId, p.drawId, p.message);
+    case 'draw.clearMessage': return clearDrawMessage_(user, p.eventId, p.drawId);
     case 'event.publicLog': return getPublicLogPage_(user, p.eventId, p.offset);
 
     // 活動管理（權限在各函式內檢查）

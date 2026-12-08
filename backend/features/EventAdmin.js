@@ -173,6 +173,20 @@ function deleteDraw_(user, eventId, drawId, restock, reason) {
   });
 }
 
+/** 刪除某張籤的留言（特效廣播）。原本的內容會留在管理紀錄裡 */
+function clearDrawMessage_(user, eventId, drawId) {
+  return withLock_(function () {
+    var ev = requirePerm_(user, eventId, 'prize').ev;
+    var row = findRow_(SHEETS.DRAWS, function (r) { return r.id === String(drawId) && r.eventId === ev.id; });
+    if (!row) throw apiError_('NOT_FOUND', '找不到這筆紀錄');
+    if (row.message) {
+      setCells_(SHEETS.DRAWS, row._row, { message: '', messageAt: '' });
+      log_(user, ev.id, 'draw.clearMessage', { drawId: row.id, name: row.name, tier: row.tier, prizeName: row.prizeName, message: row.message });
+    }
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
 /** 這個人在這個活動被刪過幾次抽獎紀錄（單筆刪除） */
 function countDrawDeletes_(eventId, discordId) {
   var n = 0;

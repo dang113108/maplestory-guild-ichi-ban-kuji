@@ -123,7 +123,9 @@ function eventPublicData_(eventId) {
   readRows_(SHEETS.DRAWS).forEach(function (d) {
     if (d.eventId !== eventId) return;
     (byUser[d.discordId] = byUser[d.discordId] || []).push(serializeDraw_(d));
-    publicDraws.push({ time: iso_(d.time), name: d.name, tier: d.tier, prizeName: d.prizeName });
+    var pd = { time: iso_(d.time), name: d.name, tier: d.tier, prizeName: d.prizeName };
+    if (d.message) pd.message = d.message; // 抽完時留的話（特效廣播）
+    publicDraws.push(pd);
   });
   var data = {
     prizes: prizeSummary_(eventId),
@@ -265,6 +267,57 @@ function drawEvent_(user, eventId, reqId) {
       }),
     };
   }, '抽獎人數眾多，排隊中');
+}
+
+/**
+ * 抽完留言（特效廣播）：只有抽到這張籤的本人、抽完後 MESSAGE_WINDOW_MIN 分鐘內、每張籤一次。
+ * 留言會公開顯示在活動頁的特效廣播；管理員可以刪除（draw.clearMessage）。
+ */
+function postDrawMessage_(user, eventId, drawId, text) {
+  var msg = normalizeBroadcast_(String(text == null ? '' : text).slice(0, 200));
+  if (!msg) throw apiError_('BAD_REQUEST', '請輸入留言');
+  if (wrapBroadcast_(msg).length > BCAST_MSG_LINES) throw apiError_('BAD_REQUEST', '留言最多三行（一行約 8 個中文字）');
+  return withLock_(function () {
+    var row = findRow_(SHEETS.DRAWS, function (d) { return d.id === String(drawId) && d.eventId === String(eventId); });
+    if (!row || row.discordId !== user.id) throw apiError_('NOT_FOUND', '找不到這張籤');
+    if (row.message) throw apiError_('BAD_REQUEST', '這張籤已經留過言了');
+    var t = row.time instanceof Date ? row.time.getTime() : Date.parse(row.time);
+    if (!(Date.now() - t <= MESSAGE_WINDOW_MIN * 60000)) throw apiError_('BAD_REQUEST', '留言時間已過，只有抽完當下可以留言');
+    setCells_(SHEETS.DRAWS, row._row, { message: msg, messageAt: new Date() });
+    log_(user, row.eventId, 'draw.message', { drawId: row.id, tier: row.tier, prizeName: row.prizeName, message: msg });
+    return { message: msg };
+  });
+}
+
+/* 特效廣播的排版規則，與前端 lib/bcastText.ts 相同：中文、全形 2 單位，半形 1 單位，一行 16 單位 */
+function normalizeBroadcast_(text) {
+  return String(text)
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(function (l) { return l.replace(/[^\S\n]+/g, ' ').trim(); })
+    .filter(function (l) { return l; })
+    .join('\n');
+}
+
+function wrapBroadcast_(text) {
+  var out = [];
+  normalizeBroadcast_(text).split('\n').forEach(function (para) {
+    var line = '';
+    var w = 0;
+    Array.from(para).forEach(function (ch) {
+      var u = ch.codePointAt(0) > 0xff ? 2 : 1;
+      if (w + u > BCAST_LINE_UNITS) {
+        out.push(line.replace(/\s+$/, ''));
+        line = ch === ' ' ? '' : ch;
+        w = ch === ' ' ? 0 : u;
+      } else {
+        line += ch;
+        w += u;
+      }
+    });
+    if (line) out.push(line);
+  });
+  return out;
 }
 
 function countMyDraws_(drawRows, eventId, discordId) {

@@ -69,6 +69,8 @@ export interface Draw {
   prizeId?: string;
   tier: string;
   prizeName: string;
+  /** 抽完時留的話（特效廣播） */
+  message?: string;
 }
 
 export interface LogItem {

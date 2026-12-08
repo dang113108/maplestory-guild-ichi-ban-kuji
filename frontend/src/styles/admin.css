@@ -909,3 +909,17 @@
 .table-wrap {
   overflow-x: auto;
 }
+
+/* 抽獎紀錄：抽完留言 */
+.draw-msg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.draw-msg span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

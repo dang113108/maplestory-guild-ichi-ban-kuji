@@ -61,6 +61,23 @@ export function DrawsSection({ data, me, call }: SectionProps) {
                 </td>
                 <td>
                   <b>{r.tier}</b> {r.prizeName}
+                  {/* 抽完時的留言（特效廣播）；不當內容可以刪掉 */}
+                  {r.message && (
+                    <div className="draw-msg">
+                      <span>📣 {r.message.split('\n').join(' ')}</span>
+                      {canEdit && (
+                        <AsyncButton
+                          small
+                          onClick={async () => {
+                            const ok = await ask(`刪除「${r.name}」的留言？\n「${r.message!.split('\n').join(' ')}」`, [{ label: '刪除留言', value: true, tone: 'danger' }]);
+                            if (ok) await call('draw.clearMessage', { drawId: r.id }, '已刪除留言');
+                          }}
+                        >
+                          刪留言
+                        </AsyncButton>
+                      )}
+                    </div>
+                  )}
                 </td>
                 {canEdit && (
                   <td className="actions">

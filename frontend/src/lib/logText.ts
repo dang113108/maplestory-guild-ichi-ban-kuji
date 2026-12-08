@@ -26,6 +26,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'eventCreator.save': '設定活動建立者',
   'event.setDrawsPerUser': '設定每人抽數',
   'draws.grant': '個人加抽',
+  'draw.message': '抽完留言',
+  'draw.clearMessage': '刪除留言',
 };
 
 /** 系統設定 Log 篩選用的分類 */
@@ -34,6 +36,7 @@ export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
   { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.update', 'event.close', 'event.reopen'] },
   { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
   { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant'] },
+  { key: 'message', label: '留言', actions: ['draw.message', 'draw.clearMessage'] },
   { key: 'perm', label: '權限', actions: ['event.setRoles', 'eventAdmin.save', 'defaultAdmin.save', 'sessionAdmin.save', 'roles.forget', 'eventCreator.save'] },
   { key: 'session', label: '登入憑證', actions: ['session.revoke', 'session.revokeUser'] },
 ];
@@ -65,6 +68,10 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
       return `抽到 ${d.tier || ''} ${d.prizeName || ''}${d.quota > 1 ? `（第 ${d.nth}/${d.quota} 抽）` : ''}`;
     case 'event.setDrawsPerUser':
       return `每人 ${d.before} 抽 → ${d.after} 抽`;
+    case 'draw.message':
+      return `${p(d)}：「${d.message || ''}」`;
+    case 'draw.clearMessage':
+      return `刪除 ${d.name || ''} 的留言（${p(d)}）：「${d.message || ''}」`;
     case 'draws.grant': {
       const s = (n: number) => (n > 0 ? `+${n}` : n < 0 ? String(n) : '不加抽');
       return `給 ${who()} ${s(d.before)} → ${s(d.after)}`;

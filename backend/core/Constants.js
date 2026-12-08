@@ -8,7 +8,7 @@ var SHEETS = {
   EVENT_ADMINS: { name: 'EventAdmins', headers: ['eventId', 'discordId', 'name', 'canPrize', 'canAccess', 'addedBy', 'addedAt'] },
   DEFAULT_ADMINS: { name: 'DefaultAdmins', headers: ['discordId', 'name', 'canPrize', 'canAccess', 'addedBy', 'addedAt'] },
   PRIZES: { name: 'Prizes', headers: ['id', 'eventId', 'tier', 'name', 'remaining', 'imageUrl'] },
-  DRAWS: { name: 'Draws', headers: ['id', 'eventId', 'time', 'discordId', 'name', 'prizeId', 'tier', 'prizeName', 'reqId'] },
+  DRAWS: { name: 'Draws', headers: ['id', 'eventId', 'time', 'discordId', 'name', 'prizeId', 'tier', 'prizeName', 'reqId', 'message', 'messageAt'] },
   LOGS: { name: 'AuditLog', headers: ['time', 'actorId', 'actorName', 'eventId', 'action', 'detail'] },
   SESSIONS: { name: 'Sessions', headers: ['jti', 'discordId', 'name', 'createdAt', 'expiresAt', 'revokedAt', 'revokedBy'] },
   // 全站「登入管理員」：只有擁有者能指派，可管理擁有者以外的登入憑證
@@ -23,7 +23,7 @@ var ADMIN_MUTATIONS = [
   'event.update', 'prize.save', 'prize.delete', 'prize.reorder', 'draw.delete', 'draws.reset',
   'event.setClosed', 'event.setRoles', 'event.setTheme', 'eventAdmin.save', 'event.create', 'defaultAdmin.save',
   'sessions.revoke', 'sessions.revokeUser', 'sessionAdmin.save', 'roles.forget', 'eventCreator.save',
-  'event.setDrawsPerUser', 'draws.grant',
+  'event.setDrawsPerUser', 'draws.grant', 'draw.clearMessage',
 ];
 
 // 公開給所有參加者看的「公平性相關」變更紀錄
@@ -38,4 +38,10 @@ var DISCORD_ID_RE = /^\d{15,21}$/;
 
 // 活動外觀：每一項都是圖片網址，沒設定就用預設風格（規格見前端「外觀」頁）
 var THEME_KEYS = ['boxNet', 'ticket', 'seal', 'posterHead', 'boardBg'];
-var LIMITS = { name: 60, tier: 20, prizeName: 100, description: 1000, url: 500, roleLabel: 40, reason: 200, maxRoles: 20, maxPrizes: 100, maxRemaining: 100000, maxDraws: 100 };
+var LIMITS = { name: 60, tier: 20, prizeName: 100, description: 1000, url: 500, roleLabel: 40, reason: 200, maxRoles: 20, maxPrizes: 100, maxRemaining: 100000, maxDraws: 100, message: 40 };
+
+// 抽完之後幾分鐘內可以留言（只有開籤畫面有留言框，這是後端的保險）
+var MESSAGE_WINDOW_MIN = 30;
+// 特效廣播：留言最多 3 行，一行 16 個寬度單位（中文 2、半形 1）
+var BCAST_MSG_LINES = 3;
+var BCAST_LINE_UNITS = 16;

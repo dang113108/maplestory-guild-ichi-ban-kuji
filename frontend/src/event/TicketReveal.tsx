@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react';
 import type { Draw } from '../types';
 import { fmtTime, tierColor, tierMark } from '../lib/format';
+import { BCAST_MSG_LINES, normalizeMsg, wrapMsg } from '../lib/bcastText';
+import { BcastLine } from './BcastLine';
 
 /* ------------------------------------------------------------------ */
 /* 開籤：把封條往左撕開，露出賞別。                                        */
@@ -18,6 +20,7 @@ export function TicketReveal({
   onClose,
   drawsLeft = 0,
   onAgain,
+  onMessage,
 }: {
   draw: Draw;
   imageUrl?: string;
@@ -29,6 +32,8 @@ export function TicketReveal({
   /** 多抽：還剩幾次；> 0 時多一個「再抽一張」 */
   drawsLeft?: number;
   onAgain?: () => void;
+  /** 抽完留言（特效廣播）；成功回傳存下的內容 */
+  onMessage?: (text: string) => Promise<string>;
 }) {
   const [peeled, setPeeled] = useState(false);
   const downX = useRef<number | null>(null);
@@ -138,6 +143,8 @@ export function TicketReveal({
 
         {peeled && <Confetti level={big ? 2 : second ? 1 : 0} />}
 
+        {peeled && onMessage && <MessageBox initial={draw.message || ''} onSend={onMessage} />}
+
         <div className="reveal__actions">
           {peeled ? (
             <motion.div className="reveal__btns" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
@@ -159,6 +166,80 @@ export function TicketReveal({
         </div>
       </div>
     </motion.div>
+  );
+}
+
+
+/** 抽完留一句話：會出現在活動頁的特效廣播。只有這個時候能留，每張籤一次 */
+function MessageBox({ initial, onSend }: { initial: string; onSend: (text: string) => Promise<string> }) {
+  const [text, setText] = useState('');
+  const [sent, setSent] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const lines = wrapMsg(text);
+  const over = lines.length > BCAST_MSG_LINES;
+  const ok = lines.length > 0 && !over;
+
+  return (
+    <motion.form
+      className="reveal__msg"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.3 }}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!ok || busy) return;
+        setBusy(true);
+        setErr('');
+        try {
+          setSent(await onSend(normalizeMsg(text)));
+        } catch (ex) {
+          setErr(ex instanceof Error ? ex.message : '留言失敗');
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {sent ? (
+        <p className="reveal__msg-sent">
+          <span aria-hidden="true">📣</span> 已廣播：{wrapMsg(sent).join(' ')}
+        </p>
+      ) : (
+        <>
+          <div className="reveal__msg-row">
+            {/* 廣播框是固定的格子：留言最多三行，可以自己換行 */}
+            <textarea
+              value={text}
+              rows={2}
+              maxLength={120}
+              placeholder="留言上特效廣播（選填，最多三行）"
+              aria-label="留言（會公開顯示在特效廣播，最多三行）"
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') e.stopPropagation();
+                // 已經三行就不能再換行
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && wrapMsg(text + '\nx').length > BCAST_MSG_LINES) e.preventDefault();
+              }}
+            />
+            <button type="submit" className={`btn ${busy ? 'is-busy' : ''}`} disabled={!ok}>
+              廣播
+            </button>
+          </div>
+          {/* 廣播預覽：跟右上角廣播框同樣的排版（一行 8 個字、三行） */}
+          <div className={`reveal__msg-preview ${over ? 'is-over' : ''}`} aria-label="廣播預覽">
+            {[0, 1, 2].map((k) => (
+              <BcastLine key={k} text={lines[k] || ''} />
+            ))}
+            {lines.slice(3).map((l, k) => (
+              <BcastLine key={'x' + k} text={l} className="is-extra" />
+            ))}
+          </div>
+          <small className={over ? 'is-over' : ''}>
+            {err || (over ? `超過三行了（${lines.length}/${BCAST_MSG_LINES} 行），紅字放不下` : `廣播預覽・只有現在能留言・會公開`)}
+          </small>
+        </>
+      )}
+    </motion.form>
   );
 }
 

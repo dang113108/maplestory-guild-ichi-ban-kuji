@@ -104,6 +104,7 @@ function serializeDraw_(d) {
     prizeId: d.prizeId,
     tier: d.tier,
     prizeName: d.prizeName,
+    message: d.message || '',
   };
 }
 

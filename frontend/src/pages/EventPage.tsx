@@ -11,6 +11,8 @@ import { ZoomImg } from '../ui/ZoomImg';
 import { WinnerBoard } from '../event/WinnerBoard';
 import { PublicLog } from '../event/PublicLog';
 import { TicketReveal } from '../event/TicketReveal';
+import { Broadcast } from '../event/Broadcast';
+import { BCAST_BGS } from '../event/bcastBgs';
 
 const KujiStage = lazy(() => import('../event/stage/KujiStage'));
 
@@ -98,7 +100,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     if (!r || !d) return;
     setFresh(r.draw.time);
     const drawsLeft = r.drawsLeft ?? 0;
-    setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws:[{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName }, ...d.publicDraws] });
+    setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}) }, ...d.publicDraws] });
     // 再抽一張：留在籤箱（確保籤箱在畫面內）；否則捲到中獎牆看結果
     setTimeout(() => document.querySelector(again ? '.event-stage' : '.board')?.scrollIntoView({ behavior: 'smooth', block: again ? 'center' : 'start' }), 120);
     api<EventDetail>('event.get', { eventId })
@@ -252,6 +254,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
         </aside>
       </div>
 
+      <Broadcast draws={d.publicDraws} prizes={d.prizes} bgs={BCAST_BGS} />
       <PrizePoster prizes={d.prizes} eventName={ev.name} myPrizeIds={myDraws.map((m) => m.prizeId || '')} headImage={safeImg(theme.posterHead)} />
       <WinnerBoard draws={d.publicDraws} prizes={d.prizes} myName={me.user.name} highlightTime={fresh} bgImage={safeImg(theme.boardBg)} />
       <PublicLog eventId={ev.id} page={d.publicLog} onPage={(p) => setD({ ...d, publicLog: p })} />
@@ -270,6 +273,12 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             onClose={() => finishReveal(false)}
             drawsLeft={reveal.drawsLeft ?? 0}
             onAgain={() => finishReveal(true)}
+            onMessage={async (text) => {
+              const res = await api<{ message: string }>('draw.message', { eventId, drawId: reveal.draw.id, message: text });
+              // 記在這次的結果上，關掉開籤畫面時一起貼到中獎牆／特效廣播
+              if (pending.current) pending.current = { ...pending.current, draw: { ...pending.current.draw, message: res.message } };
+              return res.message;
+            }}
           />
         )}
       </AnimatePresence>

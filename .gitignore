@@ -3,3 +3,5 @@ node_modules/
 .clasp.json
 .DS_Store
 Thumbs.db
+# 本機測試圖（不進版控）
+test_image/
