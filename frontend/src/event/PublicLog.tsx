@@ -11,7 +11,6 @@ export function PublicLog({ eventId, page, onPage }: { eventId: string; page: Lo
     <section className="ledger" aria-label="公開變更紀錄">
       <header className="section-head">
         <h2 className="section-title">公開變更紀錄</h2>
-        <span className="section-sub">紅色＝影響結果或機率</span>
       </header>
       {!page.items.length ? (
         <p className="empty">目前沒有任何變更</p>
