@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Prize, PrizeVariant } from '../types';
 import { prizeColor, prizeCover, prizeRanks, safeImg, tierMark } from '../lib/format';
 import { ZoomImg } from '../ui/ZoomImg';
@@ -43,7 +43,7 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
           <span className="prize__name">{p.name}</span>
           {/* 款式：公開時一排縮圖，角落是每款還剩幾個；保密時只有圖片角落的「N 款」 */}
           {!p.hidden && variants.length > 0 && (
-                <VariantStrip variants={variants} limit={rank === 'second' || rank === 'sp' ? 8 : 6} />
+                <VariantStrip variants={variants} />
           )}
           {/* 頭獎：剩餘張數放大放中間（大家最在意還剩幾張） */}
           {rank === 'first' && (
@@ -116,29 +116,99 @@ function Mystery() {
   );
 }
 
-/** 款式縮圖：最多兩排，多的收成「+N」，點了展開 */
-function VariantStrip({ variants, limit }: { variants: PrizeVariant[]; limit: number }) {
-  const [open, setOpen] = useState(false);
-  const fold = !open && variants.length > limit;
-  const shown = fold ? variants.slice(0, limit - 1) : variants;
+/**
+ * 款式縮圖：一排。放不下時像跑馬燈一樣慢慢往左捲（複製一份接在後面，無縫循環），兩側淡出，看得出來還有。
+ * 滑鼠移上去、鍵盤聚焦、手指按著時停下來，可以自己左右滑、點開看大圖；手指放開 3 秒後繼續。
+ */
+function VariantStrip({ variants }: { variants: PrizeVariant[] }) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [loop, setLoop] = useState(false);
+  const paused = useRef(false);
+  const resume = useRef(0);
+
+  // 一份放不放得下：放不下才循環
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => {
+      const items = [...el.children].filter((c) => !(c as HTMLElement).dataset.clone) as HTMLElement[];
+      const last = items[items.length - 1];
+      if (!last) return;
+      const need = last.offsetLeft + last.offsetWidth - items[0].offsetLeft;
+      setLoop(need > el.clientWidth + 1);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [variants.length]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !loop) return;
+    const setWidth = () => {
+      const clone = el.querySelector<HTMLElement>('[data-clone]');
+      return clone ? clone.offsetLeft - (el.firstElementChild as HTMLElement).offsetLeft : 0;
+    };
+    const wrap = () => {
+      const w = setWidth();
+      if (w && el.scrollLeft >= w) el.scrollLeft -= w;
+    };
+    el.addEventListener('scroll', wrap, { passive: true });
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return () => el.removeEventListener('scroll', wrap);
+    let raf = 0;
+    let last = performance.now();
+    let pos = el.scrollLeft;
+    const tick = (now: number) => {
+      const dt = Math.min(now - last, 500);
+      last = now;
+      if (paused.current || document.hidden) pos = el.scrollLeft;
+      else {
+        pos += dt * 0.022; // 每秒約 22px
+        const w = setWidth();
+        if (w && pos >= w) pos -= w;
+        el.scrollLeft = pos;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener('scroll', wrap);
+    };
+  }, [loop]);
+
+  const stop = () => {
+    clearTimeout(resume.current);
+    paused.current = true;
+  };
+  const go = (delay = 0) => {
+    clearTimeout(resume.current);
+    resume.current = window.setTimeout(() => (paused.current = false), delay);
+  };
+  useEffect(() => () => clearTimeout(resume.current), []);
+
+  const item = (v: PrizeVariant, k: number, clone = false) => (
+    <li key={(clone ? 'c' : '') + v.id} data-clone={clone ? '1' : undefined} aria-hidden={clone || undefined} className={v.remaining > 0 ? '' : 'is-out'} title={`第 ${k + 1} 款：剩 ${v.remaining} / ${v.total}`}>
+      <ZoomImg src={safeImg(v.imageUrl)} alt={`第 ${k + 1} 款`} loading="lazy" />
+      <b>{v.remaining}</b>
+    </li>
+  );
   return (
-    <ul className="prize__variants" aria-label={`全 ${variants.length} 款`}>
-      {shown.map((v) => {
-        const k = variants.indexOf(v);
-        return (
-          <li key={v.id} className={v.remaining > 0 ? '' : 'is-out'} title={`第 ${k + 1} 款：剩 ${v.remaining} / ${v.total}`}>
-            <ZoomImg src={safeImg(v.imageUrl)} alt={`第 ${k + 1} 款`} loading="lazy" />
-            <b>{v.remaining}</b>
-          </li>
-        );
-      })}
-      {variants.length > limit && (
-        <li className="prize__vmore">
-          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-            {open ? '收合' : `+${variants.length - limit + 1}`}
-          </button>
-        </li>
-      )}
+    <ul
+      ref={ref}
+      className={`prize__variants ${loop ? 'is-loop' : ''}`}
+      aria-label={`全 ${variants.length} 款`}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && stop()}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && go()}
+      onPointerDown={(e) => e.pointerType !== 'mouse' && stop()}
+      onPointerUp={(e) => e.pointerType !== 'mouse' && go(3000)}
+      onPointerCancel={() => go(3000)}
+      onFocus={stop}
+      onBlur={() => go()}
+    >
+      {variants.map((v, k) => item(v, k))}
+      {loop && variants.map((v, k) => item(v, k, true))}
     </ul>
   );
 }
