@@ -1,4 +1,5 @@
-import type { Prize } from '../types';
+import { useState } from 'react';
+import type { Prize, PrizeVariant } from '../types';
 import { prizeColor, prizeCover, prizeRanks, safeImg, tierMark } from '../lib/format';
 import { ZoomImg } from '../ui/ZoomImg';
 import { SPACE } from '../space';
@@ -33,27 +34,16 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
           <span className="prize__mark">{rank === 'sp' && !/^sp/i.test(p.tier) ? 'SP' : tierMark(p.tier)}</span>
           <span className="prize__shou">賞</span>
         </div>
-        <div className="prize__frame">{img ? <ZoomImg src={img} alt={`${p.tier} ${p.name}`} loading="lazy" /> : <span className="prize__noimg">{p.hidden ? '?' : p.tier}</span>}</div>
+        <div className="prize__frame">
+          {img ? <ZoomImg src={img} alt={`${p.tier} ${p.name}`} loading="lazy" /> : p.hidden && nv > 0 ? <Mystery /> : <span className="prize__noimg">{p.tier}</span>}
+          {nv > 0 && <span className="prize__kinds">{nv} 款</span>}
+        </div>
         <div className="prize__body">
           <span className="prize__tier">{p.tier}</span>
           <span className="prize__name">{p.name}</span>
-          {/* 款式：保密時只說有幾款；公開時一排縮圖，角落是每款還剩幾個 */}
-          {p.hidden && nv > 0 ? (
-            <span className="prize__vnote">全 {nv} 款・抽到才揭曉{p.choose ? '・可自選' : ''}</span>
-          ) : (
-            variants.length > 0 && (
-              <>
-                <ul className="prize__variants" aria-label={`全 ${variants.length} 款`}>
-                  {variants.map((v, k) => (
-                    <li key={v.id} className={v.remaining > 0 ? '' : 'is-out'} title={`第 ${k + 1} 款：剩 ${v.remaining} / ${v.total}`}>
-                      <ZoomImg src={safeImg(v.imageUrl)} alt={`第 ${k + 1} 款`} loading="lazy" />
-                      <b>{v.remaining}</b>
-                    </li>
-                  ))}
-                </ul>
-                <span className="prize__vnote">全 {variants.length} 款・{p.choose ? '抽到可自選' : '隨機一款'}</span>
-              </>
-            )
+          {/* 款式：公開時一排縮圖，角落是每款還剩幾個；保密時只有圖片角落的「N 款」 */}
+          {!p.hidden && variants.length > 0 && (
+                <VariantStrip variants={variants} limit={rank === 'second' || rank === 'sp' ? 8 : 6} />
           )}
           {/* 頭獎：剩餘張數放大放中間（大家最在意還剩幾張） */}
           {rank === 'first' && (
@@ -111,5 +101,44 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
         </>
       )}
     </section>
+  );
+}
+
+/** 不公開款式、沒放封面時的預設圖：封條紋＋問號籤 */
+function Mystery() {
+  return (
+    <span className="mystery" role="img" aria-label="抽到才揭曉">
+      <span className="mystery__tag">
+        <b>？</b>
+        <small>抽到才揭曉</small>
+      </span>
+    </span>
+  );
+}
+
+/** 款式縮圖：最多兩排，多的收成「+N」，點了展開 */
+function VariantStrip({ variants, limit }: { variants: PrizeVariant[]; limit: number }) {
+  const [open, setOpen] = useState(false);
+  const fold = !open && variants.length > limit;
+  const shown = fold ? variants.slice(0, limit - 1) : variants;
+  return (
+    <ul className="prize__variants" aria-label={`全 ${variants.length} 款`}>
+      {shown.map((v) => {
+        const k = variants.indexOf(v);
+        return (
+          <li key={v.id} className={v.remaining > 0 ? '' : 'is-out'} title={`第 ${k + 1} 款：剩 ${v.remaining} / ${v.total}`}>
+            <ZoomImg src={safeImg(v.imageUrl)} alt={`第 ${k + 1} 款`} loading="lazy" />
+            <b>{v.remaining}</b>
+          </li>
+        );
+      })}
+      {variants.length > limit && (
+        <li className="prize__vmore">
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
+            {open ? '收合' : `+${variants.length - limit + 1}`}
+          </button>
+        </li>
+      )}
+    </ul>
   );
 }

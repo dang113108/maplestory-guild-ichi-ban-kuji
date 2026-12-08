@@ -2324,18 +2324,36 @@
 .prize--second .prize__vnote {
   color: var(--ink);
 }
-/* 中獎牆：抽到的款式 */
+/* 中獎牆：抽到的款式，像一張用紙膠帶貼在籤旁的小照片 */
 .wticket__variant {
+  position: relative;
   flex: none;
   align-self: center;
-  width: 40px;
-  height: 40px;
-  margin-left: auto;
-  object-fit: contain;
-  border: 1.5px solid var(--ink);
-  background: var(--paper);
+  margin: 4px 2px 0 auto;
+  padding: 3px 3px 7px;
+  background: #fffdf7;
+  box-shadow: 0 1px 0 rgba(33, 26, 20, 0.15), 1px 3px 5px rgba(40, 20, 5, 0.35);
+  rotate: 4deg;
 }
-/* 開籤：完全撕開後才跳出抽到的款式 */
+.wticket__variant::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 22px;
+  height: 9px;
+  translate: -50% 0;
+  rotate: -6deg;
+  background: rgba(236, 214, 160, 0.75);
+  box-shadow: 0 0 0 0.5px rgba(120, 90, 40, 0.2);
+}
+.wticket__variant img {
+  display: block;
+  width: 38px;
+  height: 38px;
+  object-fit: cover;
+  background: var(--paper-2);
+}/* 開籤：完全撕開後才跳出抽到的款式 */
 .reveal__got {
   margin: 14px 0 0;
   display: flex;
@@ -2420,4 +2438,83 @@
 }
 .my-ticket__choose {
   width: 100%;
+}
+
+/* 圖片角落的款數 */
+.prize__frame {
+  position: relative;
+}
+.prize__kinds {
+  position: absolute;
+  z-index: 1;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 7px 2px;
+  border: 1.5px solid var(--ink);
+  border-radius: 99px;
+  background: var(--paper);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink);
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+}
+/* 不公開款式、沒放封面：封條紋＋中間一張問號籤 */
+.mystery {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 248, 236, 0.35), transparent 60%),
+    repeating-linear-gradient(-45deg, #b8322a 0 10px, #f3e6cf 10px 20px);
+}
+.mystery__tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 54%;
+  aspect-ratio: 3 / 4;
+  justify-content: center;
+  gap: 2px;
+  background: var(--paper);
+  background-image: var(--grain);
+  border: 2px solid var(--ink);
+  box-shadow: 4px 4px 0 rgba(33, 26, 20, 0.85);
+  rotate: -4deg;
+}
+.mystery__tag b {
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: clamp(34px, 5vw, 64px);
+  line-height: 1;
+  color: var(--vermilion);
+  text-shadow: 2px 2px 0 rgba(33, 26, 20, 0.2);
+}
+.mystery__tag small {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* 款式太多：收成「+N」 */
+.prize__variants li.prize__vmore {
+  border-style: dashed;
+  background: rgba(255, 250, 240, 0.6);
+}
+.prize__vmore button {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
 }

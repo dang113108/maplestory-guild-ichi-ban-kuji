@@ -110,7 +110,11 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
                                 <span className="wticket__date">{fmtTime(d.time)}</span>
                               </span>
                               {/* 抽到的款式 */}
-                              {safeImg(d.imageUrl) && <img className="wticket__variant" src={safeImg(d.imageUrl)} alt="抽到的款式" loading="lazy" />}
+                              {safeImg(d.imageUrl) && (
+                                <span className="wticket__variant">
+                                  <img src={safeImg(d.imageUrl)} alt="抽到的款式" loading="lazy" />
+                                </span>
+                              )}
                             </div>
                             <div className="wticket__tear">
                               <span className="wticket__no">No.{String(no).padStart(3, '0')}</span>

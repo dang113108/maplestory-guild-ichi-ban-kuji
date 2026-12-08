@@ -110,7 +110,7 @@ export function PrizesSection({ data, call }: SectionProps) {
       )}
       {data.prizes.length > 1 && (
         <p className="rank-note" role="note">
-          <b>1 獎</b>：海報最大格、開籤時的大獎特效、中獎牆金色「頭獎」。<b>2 獎</b>：中獎牆銀色「二獎」。<b>SP 賞</b>：特效和 2 獎同級（銅色），固定排在最後，不佔 1 獎、2 獎的名次。
+          <b>1 獎</b>：海報最大格、開籤時的大獎特效、中獎牆金色「頭獎」。<b>2 獎</b>：中獎牆銀色「二獎」。<b>SP 賞</b>：固定排在最後。
         </p>
       )}
       {!data.prizes.length ? (
@@ -285,7 +285,7 @@ function PrizeEditor({ initial, onSave, eventName, eventId, combo, pending = 0 }
         <input type="checkbox" checked={draft.sp} onChange={(e) => patch({ sp: e.target.checked })} />
         <span>
           <b>SP 賞</b>
-          <small>特效和 2 獎同級（銅色）。SP 賞固定排在獎品列表最後面，不佔 1 獎、2 獎的名次</small>
+          <small>固定排在獎品列表最後面</small>
         </span>
       </label>
       <Field label="剩餘數量" hint={vs.length ? '有款式時是各款數量加總' : initial.prizeId ? '已抽出的不受影響' : undefined}>
@@ -356,14 +356,14 @@ function PrizeEditor({ initial, onSave, eventName, eventId, combo, pending = 0 }
               <input type="checkbox" checked={draft.hidden} onChange={(e) => patch({ hidden: e.target.checked })} />
               <span>
                 <b>抽到前不公開款式</b>
-                <small>獎池只顯示封面和「全 N 款」，建議封面放問號圖</small>
+                <small>獎池只顯示封面，沒放封面時用問號圖</small>
               </span>
             </label>
             <label className="check prize-flag">
               <input type="checkbox" checked={draft.choose} onChange={(e) => patch({ choose: e.target.checked })} />
               <span>
                 <b>抽到的人自己挑款式</b>
-                <small>從還有剩的款式挑一款，沒勾就隨機給</small>
+                <small>沒勾就隨機給一款</small>
               </span>
             </label>
             {pending > 0 && <p className="fair-warn">還有 {pending} 人還沒挑款式，各款數量已經幫他們保留</p>}
