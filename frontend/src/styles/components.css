@@ -1,7 +1,7 @@
 /* ---------------- 按鈕：印刷貼紙 ---------------- */
 
 .btn {
-  --bg: #fffaf0;
+  --bg: var(--btn-paper, #fffaf0);
   --fg: var(--ink);
   display: inline-flex;
   align-items: center;
@@ -456,9 +456,11 @@ details.raw pre {
 .login__title {
   font-family: var(--display);
   font-weight: 900;
-  font-size: clamp(56px, 12vw, 84px);
+  /* 名稱字數多時自動縮小，維持一行（--chars 由 LoginPage 設定，3 字以下和原本一樣） */
+  font-size: clamp(calc(168px / var(--chars, 3)), min(12vw, calc(60vw / var(--chars, 3))), min(84px, calc(360px / var(--chars, 3))));
   line-height: 1.02;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 .login__sub {
   margin: 18px 0 24px;

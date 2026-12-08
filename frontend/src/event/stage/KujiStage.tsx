@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BOX, KujiSim, MAX_SIM, TICKET } from './physics';
 import { makeStageTextures, type StageTextures } from './textures';
+import { PAINT } from '../../space';
 import type { Theme, ThemeKey } from '../../theme/spec';
 
 /* ------------------------------------------------------------------ */
@@ -330,8 +331,8 @@ function Scene({
     flight.current = { t0: clock.elapsedTime, from, fromQ, via, done: false };
   };
 
-  const kraft = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c49663', roughness: 0.92 }), []);
-  const inside = useMemo(() => new THREE.MeshStandardMaterial({ color: '#a67a4b', roughness: 0.95, side: THREE.BackSide }), []);
+  const kraft = useMemo(() => new THREE.MeshStandardMaterial({ color: PAINT.shell, roughness: 0.92 }), []);
+  const inside = useMemo(() => new THREE.MeshStandardMaterial({ color: PAINT.inside, roughness: 0.95, side: THREE.BackSide }), []);
   const ticketMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 }), []);
   useEffect(() => {
     if (tex) {
@@ -462,7 +463,7 @@ function Scene({
         <boxGeometry args={[TICKET.w, TICKET.h, TICKET.d]} />
       </mesh>
 
-      <ContactShadows position={[0, -h / 2 - 0.02, 0]} opacity={0.45} scale={7} blur={2.6} far={2} color="#3a2412" />
+      <ContactShadows position={[0, -h / 2 - 0.02, 0]} opacity={0.45} scale={7} blur={2.6} far={2} color={PAINT.shadow} />
     </>
   );
 }

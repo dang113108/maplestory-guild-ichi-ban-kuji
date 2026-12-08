@@ -71,6 +71,7 @@ export function injectSpace(html: string, space: Space, origin: string): string 
     title,
     org: space.config.org || space.name,
     seal: space.config.seal,
+    theme: space.config.theme === 'frost' ? 'frost' : 'kraft',
     guildTags: (space.config.guildTags || []).map((g) => ({ key: g.key, label: g.label, color: g.color, icon: g.icon })),
   };
   const themeColor = /^#[0-9a-f]{3,8}$/i.test(space.config.themeColor || '') ? `<meta name="theme-color" content="${space.config.themeColor}">` : '';

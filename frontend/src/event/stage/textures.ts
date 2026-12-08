@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { netLayout, type FaceName, type Theme, type ThemeKey, type AssetSpec } from '../../theme/spec';
-import { SPACE } from '../../space';
+import { PAINT, SPACE } from '../../space';
 
 /* ------------------------------------------------------------------ */
 /* 籤箱與籤的貼圖。                                                     */
 /* 預設風格用 canvas 依照展開圖規格畫出來；活動有自訂圖就改用自訂圖。       */
 /* ------------------------------------------------------------------ */
 
-const INK = '#211a14';
-const VERMILION = '#c8372d';
-const CREAM = '#f6ecd6';
-const KRAFT = '#c49663';
+// 依空間配色（貓尾草：牛皮紙＋朱紅；聯盟：冰藍＋暖橘）
+const INK = PAINT.ink;
+const VERMILION = PAINT.accent;
+const CREAM = PAINT.cream;
+const KRAFT = PAINT.base;
 const SERIF = '"Noto Serif TC", "Noto Serif CJK TC", serif';
 
 function makeCanvas(w: number, h: number) {
@@ -27,7 +28,7 @@ function kraft(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < (w * h) / 110; i++) {
-    ctx.fillStyle = rnd() < 0.5 ? `rgba(70,40,15,${rnd() * 0.12})` : `rgba(255,240,210,${rnd() * 0.12})`;
+    ctx.fillStyle = rnd() < 0.5 ? `${PAINT.speckDark}${rnd() * 0.12})` : `${PAINT.speckLight}${rnd() * 0.12})`;
     ctx.fillRect(x + rnd() * w, y + rnd() * h, 1 + rnd() * 3, 1 + rnd() * 1.5);
   }
 }
@@ -35,7 +36,7 @@ function kraft(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 /** 套印偏移的字：先印朱紅，再錯位印墨色 */
 function misprint(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number) {
   ctx.font = `900 ${size}px ${SERIF}`;
-  ctx.fillStyle = 'rgba(200,55,45,0.85)';
+  ctx.fillStyle = PAINT.accentSoft;
   ctx.fillText(text, x + size * 0.035, y + size * 0.025);
   ctx.fillStyle = INK;
   ctx.fillText(text, x, y);
@@ -58,10 +59,10 @@ export function drawDefaultNet(title: string, scale = 0.5): HTMLCanvasElement {
 
   // 頂面、底面、背面、兩側：牛皮紙
   kraft(ctx, f.top.x, f.top.y, f.top.w, f.top.h);
-  kraft(ctx, f.bottom.x, f.bottom.y, f.bottom.w, f.bottom.h, '#b98a57');
-  kraft(ctx, f.back.x, f.back.y, f.back.w, f.back.h, '#bd8c58');
-  kraft(ctx, f.left.x, f.left.y, f.left.w, f.left.h, '#bf8f5a');
-  kraft(ctx, f.right.x, f.right.y, f.right.w, f.right.h, '#bf8f5a');
+  kraft(ctx, f.bottom.x, f.bottom.y, f.bottom.w, f.bottom.h, PAINT.faces[0]);
+  kraft(ctx, f.back.x, f.back.y, f.back.w, f.back.h, PAINT.faces[1]);
+  kraft(ctx, f.left.x, f.left.y, f.left.w, f.left.h, PAINT.faces[2]);
+  kraft(ctx, f.right.x, f.right.y, f.right.w, f.right.h, PAINT.faces[2]);
   kraft(ctx, f.front.x, f.front.y, f.front.w, f.front.h);
 
   // 頂面：洞口外的印刷圓環
@@ -186,12 +187,12 @@ export function drawNetGuide(): HTMLCanvasElement {
     ctx.fillText(`${r.w} × ${r.h} px`, r.x + r.w / 2, r.y + r.h / 2 + Math.min(r.w, r.h) * 0.08);
   });
   const t = L.faces.top;
-  ctx.strokeStyle = '#c8372d';
+  ctx.strokeStyle = VERMILION;
   ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.arc(t.x + t.w / 2, t.y + t.h / 2, L.holeR, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = '#c8372d';
+  ctx.fillStyle = VERMILION;
   ctx.font = '600 36px sans-serif';
   ctx.fillText('抽籤孔（不顯示）', t.x + t.w / 2, t.y + t.h / 2 + L.holeR + 40);
   const w = L.win;
@@ -222,11 +223,11 @@ export function drawFlatGuide(spec: AssetSpec): HTMLCanvasElement {
   ctx.strokeRect(m, m, spec.width - 2 * m, spec.height - 2 * m);
   ctx.setLineDash([]);
   if (spec.key === 'seal') {
-    ctx.fillStyle = 'rgba(200,55,45,0.15)';
+    ctx.fillStyle = PAINT.accentSoft.replace(/[\d.]+\)$/, '0.15)');
     ctx.fillRect(spec.width * 0.75, 0, spec.width * 0.25, spec.height);
   }
   if (spec.key === 'ticket') {
-    ctx.strokeStyle = '#c8372d';
+    ctx.strokeStyle = VERMILION;
     ctx.beginPath();
     ctx.moveTo(spec.width / 2, 0);
     ctx.lineTo(spec.width / 2, spec.height);

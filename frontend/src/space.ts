@@ -23,14 +23,19 @@ export interface SpaceInfo {
   org: string;
   /** 報頭印章（兩行，各兩字） */
   seal: [string, string];
+  /** 配色：kraft＝牛皮紙紅金（貓尾草）；frost＝冰藍深海＋暖橘（聯盟） */
+  theme: ThemeName;
   guildTags: GuildTag[];
 }
+
+export type ThemeName = 'kraft' | 'frost';
 
 const DEFAULT: SpaceInfo = {
   name: '貓尾草',
   title: '貓尾草一番賞',
   org: '貓尾草公會',
   seal: ['貓尾', '草印'],
+  theme: 'kraft',
   guildTags: [],
 };
 
@@ -42,6 +47,7 @@ function load(): SpaceInfo {
       title: '企鵝醉醺醺一番賞',
       org: '企鵝醉醺醺聯盟',
       seal: ['企鵝', '醉印'],
+      theme: 'frost',
       guildTags: [
         { key: 'tavern', label: '小酒館', color: '#a8642c', icon: '/guild/tavern.png' },
         { key: 'penguin', label: '企鵝家族', color: '#2f5f9e', icon: '/guild/penguin.png' },
@@ -64,6 +70,7 @@ function load(): SpaceInfo {
     title: String(s.title || DEFAULT.title),
     org: String(s.org || s.name || DEFAULT.org),
     seal,
+    theme: s.theme === 'frost' ? 'frost' : 'kraft',
     guildTags: Array.isArray(s.guildTags) ? s.guildTags.filter((g) => g && typeof g.key === 'string') : [],
   };
 }
@@ -71,6 +78,38 @@ function load(): SpaceInfo {
 export const SPACE = load();
 // Worker 已在 HTML 換好標題；這裡是保險（開發預覽也看得到）。貓尾草版標題本來就一樣
 if (SPACE !== DEFAULT) document.title = SPACE.title;
+// 配色切換：CSS 依 <html data-theme> 覆蓋色彩變數（styles/theme-frost.css）
+if (SPACE.theme !== 'kraft') document.documentElement.dataset.theme = SPACE.theme;
+
+/** 3D 籤箱（canvas 貼圖、材質）用的顏色；CSS 變數管不到這裡 */
+export const PAINT =
+  SPACE.theme === 'frost'
+    ? {
+        ink: '#14223a',
+        accent: '#d65a2c',
+        accentSoft: 'rgba(214,90,44,0.85)',
+        cream: '#f7fafc',
+        base: '#dfe9f0',
+        faces: ['#cfdce6', '#d5e1ea', '#d9e4ec'] as const,
+        speckDark: 'rgba(20,40,70,',
+        speckLight: 'rgba(255,255,255,',
+        shell: '#cddbe5',
+        inside: '#9fb4c4',
+        shadow: '#14223a',
+      }
+    : {
+        ink: '#211a14',
+        accent: '#c8372d',
+        accentSoft: 'rgba(200,55,45,0.85)',
+        cream: '#f6ecd6',
+        base: '#c49663',
+        faces: ['#b98a57', '#bd8c58', '#bf8f5a'] as const,
+        speckDark: 'rgba(70,40,15,',
+        speckLight: 'rgba(255,240,210,',
+        shell: '#c49663',
+        inside: '#a67a4b',
+        shadow: '#3a2412',
+      };
 
 export function guildOf(key: string | undefined | null): GuildTag | null {
   if (!key) return null;

@@ -1,0 +1,92 @@
+/* ================================================================== */
+/* 聯盟配色「冰藍」：雪白紙、冰藍底、深海藍墨、企鵝嘴的暖橘當重點色           */
+/* 版面、字型、質感（網點、套印、紙纖維）和貓尾草一樣，只換顏色。             */
+/* 由 <html data-theme="frost"> 啟用（見 src/space.ts）。                  */
+/* ================================================================== */
+
+html[data-theme='frost'] {
+  --kraft: #cddbe5;
+  --kraft-deep: #b3c6d3;
+  --paper: #f3f7fa;
+  --paper-2: #e3ecf2;
+  --ink: #14223a;
+  --ink-2: #34465f;
+  --ink-3: #5c6f85;
+  /* 原本的朱紅 → 暖橘（按鈕、印章、強調） */
+  --vermilion: #d65a2c;
+  --vermilion-deep: #a8431c;
+  --indigo: #1d3f6e;
+  --mustard: #f0b43c;
+  --pine: #2f6b5f;
+  --plum: #6a4a86;
+  --sky: #3f8fc0;
+  --cork: #2b4766;
+
+  --shadow-soft: 0 1px 0 rgba(20, 34, 58, 0.08), 0 8px 24px -12px rgba(20, 34, 58, 0.35);
+  /* 紙纖維改成偏藍灰 */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .08 0 0 0 0 .14 0 0 0 0 .24 0 0 0 .42 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --dots: radial-gradient(circle at 1px 1px, rgba(20, 34, 58, 0.2) 1px, transparent 1.3px);
+}
+
+html[data-theme='frost'] body {
+  background-image: var(--grain), linear-gradient(180deg, #dde8f0 0%, var(--kraft) 40%, #bfd0dc 100%);
+}
+
+/* 套印偏移：朱紅 → 暖橘 */
+html[data-theme='frost'] .misprint,
+html[data-theme='frost'] .hero__title {
+  text-shadow: 0.04em 0.03em 0 rgba(214, 90, 44, 0.8);
+}
+html[data-theme='frost'] .brand__title {
+  text-shadow: 1.5px 1px 0 rgba(214, 90, 44, 0.75);
+}
+html[data-theme='frost'] .page-title {
+  text-shadow: 2px 1.5px 0 rgba(214, 90, 44, 0.75);
+}
+html[data-theme='frost'] .brand__seal {
+  background: rgba(214, 90, 44, 0.06);
+}
+html[data-theme='frost'] .ledger__row.lv--high,
+html[data-theme='frost'] tr.lv--high > td {
+  background: rgba(214, 90, 44, 0.08);
+}
+
+/* 米白卡片 → 雪白 */
+html[data-theme='frost'] {
+  --btn-paper: #f9fbfd; /* 一般按鈕底色；有顏色的按鈕不受影響 */
+}
+html[data-theme='frost'] .whoami,
+html[data-theme='frost'] .prize,
+html[data-theme='frost'] .board .board__search input[type='search'],
+html[data-theme='frost'] .board__people,
+html[data-theme='frost'] .reveal .reveal__msg textarea {
+  background: #f9fbfd;
+}
+html[data-theme='frost'] input:not([type='checkbox']):not([type='radio']),
+html[data-theme='frost'] select,
+html[data-theme='frost'] textarea,
+html[data-theme='frost'] .ledger__list {
+  background: #fbfdfe;
+}
+
+/* 中獎牆：軟木板 → 深海藍絨布板，霜白斑點；外框淺樺木 */
+html[data-theme='frost'] .cork {
+  border-color: #8aa3b8;
+  border-image: linear-gradient(135deg, #a9bfd0, #6f8aa1) 1;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(200, 225, 245, 0.16) 1px, transparent 2px),
+    radial-gradient(circle at 70% 60%, rgba(255, 255, 255, 0.1) 1px, transparent 2px),
+    radial-gradient(circle at 40% 80%, rgba(5, 15, 30, 0.3) 1.5px, transparent 2.5px),
+    var(--grain);
+  box-shadow: inset 0 0 40px rgba(5, 15, 30, 0.5), var(--shadow);
+}
+html[data-theme='frost'] .cork__empty {
+  color: #dbe7f0;
+}
+
+/* 籤箱舞台：暖米色聚光 → 冰面聚光 */
+html[data-theme='frost'] .stage {
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(250, 253, 255, 0.96), rgba(222, 234, 243, 0.92) 60%, rgba(178, 199, 216, 0.95)),
+    var(--grain);
+}

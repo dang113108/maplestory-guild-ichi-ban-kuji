@@ -6,7 +6,7 @@ export function LoginPage({ message }: { message?: string }) {
     <section className="login">
       <div className="login__poster paper">
         <p className="login__kicker">會員限定・公開抽獎</p>
-        <h1 className="login__title misprint">
+        <h1 className="login__title misprint" style={{ '--chars': Math.max(3, [...SPACE.name].length) } as React.CSSProperties}>
           {SPACE.name}
           <br />
           一番賞

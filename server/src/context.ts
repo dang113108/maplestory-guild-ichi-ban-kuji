@@ -25,6 +25,7 @@ export interface SpaceConfig {
   org?: string; // 主辦單位全名（頁尾、海報）
   seal?: [string, string]; // 報頭印章兩行
   themeColor?: string; // 手機瀏覽器網址列顏色
+  theme?: 'kraft' | 'frost'; // 配色（前端 styles/theme-*.css）
   description?: string; // OG 說明
   icons?: { ico?: string; png32?: string; png180?: string; og?: string };
   guildTags?: GuildTag[];
