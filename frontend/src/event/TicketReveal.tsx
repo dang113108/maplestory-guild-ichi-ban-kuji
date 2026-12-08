@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValue, useTransform } from 'motion/react';
 import type { Draw } from '../types';
 import { fmtTime, tierColor, tierMark } from '../lib/format';
@@ -10,6 +10,7 @@ import { fmtTime, tierColor, tierMark } from '../lib/format';
 // 開籤時不顯示獎品圖片（只顯示賞別與名稱）；imageUrl 保留在型別中以便日後恢復
 export function TicketReveal({ draw, tierIndex, sealImage, onClose }: { draw: Draw; imageUrl?: string; tierIndex: number; sealImage?: string; onClose: () => void }) {
   const [peeled, setPeeled] = useState(false);
+  const downX = useRef<number | null>(null);
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-260, 0], [-14, 0]);
   const shadow = useTransform(x, [-260, 0], [0.5, 0]);
@@ -53,10 +54,16 @@ export function TicketReveal({ draw, tierIndex, sealImage, onClose }: { draw: Dr
                 dragElastic={0.08}
                 dragSnapToOrigin
                 style={{ x, rotate, ...(sealImage ? { backgroundImage: `url("${sealImage}")` } : {}) }}
+                onPointerDown={(e) => (downX.current = e.clientX)}
                 onDragEnd={(_, info) => {
                   if (info.offset.x < -110 || info.velocity.x < -500) setPeeled(true);
                 }}
-                onClick={() => setPeeled(true)}
+                // 拖到一半放開時瀏覽器也會送出 click：有移動就不算點擊，封條彈回去讓人繼續慢慢撕
+                onClick={(e) => {
+                  const moved = downX.current !== null && e.detail > 0 && Math.abs(e.clientX - downX.current) > 5;
+                  downX.current = null;
+                  if (!moved) setPeeled(true);
+                }}
                 exit={{ x: -560, rotate: -32, opacity: 0, transition: { duration: 0.45, ease: [0.3, 0.7, 0.4, 1] } }}
               >
                 {!sealImage && (
