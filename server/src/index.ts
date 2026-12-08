@@ -3,10 +3,34 @@ import { type Ctx, type Env, type Space, loadSpace } from './context.ts';
 import { finishLogin, startLogin } from './auth.ts';
 import { handleApi } from './router.ts';
 
+/* 空間設定幾乎不會變：放在 Worker 記憶體 60 秒，不必每個請求都查資料庫 */
+const SPACE_TTL = 60_000;
+const spaceMemo = new Map<string, { at: number; space: Space | null }>();
+
+async function findSpace(env: Env, host: string): Promise<Space | null> {
+  const hit = spaceMemo.get(host);
+  if (hit && Date.now() - hit.at < SPACE_TTL) return hit.space;
+  const space = await loadSpace(env.DB, host);
+  spaceMemo.set(host, { at: Date.now(), space });
+  return space;
+}
+
 export default {
   async fetch(req: Request, env: Env, ectx: ExecutionContext): Promise<Response> {
     const u = new URL(req.url);
-    const space = await loadSpace(env.DB, u.hostname);
+    let space: Space | null;
+    try {
+      space = await findSpace(env, u.hostname);
+    } catch (e) {
+      // 資料庫暫時不能用：API 回前端看得懂的「人潮擁擠」（會自動重試），不要丟出 HTML 錯誤頁
+      console.warn('space lookup failed:', String((e as Error)?.message || e));
+      if (u.pathname === '/api') {
+        return new Response(JSON.stringify({ ok: false, code: 'OVERLOADED', reason: 'db', error: '人潮擁擠，請稍後再試' }), {
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
+      }
+      return new Response('Service busy, please retry', { status: 503, headers: { 'Retry-After': '3' } });
+    }
     if (!space) return new Response('Not found', { status: 404 });
     const ctx: Ctx = {
       env, db: env.DB, space, now: Date.now(), fetch: (i, init) => fetch(i, init),

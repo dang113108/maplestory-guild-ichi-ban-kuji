@@ -98,8 +98,8 @@ export async function handleApi(ctx: Ctx, req: Request): Promise<Response> {
     const msg = String((e as Error)?.message || e);
     // D1 過載或暫時性錯誤：前端會對「重試也安全」的操作自動重試
     if (/overloaded|too many|timed? ?out|temporarily|reset because|network connection lost|try again/i.test(msg)) {
-      console.warn(msg);
-      await noteBusy(ctx, 'db');
+      // 資料庫已經過載：不再寫忙碌統計（避免雪上加霜），只留在 Worker 日誌
+      console.warn('db busy:', msg);
       return json({ ok: false, code: 'OVERLOADED', reason: 'db', error: '人潮擁擠，請稍後再試' });
     }
     console.error((e as Error)?.stack || e);

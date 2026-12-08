@@ -152,30 +152,45 @@ export async function userName(ctx: Ctx, id: string) {
   return (await userNames(ctx, [id]))[id] || '';
 }
 
-export async function listEventAdmins(ctx: Ctx, eventId: string) {
-  const rows = await ctx.db
+/* 管理員清單（擁有者排第一）。查詢與組裝分開，方便放進同一個 batch */
+type AdminRow = { discord_id: string; name: string; can_prize: number; can_access: number; is_owner: number };
+
+export function adminsStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
+  return ctx.db
     .prepare(
-      `SELECT a.discord_id, COALESCE(u.name, a.name) AS name, a.can_prize, a.can_access FROM event_admins a
-       LEFT JOIN users u ON u.space_id = ? AND u.discord_id = a.discord_id WHERE a.event_id = ? ORDER BY a.added_at, a.discord_id`,
+      `SELECT ?3 AS discord_id, COALESCE((SELECT name FROM users WHERE space_id = ?1 AND discord_id = ?3), '擁有者') AS name, 1 AS can_prize, 1 AS can_access, 1 AS is_owner, 0 AS added_at
+       UNION ALL
+       SELECT * FROM (SELECT a.discord_id, COALESCE(u.name, a.name), a.can_prize, a.can_access, 0, a.added_at FROM event_admins a
+         LEFT JOIN users u ON u.space_id = ?1 AND u.discord_id = a.discord_id WHERE a.event_id = ?2 ORDER BY a.added_at, a.discord_id)`,
     )
-    .bind(ctx.space.id, eventId)
-    .all<{ discord_id: string; name: string; can_prize: number; can_access: number }>();
-  const ownerName = (await userName(ctx, ctx.space.ownerId)) || '擁有者';
-  return [
-    { discordId: ctx.space.ownerId, name: ownerName, canPrize: true, canAccess: true, isOwner: true },
-    ...rows.results.map((r) => ({ discordId: r.discord_id, name: r.name, canPrize: !!r.can_prize, canAccess: !!r.can_access, isOwner: false })),
-  ];
+    .bind(ctx.space.id, eventId, ctx.space.ownerId);
 }
 
-export async function prizeSummary(ctx: Ctx, eventId: string) {
-  const rows = await ctx.db
+export function mapAdmins(rows: unknown[]) {
+  return (rows as AdminRow[]).map((r) => ({ discordId: r.discord_id, name: r.name, canPrize: !!r.can_prize, canAccess: !!r.can_access, isOwner: !!r.is_owner }));
+}
+
+export async function listEventAdmins(ctx: Ctx, eventId: string) {
+  return mapAdmins((await adminsStmt(ctx, eventId).all()).results);
+}
+
+type PrizeSumRow = { id: string; tier: string; name: string; remaining: number; image_url: string; drawn: number };
+
+export function prizeSummaryStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
+  return ctx.db
     .prepare(
       `SELECT p.id, p.tier, p.name, p.remaining, p.image_url, (SELECT COUNT(*) FROM draws d WHERE d.event_id = p.event_id AND d.prize_id = p.id) AS drawn
        FROM prizes p WHERE p.event_id = ? ORDER BY p.sort, p.id`,
     )
-    .bind(eventId)
-    .all<{ id: string; tier: string; name: string; remaining: number; image_url: string; drawn: number }>();
-  return rows.results.map((p) => ({ id: p.id, tier: p.tier, name: p.name, remaining: p.remaining, total: p.remaining + p.drawn, imageUrl: p.image_url || '' }));
+    .bind(eventId);
+}
+
+export function mapPrizes(rows: unknown[]) {
+  return (rows as PrizeSumRow[]).map((p) => ({ id: p.id, tier: p.tier, name: p.name, remaining: p.remaining, total: p.remaining + p.drawn, imageUrl: p.image_url || '' }));
+}
+
+export async function prizeSummary(ctx: Ctx, eventId: string) {
+  return mapPrizes((await prizeSummaryStmt(ctx, eventId).all()).results);
 }
 
 export function serializeDraw(d: DrawRow) {

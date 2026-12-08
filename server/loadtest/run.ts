@@ -77,7 +77,7 @@ async function api(i: number, action: string, payload: unknown): Promise<R> {
     try {
       return { ...(JSON.parse(text) as R), status: res.status };
     } catch {
-      return { ok: false, code: 'HTTP_' + res.status, error: text.slice(0, 120), status: res.status };
+      const m = text.match(/<title>([^<]*)<\/title>/i); return { ok: false, code: 'HTTP_' + res.status, error: m ? m[1].trim() : text.slice(0, 120), status: res.status };
     }
   } catch (e) {
     return { ok: false, code: 'NETWORK', error: String(e) };
@@ -85,6 +85,7 @@ async function api(i: number, action: string, payload: unknown): Promise<R> {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const retryCodes: Record<string, number> = {};
 const RETRY = new Set(['OVERLOADED', 'BUSY', 'NETWORK', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_429']);
 
 /** 和前端一樣：人多時用同一個 reqId 自動重試 */
@@ -94,6 +95,7 @@ async function drawWithRetry(i: number, eventId: string, reqId: string) {
   for (;;) {
     tries++;
     const r = await api(i, 'event.draw', { eventId, reqId });
+    if (!r.ok) retryCodes[String(r.code) + (r.error ? ' ' + r.error.slice(0, 40) : '')] = (retryCodes[String(r.code) + (r.error ? ' ' + r.error.slice(0, 40) : '')] || 0) + 1;
     if (r.ok || !RETRY.has(String(r.code)) || tries >= 8) return { r, ms: Date.now() - t0, tries };
     await sleep(800 + Math.random() * 1500);
   }
@@ -108,13 +110,16 @@ if (!ev) throw new Error('活動：' + Object.keys(EVENTS).join(' / '));
 if (mode === 'reset') {
   const r = await api(OWNER_I, 'draws.reset', { eventId: ev.id, restock: true });
   console.log(r.ok ? `已重設，剩餘 ${r.data.prizes.map((p: any) => p.remaining).join('/')}` : r);
+} else if (mode === 'ping') {
+  for (let k = 0; k < 5; k++) { const t = Date.now(); const r = await api(OWNER_I, 'event.get', { eventId: ev.id }); console.log('event.get', Date.now() - t, 'ms', r.ok); }
+  for (let k = 0; k < 3; k++) { const t = Date.now(); const r = await api(OWNER_I, 'event.draw', { eventId: ev.id, reqId: 'ping-' + Date.now() + k }); console.log('event.draw', Date.now() - t, 'ms', r.ok || r.code); }
 } else if (mode === 'draw') {
   const n = Number(nArg || (evKey === 'rush' ? 300 : 150));
   const spread = Number(spreadArg || 0) * 1000;
   const runId = Date.now().toString(36);
   const jobs: Promise<{ r: R; ms: number; tries: number; i: number; k: number }>[] = [];
   const t0 = Date.now();
-  for (let i = 1; i <= n; i++) {
+  for (let i = 1; i <= Math.min(n, N_USERS - 1); i++) {
     for (let k = 0; k < ev.quota; k++) {
       const delay = Math.random() * spread + k * 300;
       jobs.push(sleep(delay).then(() => drawWithRetry(i, ev.id, `lt-${runId}-${i}-${k}`)).then((x) => ({ ...x, i, k })));
@@ -127,6 +132,7 @@ if (mode === 'reset') {
   const ms = out.map((o) => o.ms);
   console.log(`請求 ${out.length}，總時間 ${(wall / 1000).toFixed(1)}s`);
   console.log('結果', codes);
+  console.log('過程中的錯誤（含重試）', retryCodes);
   console.log(`每人等待 p50 ${pct(ms, 50)}ms  p95 ${pct(ms, 95)}ms  最久 ${Math.max(...ms)}ms  重試過的 ${out.filter((o) => o.tries > 1).length}`);
   const errs = out.filter((o) => !o.r.ok && !['SOLD_OUT', 'ALREADY_DRAWN'].includes(String(o.r.code)));
   if (errs.length) console.log('錯誤範例', errs.slice(0, 3).map((o) => `${o.r.code} ${o.r.error}`));

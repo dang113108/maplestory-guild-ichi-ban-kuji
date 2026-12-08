@@ -45,15 +45,24 @@ export interface LogItem {
 
 type LogRow = { time: number; actor_id: string; actor_name: string; event_id: string; action: string; detail: string };
 
-/** 由新到舊分頁。where 只能是程式內寫死的條件（參數另外帶） */
-export async function readLogs(ctx: Ctx, where: string, params: unknown[], offset: number) {
-  const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE space_id = ? AND ${where}`).bind(ctx.space.id, ...params).first<{ n: number }>())?.n || 0;
-  const rows = await ctx.db
-    .prepare(`SELECT time, actor_id, actor_name, event_id, action, detail FROM audit_log WHERE space_id = ? AND ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
-    .bind(ctx.space.id, ...params, LOG_PAGE_SIZE, offset)
-    .all<LogRow>();
-  const items: LogItem[] = rows.results.map((l) => ({ time: iso(l.time), actorId: l.actor_id, actorName: l.actor_name, eventId: l.event_id, action: l.action, detail: l.detail }));
+/** 由新到舊分頁的兩個查詢（總數、這一頁）。where 只能是程式內寫死的條件（參數另外帶） */
+export function logStmts(ctx: Ctx, where: string, params: unknown[], offset: number): D1PreparedStatement[] {
+  return [
+    ctx.db.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE space_id = ? AND ${where}`).bind(ctx.space.id, ...params),
+    ctx.db
+      .prepare(`SELECT time, actor_id, actor_name, event_id, action, detail FROM audit_log WHERE space_id = ? AND ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
+      .bind(ctx.space.id, ...params, LOG_PAGE_SIZE, offset),
+  ];
+}
+
+export function mapLogs(res: D1Result[], offset: number) {
+  const total = (res[0].results[0] as { n: number } | undefined)?.n || 0;
+  const items: LogItem[] = (res[1].results as LogRow[]).map((l) => ({ time: iso(l.time), actorId: l.actor_id, actorName: l.actor_name, eventId: l.event_id, action: l.action, detail: l.detail }));
   return { items, total, offset, pageSize: LOG_PAGE_SIZE };
+}
+
+export async function readLogs(ctx: Ctx, where: string, params: unknown[], offset: number) {
+  return mapLogs(await ctx.db.batch(logStmts(ctx, where, params, offset)), offset);
 }
 
 /** 公開前移除 detail 裡的 ID 類欄位 */
@@ -79,13 +88,15 @@ export function sanitizePublicDetail(json: string): string {
   return JSON.stringify(strip(d));
 }
 
+export const publicLogStmts = (ctx: Ctx, eventId: string, offset: number) => logStmts(ctx, 'event_id = ? AND public = 1', [eventId], offset);
+
+export function mapPublicLog(res: D1Result[], offset: number) {
+  const page = mapLogs(res, offset);
+  return { ...page, items: page.items.map((l) => ({ time: l.time, actorName: l.actorName, action: l.action, detail: sanitizePublicDetail(l.detail) })) };
+}
+
 export async function publicLog(ctx: Ctx, eventId: string, offset: number) {
-  const page = await readLogs(ctx, 'event_id = ? AND public = 1', [eventId], offset);
-  page.items = page.items.map((l) => ({ ...l, actorId: '', eventId: '', detail: sanitizePublicDetail(l.detail) }));
-  return {
-    ...page,
-    items: page.items.map((l) => ({ time: l.time, actorName: l.actorName, action: l.action, detail: l.detail })),
-  };
+  return mapPublicLog(await ctx.db.batch(publicLogStmts(ctx, eventId, offset)), offset);
 }
 
 /* 「忙碌」統計 */
