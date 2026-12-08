@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import type { Draw, Prize } from '../types';
 import { ZoomImg } from '../ui/ZoomImg';
-import { fmtTime, hash01, prizeColor, prizeRanks, RANK_CLASS, safeImg, tierMark } from '../lib/format';
+import { prizeCover, fmtTime, hash01, prizeColor, prizeRanks, RANK_CLASS, safeImg, tierMark } from '../lib/format';
 import { GuildLegend, GuildName } from '../ui/GuildName';
 
 /** 每一區一開始顯示幾張，多的按「再顯示」 */
@@ -111,7 +111,13 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
                                 <span className="wticket__date">{fmtTime(d.time)}</span>
                               </span>
                               {/* 抽到的款式 */}
-                              <VariantPhotos urls={d.imageUrls?.length ? d.imageUrls : [d.imageUrl || '']} names={d.variantNames} />
+                              {/* 抽到的款式；沒有款式就貼獎品封面，連封面都沒有就貼一張賞別小卡 */}
+                              <VariantPhotos
+                                urls={d.imageUrls?.length ? d.imageUrls : d.imageUrl ? [d.imageUrl] : [prizeCover(g.idx >= 0 ? prizes[g.idx] : {})]}
+                                names={d.variantNames?.some(Boolean) || (d.imageUrls?.length ?? 0) > 1 ? d.variantNames : [d.prizeName]}
+                                mark={tierMark(d.tier)}
+                                color={color}
+                              />
                             </div>
                             <div className="wticket__tear">
                               <span className="wticket__no">No.{String(no).padStart(3, '0')}</span>
@@ -214,10 +220,17 @@ function PeopleSearch({ people, myName, filter, onChange }: { people: [string, n
 }
 
 /** 抽到的款式：紙膠帶貼的小照片，一張籤多個時疊成一小疊（最多顯示 3 張） */
-function VariantPhotos({ urls, names = [] }: { urls: string[]; names?: string[] }) {
+function VariantPhotos({ urls, names = [], mark, color }: { urls: string[]; names?: string[]; mark: string; color: string }) {
   const imgs = urls.map(safeImg).filter(Boolean);
   const gallery = imgs.map((u, k) => ({ src: u, caption: names[k] || (imgs.length > 1 ? `第 ${k + 1} 個` : '') }));
-  if (!imgs.length) return null;
+  if (!imgs.length)
+    return (
+      <span className="wticket__photos">
+        <span className="wticket__variant wticket__variant--blank" style={{ rotate: '4deg', color }} aria-hidden>
+          {mark}
+        </span>
+      </span>
+    );
   const shown = imgs.slice(0, 3);
   return (
     <span className={`wticket__photos ${imgs.length > 1 ? 'is-stack' : ''}`} title={imgs.length > 1 ? `${imgs.length} 個` : undefined}>
