@@ -13,13 +13,16 @@ export interface EventForm {
 }
 
 /** 活動名稱、時間、封面、說明 */
-/** datetime-local 的值 → 「12/7–12/15」 */
+/** datetime-local 的值 → 「2026/12/7–12/15」；跨年時兩邊都寫年份「2026/12/28–2027/1/3」 */
 function periodText(a: string, b: string): string {
-  const md = (s: string) => {
-    const m = /^\d{4}-(\d{2})-(\d{2})/.exec(s);
-    return m ? `${Number(m[1])}/${Number(m[2])}` : '';
+  const parse = (s: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    return m ? { y: m[1], md: `${Number(m[2])}/${Number(m[3])}` } : null;
   };
-  return md(a) && md(b) ? `${md(a)}–${md(b)}` : '';
+  const s = parse(a);
+  const e = parse(b);
+  if (!s || !e) return '';
+  return `${s.y}/${s.md}–${s.y === e.y ? '' : e.y + '/'}${e.md}`;
 }
 
 export function EventFields({

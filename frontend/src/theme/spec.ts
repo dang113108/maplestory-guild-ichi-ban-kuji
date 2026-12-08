@@ -217,7 +217,7 @@ export interface PromptCtx {
   combo: StyleCombo;
   /** 籤箱正面要不要透明窗 */
   transparentWindow?: boolean;
-  /** 活動期間文字，例如 12/7–12/15 */
+  /** 活動期間文字，例如 2026/12/7–12/15 */
   period?: string;
 }
 
