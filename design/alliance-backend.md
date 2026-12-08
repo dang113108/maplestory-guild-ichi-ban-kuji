@@ -138,7 +138,7 @@
 ## 步驟
 
 1. 本文件（設計）✅
-2. 新後端：TypeScript Worker + D1，先在本機（wrangler dev）把所有 API 做完，移植現有後端測試
+2. 新後端：TypeScript Worker + D1，先在本機（wrangler dev）把所有 API 做完，移植現有後端測試 ✅（`server/`，`npm test` 159 項；本機 workerd + D1 60 人同時抽驗證）
 3. 壓測：部署到測試網址，150 人同時抽，與 GAS 比較
 4. 前端：依空間換名字／LOGO／配色／favicon、公會標示、API 改走同網域 cookie
 5. 聯盟空間上線：建立聯盟的 Discord App、設定 secret、綁網域

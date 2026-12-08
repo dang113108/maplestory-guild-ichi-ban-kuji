@@ -1,0 +1,33 @@
+name = "kuji-app"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+# 只從自訂網域進入
+workers_dev = false
+preview_urls = false
+
+# 每個空間一個網域（空間設定在資料庫 spaces 表，依 Host 對應）
+routes = [{ pattern = "penguin.common-cats-tail.fyi", custom_domain = true }]
+
+# 前端（建置到 ../frontend/dist-app）。/assets/* 直接由靜態層回應，不進 Worker、不計請求數；
+# 只有 HTML 與 /api、/auth 進 Worker（HTML 依空間注入名稱、favicon、OG）
+[assets]
+directory = "../frontend/dist-app"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/", "/index.html", "/api", "/api/*", "/auth/*", "/favicon.ico", "/favicon-32.png", "/apple-touch-icon-180.png"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kuji"
+database_id = "TO_BE_FILLED"
+migrations_dir = "migrations"
+
+[vars]
+UPLOAD_URL = "https://img.common-cats-tail.fyi"
+SESSION_DAYS = "7"
+
+# 機密（npx wrangler secret put <名稱>），不放這裡：
+#   SESSION_SECRET            登入憑證與 OAuth state 的簽章金鑰（隨機 64 字元以上）
+#   TOKEN_ENC_KEY             加密 Discord access token 的 AES-256 金鑰（base64，32 bytes）
+#   DISCORD_SECRET_<空間代號>  各空間 Discord App 的 Client Secret，例如 DISCORD_SECRET_PENGUIN
+#   UPLOAD_SECRET             圖片上傳票簽章（與 kuji-img Worker 相同）

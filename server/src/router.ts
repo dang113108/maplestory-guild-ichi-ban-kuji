@@ -1,0 +1,108 @@
+/* API 動作分派。身分一律由 cookie 驗證，不相信前端傳來的身分或權限 */
+import type { Ctx, SessionUser } from './context.ts';
+import * as A from './admin.ts';
+import { canCreateEvents, canManageSessions, currentUser, isOwner, liveRoles, logout, requireCreator } from './auth.ts';
+import * as E from './events.ts';
+import { noteBusy } from './log.ts';
+import { ApiError, err } from './util.ts';
+
+type P = Record<string, unknown>;
+
+export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): Promise<unknown> {
+  switch (action) {
+    case 'me': {
+      // 開頁時順便確認身分組（超過一段時間沒確認才問 Discord），之後抽獎就不必再問
+      try {
+        await liveRoles(ctx, user, 'me');
+      } catch (e) {
+        if ((e as ApiError).code !== 'BUSY') throw e;
+      }
+      return {
+        user: { id: user.id, name: user.name, avatar: user.avatar },
+        isOwner: isOwner(ctx, user),
+        canManageSessions: await canManageSessions(ctx, user),
+        canCreateEvents: await canCreateEvents(ctx, user),
+        uploadEnabled: A.uploadConfigured(ctx),
+      };
+    }
+    case 'upload.ticket': return A.uploadTicket(ctx, user, p.eventId ? String(p.eventId) : '', p.kind);
+    case 'logout': return logout(ctx, user);
+
+    case 'sessions.list': return A.listSessions(ctx, user);
+    case 'sessions.revoke': return A.revokeSessionById(ctx, user, p.jti);
+    case 'sessions.revokeUser': return A.revokeUserSessions(ctx, user, p.discordId);
+
+    case 'events.list': return E.listEvents(ctx, user, p.page);
+    case 'event.get': return E.getEvent(ctx, user, p.eventId, p.version);
+    case 'event.draw': return E.drawEvent(ctx, user, p.eventId, p.reqId);
+    case 'draw.message': return E.postDrawMessage(ctx, user, p.eventId, p.drawId, p.message);
+    case 'event.publicLog': return E.getPublicLogPage(ctx, user, p.eventId, p.offset);
+
+    case 'draw.clearMessage': return A.clearDrawMessage(ctx, user, p.eventId, p.drawId);
+    case 'event.adminData': return A.getEventAdminData(ctx, user, p.eventId);
+    case 'event.update': return A.updateEvent(ctx, user, p);
+    case 'prize.save': return A.savePrize(ctx, user, p);
+    case 'prize.delete': return A.deletePrize(ctx, user, p.eventId, p.prizeId);
+    case 'draw.delete': return A.deleteDraw(ctx, user, p.eventId, p.drawId, p.restock === true, p.reason);
+    case 'prize.reorder': return A.reorderPrizes(ctx, user, p.eventId, p.order);
+    case 'draws.reset': return A.resetDraws(ctx, user, p.eventId, p.restock === true);
+    case 'event.setClosed': return A.setEventClosed(ctx, user, p.eventId, p.closed === true);
+    case 'event.setRoles': return A.setEventRoles(ctx, user, p.eventId, p.roles, p.showToAll);
+    case 'event.setDrawsPerUser': return A.setDrawsPerUser(ctx, user, p.eventId, p.n);
+    case 'draws.grant': return A.grantDraws(ctx, user, p.eventId, p.discordId, p.n, p.name);
+    case 'guild.roles':
+      await requireCreator(ctx, user);
+      return { roles: await A.guildRoles(ctx), saved: await A.savedRoles(ctx) };
+    case 'roles.forget': return A.forgetRole(ctx, user, p.id, p.eventId);
+    case 'event.setTheme': return A.setEventTheme(ctx, user, p.eventId, p.theme);
+    case 'eventAdmin.save': return A.saveEventAdmin(ctx, user, p);
+    case 'logs.list': return A.listLogs(ctx, user, p.eventId, p.offset, p.filter);
+
+    case 'owner.data': return A.getOwnerData(ctx, user);
+    case 'event.create': return A.createEvent(ctx, user, p);
+    case 'defaultAdmin.save': return A.saveDefaultAdmin(ctx, user, p);
+    case 'sessionAdmin.save': return A.saveSessionAdmin(ctx, user, p.discordId, p.enabled === true);
+    case 'eventCreator.save': return A.saveEventCreator(ctx, user, p.discordId, p.enabled === true);
+  }
+  throw err('BAD_REQUEST', '未知的動作');
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+
+/** POST /api：{ action, payload } → { ok, data } 或 { ok: false, code, error } */
+export async function handleApi(ctx: Ctx, req: Request): Promise<Response> {
+  try {
+    if (req.method !== 'POST') throw err('BAD_REQUEST', '格式錯誤');
+    // 只接受同網站送出的請求（cookie 是 SameSite=Lax，這裡再擋一次跨站 POST）
+    const origin = req.headers.get('Origin');
+    if (origin !== `https://${ctx.space.host}`) throw err('FORBIDDEN', '來源不正確');
+    const raw = await req.text();
+    if (raw.length > 20000) throw err('BAD_REQUEST', '請求過大');
+    let body: { action?: unknown; payload?: unknown };
+    try {
+      body = JSON.parse(raw || '{}');
+    } catch {
+      throw err('BAD_REQUEST', '格式錯誤');
+    }
+    if (!body || typeof body !== 'object') throw err('BAD_REQUEST', '格式錯誤');
+    const p = (body.payload && typeof body.payload === 'object' ? body.payload : {}) as P;
+    const user = await currentUser(ctx, req);
+    const data = await route(ctx, user, String(body.action || ''), p);
+    return json({ ok: true, data });
+  } catch (e) {
+    if (e instanceof ApiError) {
+      if (e.code === 'BUSY') await noteBusy(ctx, e.reason || 'other');
+      return json({ ok: false, code: e.code, reason: e.reason, error: e.message });
+    }
+    const msg = String((e as Error)?.message || e);
+    // D1 過載或暫時性錯誤：前端會對「重試也安全」的操作自動重試
+    if (/overloaded|too many|timed? ?out|temporarily|reset because|network connection lost|try again/i.test(msg)) {
+      console.warn(msg);
+      await noteBusy(ctx, 'db');
+      return json({ ok: false, code: 'OVERLOADED', reason: 'db', error: '人潮擁擠，請稍後再試' });
+    }
+    console.error((e as Error)?.stack || e);
+    return json({ ok: false, code: 'ERROR', error: '系統錯誤，請稍後再試' });
+  }
+}

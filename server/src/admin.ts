@@ -1,0 +1,610 @@
+/* 活動管理、擁有者設定、登入憑證管理、圖片上傳票 */
+import type { Ctx, SessionUser } from './context.ts';
+import { canCreateEvents, canManageSessions, isOwner, liveRoles, requireCreator, requireOwner } from './auth.ts';
+import { secretPrint, signUploadTicket } from './crypto.ts';
+import { DISCORD_API } from './discord.ts';
+import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
+import {
+  type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, drawQuota, drawsPerUser, eventStatus, extraDraws, listEventAdmins, listUsers,
+  parseRoles, parseTheme, prizeSummary, publicEvent, requireEvent, requirePerm, serializeDraw, userName, userNames, validateEventFields,
+} from './models.ts';
+import { DISCORD_ID_RE, LIMITS, clip, cleanText, err, int, iso, str, url, uuid } from './util.ts';
+
+type P = Record<string, unknown>;
+
+/* ---------------- 活動管理頁 ---------------- */
+
+export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: unknown) {
+  const { ev, perms } = await requirePerm(ctx, user, eventId, 'any');
+  const drawRows = (await ctx.db.prepare('SELECT * FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id).all<DrawRow>()).results;
+  const draws = drawRows.map(serializeDraw);
+  const data: Record<string, unknown> = {
+    version: ev.version,
+    event: { ...publicEvent(ev, eventStatus(ev, ctx.now)), allowedRoles: parseRoles(ev.allowed_roles), showToAll: !!ev.show_to_all, closed: !!ev.closed },
+    perms: { prize: perms.prize, access: perms.access },
+    prizes: await prizeSummary(ctx, ev.id),
+    draws,
+    admins: await listEventAdmins(ctx, ev.id),
+  };
+  if (perms.access) {
+    data.users = await listUsers(ctx);
+    data.logs = await readLogs(ctx, 'event_id = ?', [ev.id], 0);
+    data.guildRoles = await guildRoles(ctx);
+    data.savedRoles = await savedRoles(ctx);
+    const used: Record<string, number> = {};
+    for (const d of draws) used[d.discordId] = (used[d.discordId] || 0) + 1;
+    const extra = extraDraws(ev);
+    const names = await userNames(ctx, Object.keys(extra));
+    data.extraDraws = Object.keys(extra).map((id) => ({
+      discordId: id, name: names[id] || extra[id].name || '', extra: Math.floor(Number(extra[id].n)) || 0, used: used[id] || 0, quota: drawQuota(ev, id),
+    }));
+  }
+  return data;
+}
+
+/* ---------------- Discord 伺服器身分組（需要 Bot；沒設定回 null） ---------------- */
+
+const rolesMemo = new Map<string, { at: number; roles: { id: string; name: string; color: number }[] }>();
+
+export async function guildRoles(ctx: Ctx) {
+  const token = String(ctx.env['DISCORD_BOT_' + ctx.space.code.toUpperCase()] || '');
+  if (!token) return null;
+  const hit = rolesMemo.get(ctx.space.id);
+  if (hit && ctx.now - hit.at < 300_000) return hit.roles;
+  let res: Response;
+  try {
+    res = await ctx.fetch(`${DISCORD_API}/guilds/${ctx.space.guildId}/roles`, { headers: { Authorization: 'Bot ' + token } });
+  } catch {
+    return null;
+  }
+  if (res.status !== 200) return null;
+  const body = (await res.json().catch(() => null)) as { id: string; name: string; color: number; position: number; managed: boolean }[] | null;
+  if (!Array.isArray(body)) return null;
+  const roles = body
+    .filter((r) => r && DISCORD_ID_RE.test(String(r.id)) && String(r.id) !== ctx.space.guildId && !r.managed)
+    .sort((a, b) => (b.position || 0) - (a.position || 0))
+    .map((r) => ({ id: String(r.id), name: clip(cleanText(r.name), 100), color: Math.max(0, Math.floor(Number(r.color) || 0)) }));
+  rolesMemo.set(ctx.space.id, { at: ctx.now, roles });
+  return roles;
+}
+
+export async function savedRoles(ctx: Ctx): Promise<Role[]> {
+  const rows = await ctx.db.prepare('SELECT role_id, label FROM saved_roles WHERE space_id = ? ORDER BY used_at, role_id').bind(ctx.space.id).all<{ role_id: string; label: string }>();
+  return rows.results.map((r) => ({ id: r.role_id, label: r.label }));
+}
+
+function rememberRolesStmts(ctx: Ctx, roles: Role[]) {
+  if (!roles.length) return [];
+  return [
+    ...roles.map((r, i) =>
+      ctx.db
+        .prepare('INSERT INTO saved_roles (space_id, role_id, label, used_at) VALUES (?, ?, ?, ?) ON CONFLICT (space_id, role_id) DO UPDATE SET label = excluded.label, used_at = excluded.used_at')
+        .bind(ctx.space.id, r.id, r.label, ctx.now + i),
+    ),
+    // 最多記 50 筆
+    ctx.db
+      .prepare('DELETE FROM saved_roles WHERE space_id = ?1 AND role_id NOT IN (SELECT role_id FROM saved_roles WHERE space_id = ?1 ORDER BY used_at DESC LIMIT 50)')
+      .bind(ctx.space.id),
+  ];
+}
+
+/** 驗證並整理身分組清單；有 Bot 時以伺服器上的真實名稱為準 */
+export async function cleanRoles(ctx: Ctx, roles: unknown): Promise<Role[]> {
+  if (roles === undefined || roles === null) return [];
+  if (!Array.isArray(roles) || roles.length > LIMITS.maxRoles) throw err('BAD_REQUEST', '身分組格式錯誤');
+  const clean: Role[] = [];
+  for (const r of roles as { id?: unknown; label?: unknown }[]) {
+    const id = String((r && r.id) || '').trim();
+    if (!DISCORD_ID_RE.test(id)) throw err('BAD_REQUEST', '身分組 ID 格式不正確：' + clip(id, 30));
+    if (clean.some((c) => c.id === id)) continue;
+    clean.push({ id, label: clip(cleanText(r.label), LIMITS.roleLabel) || id });
+  }
+  const gr = await guildRoles(ctx);
+  if (gr) for (const c of clean) {
+    const g = gr.find((x) => x.id === c.id);
+    if (g) c.label = clip(g.name, LIMITS.roleLabel);
+  }
+  return clean;
+}
+
+export async function forgetRole(ctx: Ctx, user: SessionUser, id: unknown, eventId: unknown) {
+  const rid = String(id || '');
+  if (await canCreateEvents(ctx, user)) await liveRoles(ctx, user, 'admin');
+  else if (!eventId) throw err('FORBIDDEN', '你沒有管理身分組的權限');
+  else await requirePerm(ctx, user, String(eventId), 'access');
+  const gone = await ctx.db.prepare('SELECT role_id, label FROM saved_roles WHERE space_id = ? AND role_id = ?').bind(ctx.space.id, rid).first<{ role_id: string; label: string }>();
+  if (gone) {
+    await ctx.db.batch([
+      ctx.db.prepare('DELETE FROM saved_roles WHERE space_id = ? AND role_id = ?').bind(ctx.space.id, rid),
+      logStmt(ctx, user, '', 'roles.forget', { id: gone.role_id, label: gone.label }),
+    ]);
+  }
+  return { saved: await savedRoles(ctx) };
+}
+
+/* ---------------- 操作紀錄 ---------------- */
+
+export async function listLogs(ctx: Ctx, user: SessionUser, eventId: unknown, offsetIn: unknown, filter: unknown) {
+  const offset = Math.max(0, Math.floor(Number(offsetIn) || 0));
+  if (!eventId) {
+    requireOwner(ctx, user);
+    await liveRoles(ctx, user, 'admin');
+    const f = (filter && typeof filter === 'object' ? filter : {}) as P;
+    const fEvent = String(f.eventId || ''); // '' = 全部、'-' = 不屬於任何活動的全站操作
+    const fActor = String(f.actorId || '');
+    const fActions = Array.isArray(f.actions) ? (f.actions as unknown[]).slice(0, 30).map(String) : [];
+    const where: string[] = ['1 = 1'];
+    const params: unknown[] = [];
+    if (fEvent === '-') where.push("event_id = ''");
+    else if (fEvent) { where.push('event_id = ?'); params.push(fEvent); }
+    if (fActor) { where.push('actor_id = ?'); params.push(fActor); }
+    if (fActions.length) { where.push(`action IN (${fActions.map(() => '?').join(',')})`); params.push(...fActions); }
+    return readLogs(ctx, where.join(' AND '), params, offset);
+  }
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  return readLogs(ctx, 'event_id = ?', [ev.id], offset);
+}
+
+/* ---------------- 活動設定 ---------------- */
+
+export async function updateEvent(ctx: Ctx, user: SessionUser, p: P) {
+  const f = validateEventFields(p);
+  const { ev } = await requirePerm(ctx, user, p.eventId, 'prize');
+  await ctx.db.batch([
+    ctx.db.prepare('UPDATE events SET name = ?, description = ?, cover_url = ?, start_at = ?, end_at = ? WHERE id = ? AND space_id = ?').bind(f.name, f.description, f.coverUrl, f.startAt, f.endAt, ev.id, ctx.space.id),
+    logStmt(ctx, user, ev.id, 'event.update', {
+      before: { name: ev.name, description: ev.description, coverUrl: ev.cover_url, startAt: iso(ev.start_at), endAt: iso(ev.end_at) },
+      after: { name: f.name, description: f.description, coverUrl: f.coverUrl, startAt: iso(f.startAt), endAt: iso(f.endAt) },
+    }),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+export async function setEventTheme(ctx: Ctx, user: SessionUser, eventId: unknown, theme: unknown) {
+  const src = (theme && typeof theme === 'object' ? theme : {}) as P;
+  const clean: Record<string, string> = {};
+  for (const k of THEME_KEYS) {
+    const v = url(src[k], '圖片網址');
+    if (v) clean[k] = v;
+  }
+  const { ev } = await requirePerm(ctx, user, eventId, 'prize');
+  await ctx.db.batch([
+    ctx.db.prepare('UPDATE events SET theme = ? WHERE id = ? AND space_id = ?').bind(JSON.stringify(clean), ev.id, ctx.space.id),
+    logStmt(ctx, user, ev.id, 'event.setTheme', { before: parseTheme(ev.theme), after: clean }),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+export async function setEventClosed(ctx: Ctx, user: SessionUser, eventId: unknown, closed: boolean) {
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  await ctx.db.batch([
+    ctx.db.prepare('UPDATE events SET closed = ? WHERE id = ? AND space_id = ?').bind(closed ? 1 : 0, ev.id, ctx.space.id),
+    logStmt(ctx, user, ev.id, closed ? 'event.close' : 'event.reopen', {}),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+export async function setEventRoles(ctx: Ctx, user: SessionUser, eventId: unknown, roles: unknown, showToAll: unknown) {
+  const clean = await cleanRoles(ctx, roles);
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  const beforeShow = !!ev.show_to_all;
+  const afterShow = typeof showToAll === 'boolean' ? showToAll : beforeShow;
+  await ctx.db.batch([
+    ctx.db.prepare('UPDATE events SET allowed_roles = ?, show_to_all = ? WHERE id = ? AND space_id = ?').bind(JSON.stringify(clean), afterShow ? 1 : 0, ev.id, ctx.space.id),
+    ...rememberRolesStmts(ctx, clean),
+    logStmt(ctx, user, ev.id, 'event.setRoles', { before: parseRoles(ev.allowed_roles), after: clean, showToAll: { before: beforeShow, after: afterShow } }),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+export async function setDrawsPerUser(ctx: Ctx, user: SessionUser, eventId: unknown, n: unknown) {
+  const v = int(n, 0, LIMITS.maxDraws, '每人可抽次數');
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  const before = drawsPerUser(ev);
+  if (before !== v) {
+    await ctx.db.batch([
+      ctx.db.prepare('UPDATE events SET draws_per_user = ? WHERE id = ? AND space_id = ?').bind(v, ev.id, ctx.space.id),
+      logStmt(ctx, user, ev.id, 'event.setDrawsPerUser', { before, after: v }),
+      bumpStmt(ctx, ev.id),
+    ]);
+  }
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/** 設定某人的加抽數（直接設定成 n，0 = 取消；負數 = 比全體少） */
+export async function grantDraws(ctx: Ctx, user: SessionUser, eventId: unknown, discordId: unknown, n: unknown, name: unknown) {
+  const target = String(discordId || '').trim();
+  if (!DISCORD_ID_RE.test(target)) throw err('BAD_REQUEST', 'Discord user ID 格式不正確');
+  const v = int(n, -LIMITS.maxDraws, LIMITS.maxDraws, '加抽次數');
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  const map = extraDraws(ev);
+  const before = map[target] ? Math.floor(Number(map[target].n)) || 0 : 0;
+  const targetName = (await userName(ctx, target)) || clip(cleanText(name), LIMITS.name) || (map[target] && map[target].name) || '';
+  if (v === 0) delete map[target];
+  else map[target] = { n: v, name: targetName };
+  // 用 json 函式只改這個人那一格，避免和同時的其他加抽互相蓋掉
+  const path = `$."${target}"`;
+  await ctx.db.batch([
+    v === 0
+      ? ctx.db.prepare('UPDATE events SET extra_draws = json_remove(extra_draws, ?) WHERE id = ? AND space_id = ?').bind(path, ev.id, ctx.space.id)
+      : ctx.db.prepare('UPDATE events SET extra_draws = json_set(extra_draws, ?, json(?)) WHERE id = ? AND space_id = ?').bind(path, JSON.stringify({ n: v, name: targetName }), ev.id, ctx.space.id),
+    logStmt(ctx, user, ev.id, 'draws.grant', { target, targetName: targetName || target, before, after: v }),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/* ---------------- 獎品 ---------------- */
+
+export async function savePrize(ctx: Ctx, user: SessionUser, p: P) {
+  const tier = str(p.tier, LIMITS.tier, '賞別');
+  const name = str(p.name, LIMITS.prizeName, '獎品名稱');
+  const remaining = int(p.remaining, 0, LIMITS.maxRemaining, '剩餘數量');
+  const imageUrl = url(p.imageUrl, '圖片網址');
+  const { ev } = await requirePerm(ctx, user, p.eventId, 'prize');
+  if (p.prizeId) {
+    const row = await ctx.db.prepare('SELECT * FROM prizes WHERE id = ? AND event_id = ?').bind(String(p.prizeId), ev.id).first<PrizeRow>();
+    if (!row) throw err('NOT_FOUND', '找不到這個獎品');
+    await ctx.db.batch([
+      ctx.db.prepare('UPDATE prizes SET tier = ?, name = ?, remaining = ?, image_url = ? WHERE id = ? AND event_id = ?').bind(tier, name, remaining, imageUrl, row.id, ev.id),
+      logStmt(ctx, user, ev.id, 'prize.update', {
+        prizeId: row.id,
+        before: { tier: row.tier, name: row.name, remaining: row.remaining, imageUrl: row.image_url },
+        after: { tier, name, remaining, imageUrl },
+      }),
+      bumpStmt(ctx, ev.id),
+    ]);
+  } else {
+    const count = (await ctx.db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(sort), -1) AS m FROM prizes WHERE event_id = ?').bind(ev.id).first<{ n: number; m: number }>())!;
+    if (count.n >= LIMITS.maxPrizes) throw err('BAD_REQUEST', '獎品種類太多了');
+    const id = uuid();
+    await ctx.db.batch([
+      ctx.db.prepare('INSERT INTO prizes (id, event_id, sort, tier, name, remaining, image_url) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, ev.id, count.m + 1, tier, name, remaining, imageUrl),
+      logStmt(ctx, user, ev.id, 'prize.create', { prizeId: id, tier, name, remaining, imageUrl }),
+      bumpStmt(ctx, ev.id),
+    ]);
+  }
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+export async function deletePrize(ctx: Ctx, user: SessionUser, eventId: unknown, prizeId: unknown) {
+  const { ev } = await requirePerm(ctx, user, eventId, 'prize');
+  const row = await ctx.db.prepare('SELECT * FROM prizes WHERE id = ? AND event_id = ?').bind(String(prizeId || ''), ev.id).first<PrizeRow>();
+  if (!row) throw err('NOT_FOUND', '找不到這個獎品');
+  await ctx.db.batch([
+    ctx.db.prepare('DELETE FROM prizes WHERE id = ? AND event_id = ?').bind(row.id, ev.id),
+    logStmt(ctx, user, ev.id, 'prize.delete', { prizeId: row.id, tier: row.tier, name: row.name, remaining: row.remaining }),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+export async function reorderPrizes(ctx: Ctx, user: SessionUser, eventId: unknown, order: unknown) {
+  const { ev } = await requirePerm(ctx, user, eventId, 'prize');
+  const rows = (await ctx.db.prepare('SELECT * FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(ev.id).all<PrizeRow>()).results;
+  const ids = Array.isArray(order) ? (order as unknown[]).map(String) : [];
+  const sameSet = ids.length === rows.length && new Set(ids).size === ids.length && rows.every((r) => ids.includes(r.id));
+  if (!sameSet) throw err('BAD_REQUEST', '獎品清單已變動，請重新整理後再試');
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  await ctx.db.batch([
+    ...ids.map((id, i) => ctx.db.prepare('UPDATE prizes SET sort = ? WHERE id = ? AND event_id = ?').bind(i, id, ev.id)),
+    logStmt(ctx, user, ev.id, 'prize.reorder', {
+      before: rows.map((r) => r.tier + ' ' + r.name),
+      after: ids.map((id) => byId.get(id)!.tier + ' ' + byId.get(id)!.name),
+    }),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/* ---------------- 抽獎紀錄 ---------------- */
+
+/** 刪除一筆抽獎紀錄讓這個人可以重抽；restock 時把獎品放回籤池。必須填原因，原因與次數會公開 */
+export async function deleteDraw(ctx: Ctx, user: SessionUser, eventId: unknown, drawId: unknown, restock: boolean, reason: unknown) {
+  const { ev } = await requirePerm(ctx, user, eventId, 'prize');
+  const row = await ctx.db.prepare('SELECT * FROM draws WHERE id = ? AND event_id = ?').bind(String(drawId || ''), ev.id).first<DrawRow>();
+  if (!row) throw err('NOT_FOUND', '找不到這筆紀錄');
+  const why = str(reason, LIMITS.reason, '刪除原因');
+  const times =
+    ((await ctx.db
+      .prepare("SELECT COUNT(*) AS n FROM audit_log WHERE space_id = ? AND event_id = ? AND action = 'draw.delete' AND json_extract(detail, '$.draw.discordId') = ?")
+      .bind(ctx.space.id, ev.id, row.discord_id)
+      .first<{ n: number }>())?.n || 0) + 1;
+  const prizeExists = !!(await ctx.db.prepare('SELECT 1 AS x FROM prizes WHERE id = ? AND event_id = ?').bind(row.prize_id, ev.id).first());
+  const restocked = restock && prizeExists;
+  await ctx.db.batch([
+    ctx.db.prepare('DELETE FROM draws WHERE id = ? AND event_id = ?').bind(row.id, ev.id),
+    ...(restocked ? [ctx.db.prepare('UPDATE prizes SET remaining = remaining + 1 WHERE id = ? AND event_id = ? AND changes() > 0').bind(row.prize_id, ev.id)] : []),
+    logStmtIf(ctx, user, ev.id, 'draw.delete', { draw: serializeDraw(row), restocked, reason: why, times }, 'NOT EXISTS (SELECT 1 FROM draws WHERE id = ?)', [row.id]),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/** 刪除某張籤的留言（特效廣播）。原本的內容會留在管理紀錄裡 */
+export async function clearDrawMessage(ctx: Ctx, user: SessionUser, eventId: unknown, drawId: unknown) {
+  const { ev } = await requirePerm(ctx, user, eventId, 'prize');
+  const row = await ctx.db.prepare('SELECT * FROM draws WHERE id = ? AND event_id = ?').bind(String(drawId || ''), ev.id).first<DrawRow>();
+  if (!row) throw err('NOT_FOUND', '找不到這筆紀錄');
+  if (row.message) {
+    await ctx.db.batch([
+      ctx.db.prepare("UPDATE draws SET message = '', message_at = NULL WHERE id = ?").bind(row.id),
+      logStmt(ctx, user, ev.id, 'draw.clearMessage', { drawId: row.id, name: row.name, tier: row.tier, prizeName: row.prize_name, message: row.message }),
+      bumpStmt(ctx, ev.id),
+    ]);
+  }
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/** 清空活動所有抽獎紀錄；restock 時把抽出的獎品全部放回籤池。每一筆都寫進公開紀錄 */
+export async function resetDraws(ctx: Ctx, user: SessionUser, eventId: unknown, restock: boolean) {
+  const { ev } = await requirePerm(ctx, user, eventId, 'prize');
+  const n = (await ctx.db.prepare('SELECT COUNT(*) AS n FROM draws WHERE event_id = ?').bind(ev.id).first<{ n: number }>())?.n || 0;
+  const isoSql = (col: string) => `strftime('%Y-%m-%dT%H:%M:%fZ', ${col} / 1000.0, 'unixepoch')`;
+  await ctx.db.batch([
+    logStmt(ctx, user, ev.id, 'draws.reset', { count: n, restock }),
+    // 每筆被清掉的紀錄各寫一行（在刪除之前，同一個交易）
+    ctx.db
+      .prepare(
+        `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public)
+         SELECT ?1, ?2, ?3, ?4, ?5, 'draws.reset.item', json_object('draw', json_object(
+           'id', id, 'eventId', event_id, 'time', ${isoSql('time')}, 'discordId', discord_id, 'name', name,
+           'prizeId', prize_id, 'tier', tier, 'prizeName', prize_name, 'message', message), 'restock', json(?6)), 1
+         FROM draws WHERE event_id = ?5 ORDER BY time, id`,
+      )
+      .bind(ctx.space.id, ctx.now, user.id, user.name, ev.id, restock ? 'true' : 'false'),
+    ...(restock
+      ? [ctx.db.prepare('UPDATE prizes SET remaining = remaining + (SELECT COUNT(*) FROM draws d WHERE d.event_id = prizes.event_id AND d.prize_id = prizes.id) WHERE event_id = ?').bind(ev.id)]
+      : []),
+    ctx.db.prepare('DELETE FROM draws WHERE event_id = ?').bind(ev.id),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/* ---------------- 活動管理員 ---------------- */
+
+export async function saveEventAdmin(ctx: Ctx, user: SessionUser, p: P) {
+  const target = String(p.discordId || '').trim();
+  if (!DISCORD_ID_RE.test(target)) throw err('BAD_REQUEST', 'Discord user ID 格式不正確');
+  if (target === ctx.space.ownerId) throw err('BAD_REQUEST', '擁有者的權限不能修改');
+  if (target === user.id && !isOwner(ctx, user)) throw err('BAD_REQUEST', '不能修改自己的權限');
+  const canPrize = p.canPrize === true, canAccess = p.canAccess === true;
+  const { ev, perms } = await requirePerm(ctx, user, p.eventId, 'access');
+  const row = await ctx.db.prepare('SELECT can_prize, can_access FROM event_admins WHERE event_id = ? AND discord_id = ?').bind(ev.id, target).first<{ can_prize: number; can_access: number }>();
+  const before = row ? { canPrize: !!row.can_prize, canAccess: !!row.can_access } : null;
+  // 只能給予／拿掉「自己也擁有」的權限
+  if (!!before?.canPrize !== canPrize && !perms.prize) throw err('FORBIDDEN', '你沒有獎項權限，不能給予或移除別人的獎項權限');
+  const targetName = await userName(ctx, target);
+  await ctx.db.batch([
+    !canPrize && !canAccess
+      ? ctx.db.prepare('DELETE FROM event_admins WHERE event_id = ? AND discord_id = ?').bind(ev.id, target)
+      : ctx.db
+          .prepare(
+            `INSERT INTO event_admins (event_id, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (event_id, discord_id) DO UPDATE SET can_prize = excluded.can_prize, can_access = excluded.can_access`,
+          )
+          .bind(ev.id, target, targetName, canPrize ? 1 : 0, canAccess ? 1 : 0, user.id, ctx.now),
+    logStmt(ctx, user, ev.id, 'eventAdmin.save', { target, targetName, before, after: { canPrize, canAccess } }),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/* ---------------- 擁有者 ---------------- */
+
+async function spaceAdmins(ctx: Ctx, kind: string) {
+  const rows = await ctx.db
+    .prepare(
+      `SELECT a.discord_id, COALESCE(u.name, a.name) AS name, a.can_prize, a.can_access FROM space_admins a
+       LEFT JOIN users u ON u.space_id = a.space_id AND u.discord_id = a.discord_id WHERE a.space_id = ? AND a.kind = ? ORDER BY a.added_at, a.discord_id`,
+    )
+    .bind(ctx.space.id, kind)
+    .all<{ discord_id: string; name: string; can_prize: number; can_access: number }>();
+  return rows.results;
+}
+
+export async function getOwnerData(ctx: Ctx, user: SessionUser) {
+  requireOwner(ctx, user);
+  await liveRoles(ctx, user, 'admin');
+  const events = (await ctx.db.prepare('SELECT id, name FROM events WHERE space_id = ? ORDER BY seq DESC').bind(ctx.space.id).all<{ id: string; name: string }>()).results;
+  return {
+    defaultAdmins: (await spaceAdmins(ctx, 'default')).map((r) => ({ discordId: r.discord_id, name: r.name, canPrize: !!r.can_prize, canAccess: !!r.can_access })),
+    sessionAdmins: (await spaceAdmins(ctx, 'session')).map((r) => ({ discordId: r.discord_id, name: r.name })),
+    eventCreators: (await spaceAdmins(ctx, 'creator')).map((r) => ({ discordId: r.discord_id, name: r.name })),
+    busyStats: await busyStats(ctx, 48),
+    users: await listUsers(ctx),
+    events,
+    logs: await readLogs(ctx, '1 = 1', [], 0),
+  };
+}
+
+async function toggleSpaceRole(ctx: Ctx, user: SessionUser, kind: 'session' | 'creator', discordId: unknown, enabled: boolean, action: string, ownerMsg: string) {
+  requireOwner(ctx, user);
+  const target = String(discordId || '').trim();
+  if (!DISCORD_ID_RE.test(target)) throw err('BAD_REQUEST', 'Discord user ID 格式不正確');
+  if (target === ctx.space.ownerId) throw err('BAD_REQUEST', ownerMsg);
+  await liveRoles(ctx, user, 'admin');
+  const targetName = await userName(ctx, target);
+  await ctx.db.batch([
+    enabled
+      ? ctx.db.prepare('INSERT OR IGNORE INTO space_admins (space_id, kind, discord_id, name, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?)').bind(ctx.space.id, kind, target, targetName, user.id, ctx.now)
+      : ctx.db.prepare('DELETE FROM space_admins WHERE space_id = ? AND kind = ? AND discord_id = ?').bind(ctx.space.id, kind, target),
+    logStmt(ctx, user, '', action, { target, targetName, enabled }),
+  ]);
+  return getOwnerData(ctx, user);
+}
+
+export const saveSessionAdmin = (ctx: Ctx, user: SessionUser, discordId: unknown, enabled: boolean) =>
+  toggleSpaceRole(ctx, user, 'session', discordId, enabled, 'sessionAdmin.save', '擁有者本來就有這個權限，且不能被移除');
+
+export const saveEventCreator = (ctx: Ctx, user: SessionUser, discordId: unknown, enabled: boolean) =>
+  toggleSpaceRole(ctx, user, 'creator', discordId, enabled, 'eventCreator.save', '擁有者本來就能建立活動，且不能被移除');
+
+export async function saveDefaultAdmin(ctx: Ctx, user: SessionUser, p: P) {
+  requireOwner(ctx, user);
+  const target = String(p.discordId || '').trim();
+  if (!DISCORD_ID_RE.test(target)) throw err('BAD_REQUEST', 'Discord user ID 格式不正確');
+  if (target === ctx.space.ownerId) throw err('BAD_REQUEST', '擁有者本來就有全部權限');
+  await liveRoles(ctx, user, 'admin');
+  const canPrize = p.canPrize === true, canAccess = p.canAccess === true;
+  const row = await ctx.db.prepare("SELECT can_prize, can_access FROM space_admins WHERE space_id = ? AND kind = 'default' AND discord_id = ?").bind(ctx.space.id, target).first<{ can_prize: number; can_access: number }>();
+  const before = row ? { canPrize: !!row.can_prize, canAccess: !!row.can_access } : null;
+  const targetName = await userName(ctx, target);
+  await ctx.db.batch([
+    !canPrize && !canAccess
+      ? ctx.db.prepare("DELETE FROM space_admins WHERE space_id = ? AND kind = 'default' AND discord_id = ?").bind(ctx.space.id, target)
+      : ctx.db
+          .prepare(
+            `INSERT INTO space_admins (space_id, kind, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (?, 'default', ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (space_id, kind, discord_id) DO UPDATE SET can_prize = excluded.can_prize, can_access = excluded.can_access`,
+          )
+          .bind(ctx.space.id, target, targetName, canPrize ? 1 : 0, canAccess ? 1 : 0, user.id, ctx.now),
+    logStmt(ctx, user, '', 'defaultAdmin.save', { target, targetName, before, after: { canPrize, canAccess } }),
+  ]);
+  return getOwnerData(ctx, user);
+}
+
+export async function createEvent(ctx: Ctx, user: SessionUser, p: P) {
+  await requireCreator(ctx, user);
+  await liveRoles(ctx, user, 'admin');
+  const f = validateEventFields(p);
+  const roles = await cleanRoles(ctx, p.roles);
+  const showToAll = p.showToAll === true;
+  const openNow = p.openNow === true;
+  const id = uuid();
+  const owner = isOwner(ctx, user);
+  const defaults = (await spaceAdmins(ctx, 'default')).filter((d) => d.discord_id !== ctx.space.ownerId && d.discord_id !== user.id);
+  const copied: Record<string, unknown>[] = [];
+  const stmts: D1PreparedStatement[] = [
+    ctx.db
+      .prepare(
+        `INSERT INTO events (id, space_id, seq, name, description, cover_url, start_at, end_at, closed, allowed_roles, show_to_all, created_by, created_at)
+         VALUES (?1, ?2, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE space_id = ?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+      )
+      // 預設「手動關閉」，建立時勾選才直接依活動時間開放
+      .bind(id, ctx.space.id, f.name, f.description, f.coverUrl, f.startAt, f.endAt, openNow ? 0 : 1, JSON.stringify(roles), showToAll ? 1 : 0, user.id, ctx.now),
+    ...rememberRolesStmts(ctx, roles),
+  ];
+  const addAdmin = (discordId: string, name: string, cp: boolean, ca: boolean) =>
+    ctx.db.prepare('INSERT INTO event_admins (event_id, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, discordId, name, cp ? 1 : 0, ca ? 1 : 0, user.id, ctx.now);
+  // 非擁有者建立的活動：建立者自動成為這個活動的完整管理員
+  if (!owner) {
+    stmts.push(addAdmin(user.id, user.name, true, true));
+    copied.push({ discordId: user.id, canPrize: true, canAccess: true, creator: true });
+  }
+  for (const d of defaults) {
+    stmts.push(addAdmin(d.discord_id, d.name, !!d.can_prize, !!d.can_access));
+    copied.push({ discordId: d.discord_id, canPrize: !!d.can_prize, canAccess: !!d.can_access });
+  }
+  stmts.push(
+    logStmt(ctx, user, id, 'event.create', {
+      name: f.name, startAt: iso(f.startAt), endAt: iso(f.endAt), coverUrl: f.coverUrl, defaultAdmins: copied, roles, showToAll, openNow,
+    }),
+  );
+  await ctx.db.batch(stmts);
+  return { eventId: id };
+}
+
+/* ---------------- 登入憑證管理 ---------------- */
+
+async function requireSessionManager(ctx: Ctx, user: SessionUser) {
+  if (!(await canManageSessions(ctx, user))) throw err('FORBIDDEN', '你沒有管理登入憑證的權限');
+  await liveRoles(ctx, user, 'admin');
+}
+
+export async function listSessions(ctx: Ctx, user: SessionUser) {
+  await requireSessionManager(ctx, user);
+  const rows = await ctx.db
+    .prepare(
+      `SELECT s.jti, s.discord_id, COALESCE(u.name, s.name) AS name, s.created_at, s.expires_at FROM sessions s
+       LEFT JOIN users u ON u.space_id = s.space_id AND u.discord_id = s.discord_id
+       WHERE s.space_id = ? AND s.revoked_at IS NULL AND s.expires_at > ? ORDER BY s.created_at DESC`,
+    )
+    .bind(ctx.space.id, ctx.now)
+    .all<{ jti: string; discord_id: string; name: string; created_at: number; expires_at: number }>();
+  const owner = isOwner(ctx, user);
+  return rows.results.map((s) => {
+    const isOwnerSession = s.discord_id === ctx.space.ownerId;
+    return {
+      jti: s.jti, discordId: s.discord_id, name: s.name, createdAt: iso(s.created_at), expiresAt: iso(s.expires_at),
+      isOwner: isOwnerSession, isMine: s.jti === user.jti, canRevoke: !isOwnerSession || owner,
+    };
+  });
+}
+
+async function revokeMany(ctx: Ctx, user: SessionUser, jtis: string[], action: string, extra: Record<string, unknown> = {}) {
+  if (!jtis.length) throw err('NOT_FOUND', '沒有可撤銷的有效登入（可能已過期或已撤銷）');
+  const ph = jtis.map(() => '?').join(',');
+  const rows = (
+    await ctx.db
+      .prepare(`SELECT jti, discord_id, name FROM sessions WHERE space_id = ? AND jti IN (${ph}) AND revoked_at IS NULL AND expires_at > ?`)
+      .bind(ctx.space.id, ...jtis, ctx.now)
+      .all<{ jti: string; discord_id: string; name: string }>()
+  ).results;
+  if (!rows.length) throw err('NOT_FOUND', '沒有可撤銷的有效登入（可能已過期或已撤銷）');
+  const ids = rows.map((r) => r.jti);
+  await ctx.db.batch([
+    ctx.db
+      .prepare(`UPDATE sessions SET revoked_at = ?, revoked_by = ?, token_enc = NULL WHERE space_id = ? AND jti IN (${ids.map(() => '?').join(',')}) AND revoked_at IS NULL`)
+      .bind(ctx.now, user.id, ctx.space.id, ...ids),
+    logStmt(ctx, user, '', action, { sessions: rows.map((r) => ({ jti: r.jti.slice(0, 8), discordId: r.discord_id, name: r.name })), ...extra }),
+  ]);
+}
+
+export async function revokeSessionById(ctx: Ctx, user: SessionUser, jtiIn: unknown) {
+  await requireSessionManager(ctx, user);
+  const jti = String(jtiIn || '');
+  const row = jti ? await ctx.db.prepare('SELECT discord_id FROM sessions WHERE space_id = ? AND jti = ?').bind(ctx.space.id, jti).first<{ discord_id: string }>() : null;
+  if (!row) throw err('NOT_FOUND', '找不到這個登入憑證');
+  if (row.discord_id === ctx.space.ownerId && !isOwner(ctx, user)) throw err('FORBIDDEN', '不能撤銷擁有者的登入');
+  await revokeMany(ctx, user, [jti], 'session.revoke');
+  return listSessions(ctx, user);
+}
+
+export async function revokeUserSessions(ctx: Ctx, user: SessionUser, discordIdIn: unknown) {
+  await requireSessionManager(ctx, user);
+  const discordId = String(discordIdIn || '');
+  if (!DISCORD_ID_RE.test(discordId)) throw err('BAD_REQUEST', 'Discord user ID 格式不正確');
+  if (discordId === ctx.space.ownerId && !isOwner(ctx, user)) throw err('FORBIDDEN', '不能撤銷擁有者的登入');
+  const jtis = (
+    await ctx.db.prepare('SELECT jti FROM sessions WHERE space_id = ? AND discord_id = ? AND revoked_at IS NULL AND expires_at > ?').bind(ctx.space.id, discordId, ctx.now).all<{ jti: string }>()
+  ).results.map((r) => r.jti);
+  await revokeMany(ctx, user, jtis, 'session.revokeUser', { target: discordId, targetName: await userName(ctx, discordId) });
+  return listSessions(ctx, user);
+}
+
+/* ---------------- 圖片上傳票 ---------------- */
+
+export const UPLOAD_KINDS = ['cover', 'prize', 'boxNet', 'ticket', 'seal', 'posterHead', 'boardBg'];
+const UPLOAD_TICKET_SEC = 600;
+
+export function uploadConfigured(ctx: Ctx) {
+  return !!(ctx.env.UPLOAD_URL && String(ctx.env.UPLOAD_SECRET || '').trim());
+}
+
+const uploadHits = new Map<string, number[]>();
+
+/** eventId 空白代表「建立新活動時的封面」，只有能建立活動的人可以 */
+export async function uploadTicket(ctx: Ctx, user: SessionUser, eventId: string, kind: unknown) {
+  if (!UPLOAD_KINDS.includes(String(kind))) throw err('BAD_REQUEST', '不支援的圖片種類');
+  let ev: EventRow | null = null;
+  if (eventId) ev = (await requirePerm(ctx, user, eventId, 'prize')).ev;
+  else if (!(await canCreateEvents(ctx, user))) throw err('FORBIDDEN', '只有能建立活動的人可以上傳');
+  if (!uploadConfigured(ctx)) throw err('NOT_SETUP', '圖片上傳尚未設定');
+  // 每人 10 分鐘 30 張（同一個 Worker 執行個體內的粗略限制；正式限流靠 Cloudflare 規則）
+  const key = ctx.space.id + ':' + user.id;
+  const hits = (uploadHits.get(key) || []).filter((t) => ctx.now - t < 600_000);
+  if (hits.length >= 30) throw err('BUSY', '上傳太頻繁，請稍後再試', 'upload');
+  hits.push(ctx.now);
+  uploadHits.set(key, hits);
+  const secret = String(ctx.env.UPLOAD_SECRET).trim();
+  const payload = { v: 1, e: ev ? ev.id : '_new', k: String(kind), u: user.id, exp: Math.floor(ctx.now / 1000) + UPLOAD_TICKET_SEC, n: uuid(), f: await secretPrint(secret) };
+  return { ticket: await signUploadTicket(secret, payload), uploadUrl: String(ctx.env.UPLOAD_URL) };
+}
+
+export { requireEvent };

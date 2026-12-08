@@ -1,0 +1,118 @@
+/* 操作紀錄（只新增）與活動版本號 */
+import type { Ctx } from './context.ts';
+import { clip, iso } from './util.ts';
+
+/** 公開給所有參加者看的「公平性相關」變更 */
+export const PUBLIC_LOG_ACTIONS = [
+  'event.update', 'event.close', 'event.reopen', 'event.setRoles', 'event.setDrawsPerUser', 'draws.grant',
+  'prize.create', 'prize.update', 'prize.delete', 'prize.reorder', 'draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item',
+];
+
+export interface Actor {
+  id: string;
+  name: string;
+}
+
+/** 回傳一個寫 log 的敘述，放進同一個 batch（和資料變更一起成功或一起失敗） */
+export function logStmt(ctx: Ctx, actor: Actor, eventId: string, action: string, detail: unknown): D1PreparedStatement {
+  return ctx.db
+    .prepare('INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(ctx.space.id, ctx.now, actor.id, actor.name, eventId || '', action, clip(JSON.stringify(detail ?? {}), 45000), PUBLIC_LOG_ACTIONS.includes(action) ? 1 : 0);
+}
+
+/** 只有 cond（SQL 條件）成立時才寫 log；用在「前一句可能 0 列」的 batch，避免留下沒發生的紀錄 */
+export function logStmtIf(ctx: Ctx, actor: Actor, eventId: string, action: string, detail: unknown, cond: string, params: unknown[]): D1PreparedStatement {
+  return ctx.db
+    .prepare(`INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${cond}`)
+    .bind(ctx.space.id, ctx.now, actor.id, actor.name, eventId || '', action, clip(JSON.stringify(detail ?? {}), 45000), PUBLIC_LOG_ACTIONS.includes(action) ? 1 : 0, ...params);
+}
+
+/** 活動有變動：版本號 +1（前端自動更新、公開資料快取都靠它） */
+export function bumpStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
+  return ctx.db.prepare('UPDATE events SET version = version + 1 WHERE id = ? AND space_id = ?').bind(eventId, ctx.space.id);
+}
+
+export const LOG_PAGE_SIZE = 100;
+
+export interface LogItem {
+  time: string;
+  actorId: string;
+  actorName: string;
+  eventId: string;
+  action: string;
+  detail: string;
+}
+
+type LogRow = { time: number; actor_id: string; actor_name: string; event_id: string; action: string; detail: string };
+
+/** 由新到舊分頁。where 只能是程式內寫死的條件（參數另外帶） */
+export async function readLogs(ctx: Ctx, where: string, params: unknown[], offset: number) {
+  const total = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE space_id = ? AND ${where}`).bind(ctx.space.id, ...params).first<{ n: number }>())?.n || 0;
+  const rows = await ctx.db
+    .prepare(`SELECT time, actor_id, actor_name, event_id, action, detail FROM audit_log WHERE space_id = ? AND ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
+    .bind(ctx.space.id, ...params, LOG_PAGE_SIZE, offset)
+    .all<LogRow>();
+  const items: LogItem[] = rows.results.map((l) => ({ time: iso(l.time), actorId: l.actor_id, actorName: l.actor_name, eventId: l.event_id, action: l.action, detail: l.detail }));
+  return { items, total, offset, pageSize: LOG_PAGE_SIZE };
+}
+
+/** 公開前移除 detail 裡的 ID 類欄位 */
+export function sanitizePublicDetail(json: string): string {
+  let d: unknown;
+  try {
+    d = JSON.parse(json || '{}');
+  } catch {
+    return '{}';
+  }
+  const strip = (o: unknown): unknown => {
+    if (Array.isArray(o)) return o.map(strip);
+    if (o && typeof o === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(o)) {
+        if (/^(discordId|actorId|target|drawId|prizeId|jti|eventId|id)$/.test(k)) continue;
+        out[k] = strip(v);
+      }
+      return out;
+    }
+    return o;
+  };
+  return JSON.stringify(strip(d));
+}
+
+export async function publicLog(ctx: Ctx, eventId: string, offset: number) {
+  const page = await readLogs(ctx, 'event_id = ? AND public = 1', [eventId], offset);
+  page.items = page.items.map((l) => ({ ...l, actorId: '', eventId: '', detail: sanitizePublicDetail(l.detail) }));
+  return {
+    ...page,
+    items: page.items.map((l) => ({ time: l.time, actorName: l.actorName, action: l.action, detail: l.detail })),
+  };
+}
+
+/* 「忙碌」統計 */
+export function busyHour(ms: number): string {
+  const d = new Date(ms + 8 * 3600 * 1000); // 台北時間
+  return d.toISOString().slice(0, 13).replace(/[-T]/g, '');
+}
+
+export async function noteBusy(ctx: Ctx, reason: string) {
+  try {
+    await ctx.db
+      .prepare('INSERT INTO busy_stats (space_id, hour, reason, n) VALUES (?, ?, ?, 1) ON CONFLICT (space_id, hour, reason) DO UPDATE SET n = n + 1')
+      .bind(ctx.space.id, busyHour(ctx.now), reason)
+      .run();
+  } catch {
+    /* 統計失敗不影響主流程 */
+  }
+}
+
+export async function busyStats(ctx: Ctx, hours: number) {
+  const from = busyHour(ctx.now - (hours - 1) * 3600 * 1000);
+  const rows = await ctx.db.prepare('SELECT hour, reason, n FROM busy_stats WHERE space_id = ? AND hour >= ? ORDER BY hour DESC').bind(ctx.space.id, from).all<{ hour: string; reason: string; n: number }>();
+  const byHour = new Map<string, Record<string, number>>();
+  for (const r of rows.results) {
+    const o = byHour.get(r.hour) || {};
+    o[r.reason] = r.n;
+    byHour.set(r.hour, o);
+  }
+  return [...byHour.entries()].map(([h, counts]) => ({ hour: `${h.slice(4, 6)}/${h.slice(6, 8)} ${h.slice(8, 10)}:00`, counts }));
+}
