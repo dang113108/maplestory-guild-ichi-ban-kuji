@@ -35,10 +35,11 @@ placement = { mode = "smart" }
 routes = [{ pattern = "penguin-test.common-cats-tail.fyi", custom_domain = true }]
 
 [env.test.assets]
-directory = "loadtest/public"
+# 和正式版用同一份前端（npm run build:app），方便實際看畫面
+directory = "../frontend/dist-app"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/", "/index.html", "/api", "/api/*", "/auth/*"]
+run_worker_first = ["/", "/index.html", "/api", "/api/*", "/auth/*", "/favicon.ico", "/favicon-32.png", "/apple-touch-icon-180.png"]
 
 [[env.test.d1_databases]]
 binding = "DB"
