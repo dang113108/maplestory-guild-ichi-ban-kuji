@@ -28,6 +28,8 @@ let myDraw: any = null;
 let closed = false;
 let roles = [{ id: '1579532622378303999', label: '公會成員' }];
 let showToAll = false;
+let savedRoles: { id: string; label: string }[] = [{ id: '111111111111111111', label: '公會成員' }, { id: '222222222222222222', label: '幹部' }];
+const remember = (rs: { id: string; label: string }[]) => rs.forEach((r) => { const h = savedRoles.find((x) => x.id === r.id); if (h) h.label = r.label; else savedRoles.push({ ...r }); });
 
 const event = () => ({
   id: 'ev1',
@@ -53,7 +55,7 @@ const logs = { items: [
   { time: iso(now - 7200_000), actorName: ME.name, action: 'prize.update', detail: JSON.stringify({ before: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 3 }, after: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 2 } }) },
   { time: iso(now - 9000_000), actorName: ME.name, action: 'prize.reorder', detail: JSON.stringify({ after: ['A賞 楓葉金幣大抱枕', 'B賞 菇菇寶貝公仔'] }) }], total: 4, offset: 0, pageSize: 100 };
 
-const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: { prize: true, access: true }, prizes, draws: [...(myDraw ? [myDraw] : []), ...draws], admins, users, logs, guildRoles: null });
+const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: { prize: true, access: true }, prizes, draws: [...(myDraw ? [myDraw] : []), ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles] });
 
 export async function mockApi(action: string, p: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 250));
@@ -101,10 +103,14 @@ export async function mockApi(action: string, p: any): Promise<any> {
       return adminData();
     case 'event.setRoles':
       roles = p.roles;
+      remember(roles);
       if (typeof p.showToAll === 'boolean') showToAll = p.showToAll;
       return adminData();
     case 'guild.roles':
-      return { roles: null };
+      return { roles: null, saved: [...savedRoles] };
+    case 'roles.forget':
+      savedRoles = savedRoles.filter((r) => r.id !== p.id);
+      return { saved: [...savedRoles] };
     case 'event.create':
       console.log('[mock] event.create', p);
       return { eventId: 'ev1' };

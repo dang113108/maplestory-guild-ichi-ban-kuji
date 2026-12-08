@@ -17,11 +17,15 @@ export function CreateEventPage() {
   const { toast, clearDirty } = useUI();
   const { draft, patch, isDirty, reset } = useDraft(EMPTY, 'create', '建立活動');
   const [guildRoles, setGuildRoles] = useState<GuildRole[] | null | undefined>(undefined);
+  const [savedRoles, setSavedRoles] = useState<Role[]>([]);
   const [busy, run] = useBusy();
 
   useEffect(() => {
-    api<{ roles: GuildRole[] | null }>('guild.roles')
-      .then((r) => setGuildRoles(r.roles))
+    api<{ roles: GuildRole[] | null; saved?: Role[] }>('guild.roles')
+      .then((r) => {
+        setSavedRoles(r.saved || []);
+        setGuildRoles(r.roles);
+      })
       .catch(() => setGuildRoles(null));
   }, []);
 
@@ -49,7 +53,7 @@ export function CreateEventPage() {
         </Panel>
 
         <Panel title="可參加的身分組" desc={draft.roles.length ? '有任一身分組即可參加。' : '未設定：所有成員可參加。'}>
-          {guildRoles === undefined ? <p className="muted">讀取身分組…</p> : <RolePicker roles={draft.roles} onChange={(roles) => patch({ roles })} guildRoles={guildRoles} />}
+          {guildRoles === undefined ? <p className="muted">讀取身分組…</p> : <RolePicker roles={draft.roles} onChange={(roles) => patch({ roles })} guildRoles={guildRoles} savedRoles={savedRoles} />}
           <VisibilityCheck roles={draft.roles} value={draft.showToAll} onChange={(showToAll) => patch({ showToAll })} />
         </Panel>
 

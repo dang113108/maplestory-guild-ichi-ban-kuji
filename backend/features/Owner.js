@@ -50,6 +50,7 @@ function createEvent_(user, p) {
       startAt: fields.startAt, endAt: fields.endAt, closed: !openNow, allowedRoles: JSON.stringify(roles), showToAll: showToAll,
       createdBy: user.id, createdAt: new Date(),
     });
+    rememberRoles_(roles);
     var copied = [];
     readRows_(SHEETS.DEFAULT_ADMINS).forEach(function (d) {
       if (d.discordId === String(CONFIG.OWNER_DISCORD_ID)) return;

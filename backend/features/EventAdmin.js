@@ -20,6 +20,7 @@ function getEventAdminData_(user, eventId) {
     data.users = listUsers_();
     data.logs = readLogs_(function (l) { return l.eventId === ev.id; }, 0);
     data.guildRoles = guildRoles_(); // 沒有設定 Bot 時為 null，前端改用手動輸入身分組 ID
+    data.savedRoles = savedRoles_();
   }
   return data;
 }
@@ -253,6 +254,46 @@ function cleanRoles_(roles) {
   return clean;
 }
 
+/* 記住用過的身分組（ID ↔ 名稱），之後建立活動可直接勾選。存在指令碼屬性，最多 50 筆 */
+var SAVED_ROLES_KEY = 'SAVED_ROLES';
+
+function savedRoles_() {
+  try {
+    var a = JSON.parse(PropertiesService.getScriptProperties().getProperty(SAVED_ROLES_KEY) || '[]');
+    return Array.isArray(a) ? a.filter(function (r) { return r && DISCORD_ID_RE.test(String(r.id)); }) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/** 呼叫端需已持有 withLock_；名稱以最新設定為準 */
+function rememberRoles_(roles) {
+  if (!roles || !roles.length) return;
+  var list = savedRoles_();
+  roles.forEach(function (r) {
+    var hit = list.filter(function (x) { return x.id === r.id; })[0];
+    if (hit) hit.label = r.label;
+    else list.push({ id: r.id, label: r.label });
+  });
+  PropertiesService.getScriptProperties().setProperty(SAVED_ROLES_KEY, JSON.stringify(list.slice(-50)));
+}
+
+/** 從記住的清單移除（不影響已設定的活動）；擁有者，或該活動有權限管理的人 */
+function forgetRole_(user, id, eventId) {
+  id = String(id || '');
+  if (!isOwner_(user)) requirePerm_(user, String(eventId || ''), 'access');
+  return withLock_(function () {
+    var list = savedRoles_();
+    var gone = list.filter(function (x) { return x.id === id; })[0];
+    if (gone) {
+      list = list.filter(function (x) { return x.id !== id; });
+      PropertiesService.getScriptProperties().setProperty(SAVED_ROLES_KEY, JSON.stringify(list));
+      log_(user, '', 'roles.forget', { id: gone.id, label: gone.label });
+    }
+    return { saved: list };
+  });
+}
+
 /** showToAll：沒有身分組的成員看得到活動（但不能抽）；未傳入則不變 */
 function setEventRoles_(user, eventId, roles, showToAll) {
   var clean = cleanRoles_(roles);
@@ -262,6 +303,7 @@ function setEventRoles_(user, eventId, roles, showToAll) {
     var beforeShow = ev.showToAll === true;
     var afterShow = typeof showToAll === 'boolean' ? showToAll : beforeShow;
     setCells_(SHEETS.EVENTS, ev._row, { allowedRoles: JSON.stringify(clean), showToAll: afterShow });
+    rememberRoles_(clean);
     log_(user, ev.id, 'event.setRoles', { before: before, after: clean, showToAll: { before: beforeShow, after: afterShow } });
     return getEventAdminData_(user, ev.id);
   });

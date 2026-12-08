@@ -44,7 +44,7 @@ function RolesPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
 
   return (
     <Panel title="可參加的身分組" desc={draft.roles.length ? '有任一身分組即可參加。' : '未設定：所有成員可參加。'}>
-      <RolePicker roles={draft.roles} onChange={(roles) => patch({ roles })} guildRoles={data.guildRoles} />
+      <RolePicker roles={draft.roles} onChange={(roles) => patch({ roles })} guildRoles={data.guildRoles} savedRoles={data.savedRoles} eventId={ev.id} />
       <VisibilityCheck roles={draft.roles} value={draft.showToAll} onChange={(showToAll) => patch({ showToAll })} />
       <SaveBar show={isDirty} busy={busy} onSave={save} onDiscard={reset} label="儲存身分組設定" />
     </Panel>

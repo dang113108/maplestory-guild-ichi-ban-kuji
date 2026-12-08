@@ -22,6 +22,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'session.revoke': '撤銷登入憑證',
   'session.revokeUser': '撤銷某人的全部登入',
   'sessionAdmin.save': '設定登入管理員',
+  'roles.forget': '移除記住的身分組',
 };
 
 /** 系統設定 Log 篩選用的分類 */
@@ -30,7 +31,7 @@ export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
   { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.update', 'event.close', 'event.reopen'] },
   { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
   { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item'] },
-  { key: 'perm', label: '權限', actions: ['event.setRoles', 'eventAdmin.save', 'defaultAdmin.save', 'sessionAdmin.save'] },
+  { key: 'perm', label: '權限', actions: ['event.setRoles', 'eventAdmin.save', 'defaultAdmin.save', 'sessionAdmin.save', 'roles.forget'] },
   { key: 'session', label: '登入憑證', actions: ['session.revoke', 'session.revokeUser'] },
 ];
 
@@ -83,6 +84,8 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
       return `${who()}：${d.before ? permText(d.before) : '新增'} → ${permText(d.after)}`;
     case 'sessionAdmin.save':
       return who() + (d.enabled ? ' 設為登入管理員' : ' 移除登入管理員');
+    case 'roles.forget':
+      return `${d.label || ''}（${d.id || ''}）`;
     case 'session.revoke':
     case 'session.revokeUser': {
       const list: any[] = d.sessions || [];

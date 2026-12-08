@@ -132,6 +132,7 @@ export interface AdminData {
   users?: UserRef[];
   logs?: LogPage;
   guildRoles?: GuildRole[] | null;
+  savedRoles?: Role[];
 }
 
 export interface OwnerData {
