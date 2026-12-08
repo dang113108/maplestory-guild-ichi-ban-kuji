@@ -28,7 +28,7 @@ var CONFIG = {
 
   // 圖片上傳服務（Cloudflare Worker）的網址，例如 'https://img.common-cats-tail.fyi'。
   // 空白 = 不開放上傳。另需在指令碼屬性設定 UPLOAD_SECRET（與 Worker 的 secret 相同）。
-  UPLOAD_URL: '',
+  UPLOAD_URL: 'https://img.common-cats-tail.fyi',
 
   // 登入有效時間（小時）。抽獎時會用登入時取得的 Discord 授權即時重新檢查身分組，
   // 該授權最多只能暫存 6 小時，所以這裡不要超過 6。
