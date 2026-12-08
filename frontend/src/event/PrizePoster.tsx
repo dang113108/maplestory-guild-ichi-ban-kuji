@@ -17,8 +17,6 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
     const rank = i === 0 ? 'prize--hero' : i === 1 && top === 2 ? 'prize--second' : '';
     return (
       <li key={p.id} className={`prize ${rank} ${soldOut ? 'is-soldout' : ''} ${myPrizeIds.includes(p.id) ? 'is-mine' : ''}`}>
-        {/* 只有一種獎品時沒有大小之分，不掛「頭獎」 */}
-        {rank && prizes.length > 1 && <span className="prize__ribbon">{rank === 'prize--hero' ? '頭獎' : '二獎'}</span>}
         <div className="prize__badge" style={{ backgroundColor: tierColor(i) }}>
           <span className="prize__mark">{tierMark(p.tier)}</span>
           <span className="prize__shou">賞</span>
