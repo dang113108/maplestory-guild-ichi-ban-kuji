@@ -1612,6 +1612,23 @@
     padding: 18px 14px 0;
     gap: 22px;
   }
+  /* 手機一欄：二獎也改橫的、圖比頭獎小（直式滿版會比頭獎還大） */
+  .poster__top .prize--second {
+    flex-direction: row;
+    width: 88%;
+    justify-self: center;
+  }
+  .poster__top .prize--second .prize__frame {
+    flex: 0 0 46%;
+    aspect-ratio: 1;
+    border-bottom: 0;
+    border-right: 2px solid var(--ink);
+  }
+  .poster__top .prize--second .prize__body {
+    min-width: 0;
+    justify-content: center;
+    padding: 18px 12px 12px;
+  }
   .prize--hero .prize__badge,
   .prize--second .prize__badge {
     width: 54px;
