@@ -14,7 +14,9 @@ const TYPES = {
   'image/jpeg': 'jpg',
 };
 const KINDS = new Set(['cover', 'prize', 'boxNet', 'ticket', 'seal', 'posterHead', 'boardBg']);
-const USAGE_KEY = '_meta/usage.json';
+const LEGACY_USAGE_KEY = '_meta/usage.json';
+
+import { DurableObject } from 'cloudflare:workers';
 
 export default {
   async fetch(req, env, ctx) {
@@ -71,42 +73,24 @@ async function upload(req, env) {
   if (bytes.length > maxFile) throw new HttpError(413, `檔案太大（上限 ${Math.round(maxFile / 1024 / 1024)} MB）`);
   if (sniff(bytes) !== type) throw new HttpError(415, '檔案內容不是宣告的圖片格式');
 
-  // 硬上限：總容量、每日次數（用 R2 裡的一個小檔記錄；偶發的同時上傳誤差可接受）
-  const usage = await readUsage(env);
-  const today = new Date().toISOString().slice(0, 10);
-  if (usage.day !== today) {
-    usage.day = today;
-    usage.todayCount = 0;
-  }
-  const maxTotal = Number(env.MAX_TOTAL_BYTES || 5 * 1024 ** 3);
-  const maxDaily = Number(env.MAX_UPLOADS_PER_DAY || 300);
-  if (usage.totalBytes + bytes.length > maxTotal) throw new HttpError(507, '圖片空間已達上限，請聯絡擁有者');
-  if (usage.todayCount >= maxDaily) throw new HttpError(429, '今天的上傳次數已達上限，明天再試');
+  // 硬上限：先向 Durable Object 預約額度（一次只處理一個請求，大量同時上傳也不會超過），成功才寫入 R2
+  const quota = env.QUOTA.get(env.QUOTA.idFromName('global'));
+  const r = await quota.reserve({
+    bytes: bytes.length,
+    user: String(ticket.u),
+    maxTotal: Number(env.MAX_TOTAL_BYTES || 5 * 1024 ** 3),
+    maxDaily: Number(env.MAX_UPLOADS_PER_DAY || 300),
+    maxUserDaily: Number(env.MAX_UPLOADS_PER_USER_DAY || 100),
+  });
+  if (!r.ok) throw new HttpError(r.status, r.error);
 
   const key = `e/${safeSeg(ticket.e)}/${ticket.k}/${crypto.randomUUID()}.${ext}`;
   await env.BUCKET.put(key, bytes, {
     httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' },
     customMetadata: { uploader: String(ticket.u), event: String(ticket.e), kind: ticket.k },
   });
-
-  usage.totalBytes += bytes.length;
-  usage.totalCount += 1;
-  usage.todayCount += 1;
-  await env.BUCKET.put(USAGE_KEY, JSON.stringify(usage), { httpMetadata: { contentType: 'application/json' } });
-
   const base = (env.PUBLIC_BASE || new URL(req.url).origin).replace(/\/+$/, '');
   return { url: `${base}/${key}`, bytes: bytes.length };
-}
-
-async function readUsage(env) {
-  const obj = await env.BUCKET.get(USAGE_KEY);
-  const blank = { totalBytes: 0, totalCount: 0, day: '', todayCount: 0 };
-  if (!obj) return blank;
-  try {
-    return { ...blank, ...(await obj.json()) };
-  } catch {
-    return blank;
-  }
 }
 
 function safeSeg(s) {
@@ -194,4 +178,50 @@ async function serve(req, env, ctx, url) {
   const res = new Response(req.method === 'HEAD' ? null : obj.body, { headers });
   if (req.method === 'GET') ctx.waitUntil(cache.put(cacheKey, res.clone()));
   return res;
+}
+
+/* ---------------- 用量計數（Durable Object） ---------------- */
+
+/**
+ * 全站只有一個實例（idFromName('global')），請求依序處理，計數不會因同時上傳而算錯。
+ * 先記帳再寫 R2；寫入失敗也不退額度（寧可少算可用量）。
+ */
+export class Quota extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.s = await ctx.storage.get('s');
+      if (!this.s) {
+        // 從舊版存在 R2 的用量檔接續，避免歸零
+        let legacy = {};
+        try {
+          const obj = await env.BUCKET.get(LEGACY_USAGE_KEY);
+          if (obj) legacy = await obj.json();
+        } catch {
+          /* 沒有就從 0 開始 */
+        }
+        this.s = { totalBytes: Number(legacy.totalBytes) || 0, totalCount: Number(legacy.totalCount) || 0, day: '', todayCount: 0, users: {} };
+        await ctx.storage.put('s', this.s);
+      }
+    });
+  }
+
+  async reserve({ bytes, user, maxTotal, maxDaily, maxUserDaily }) {
+    const s = this.s;
+    const today = new Date().toISOString().slice(0, 10);
+    if (s.day !== today) {
+      s.day = today;
+      s.todayCount = 0;
+      s.users = {};
+    }
+    if (s.totalBytes + bytes > maxTotal) return { ok: false, status: 507, error: '圖片空間已達上限，請聯絡擁有者' };
+    if (s.todayCount >= maxDaily) return { ok: false, status: 429, error: '今天的上傳次數已達上限，明天再試' };
+    if ((s.users[user] || 0) >= maxUserDaily) return { ok: false, status: 429, error: '你今天的上傳次數已達上限，明天再試' };
+    s.totalBytes += bytes;
+    s.totalCount += 1;
+    s.todayCount += 1;
+    s.users[user] = (s.users[user] || 0) + 1;
+    await this.ctx.storage.put('s', s);
+    return { ok: true };
+  }
 }

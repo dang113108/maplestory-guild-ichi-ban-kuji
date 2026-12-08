@@ -19,6 +19,7 @@ function load(eventId: string): StyleCombo {
 /** 每個活動一組提示詞風格；同一活動的所有素材共用，存在這台瀏覽器 */
 export function usePromptStyle(eventId: string) {
   const [combo, setCombo] = useState<StyleCombo>(() => load(eventId));
+  const [prev, setPrev] = useState<StyleCombo | null>(null);
   const save = useCallback(
     (c: StyleCombo) => {
       setCombo(c);
@@ -30,24 +31,46 @@ export function usePromptStyle(eventId: string) {
     },
     [eventId],
   );
-  const reroll = () => save(comboFromSeed(Math.floor(Math.random() * 2 ** 32)));
-  const cycle = (axis: number) => save(combo.map((v, i) => (i === axis ? (v + 1) % STYLE_AXES[i].options.length : v)));
-  return { combo, reroll, cycle };
+  const reroll = () => {
+    setPrev(combo);
+    save(comboFromSeed(Math.floor(Math.random() * 2 ** 32)));
+  };
+  const undo = () => {
+    if (!prev) return;
+    save(prev);
+    setPrev(null);
+  };
+  const set = (axis: number, value: number) => save(combo.map((v, i) => (i === axis ? value : v)));
+  return { combo, reroll, undo, canUndo: !!prev, set };
 }
 
-/** 風格組合：每個維度一個標籤，點標籤換該項，或整組重抽 */
+/** 風格組合：每個維度一個下拉選單；整組重抽後可復原 */
 export function StylePicker({ style }: { style: ReturnType<typeof usePromptStyle> }) {
   return (
     <div className="style-picker">
       {STYLE_AXES.map((a, i) => (
-        <button key={a.key} type="button" className="style-chip" title={`${a.options[style.combo[i] % a.options.length]}（點一下換下一個）`} onClick={() => style.cycle(i)}>
-          <small>{a.label}</small>
+        <label key={a.key} className="style-chip" title={a.options[style.combo[i] % a.options.length]}>
+          <small>{a.label} ▾</small>
           <span className="style-chip__v">{a.options[style.combo[i] % a.options.length]}</span>
-        </button>
+          <select value={style.combo[i] % a.options.length} aria-label={a.label} onChange={(e) => style.set(i, Number(e.target.value))}>
+            {a.options.map((o, j) => (
+              <option key={j} value={j}>
+                {o}
+              </option>
+            ))}
+          </select>
+        </label>
       ))}
-      <button type="button" className="btn btn--small" onClick={style.reroll}>
-        隨機換一組
-      </button>
+      <div className="style-picker__actions">
+        <button type="button" className="btn btn--small" onClick={style.reroll}>
+          隨機換一組
+        </button>
+        {style.canUndo && (
+          <button type="button" className="btn btn--small btn--ghost" onClick={style.undo}>
+            復原
+          </button>
+        )}
+      </div>
     </div>
   );
 }

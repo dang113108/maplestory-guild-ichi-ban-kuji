@@ -9,12 +9,23 @@ routes = [{ pattern = "img.common-cats-tail.fyi", custom_domain = true }]
 binding = "BUCKET"
 bucket_name = "kuji-images"
 
+# 用量計數：Durable Object 依序處理請求，同時上傳也不會超過上限（免費方案可用，超量會失敗、不計費）
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]
+
 [vars]
 ALLOWED_ORIGINS = "https://kuji.common-cats-tail.fyi"
 PUBLIC_BASE = "https://img.common-cats-tail.fyi"
 # 硬上限：確保永遠在 R2 免費額度內（免費 10 GB；這裡只用一半）
 MAX_TOTAL_BYTES = "5368709120"
 MAX_UPLOADS_PER_DAY = "300"
+# 單一帳號每日上限：即使某個管理員帳號被盜，也用不光全站額度
+MAX_UPLOADS_PER_USER_DAY = "100"
 MAX_FILE_BYTES = "5242880"
 
 # 機密不放這裡：用 `npx wrangler secret put UPLOAD_SECRET` 設定（與 GAS 指令碼屬性 UPLOAD_SECRET 相同）

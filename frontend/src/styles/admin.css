@@ -669,15 +669,17 @@
   }
 }
 .style-chip {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  height: 58px;
+  height: 68px;
   overflow: hidden;
   text-align: left;
-  line-height: 1.3;
-  padding: 4px 10px;
+  line-height: 1.35;
+  padding: 6px 10px;
+  cursor: pointer;
   border: 1.5px solid var(--ink);
   background: var(--paper);
   font: inherit;
@@ -690,8 +692,25 @@
   font-weight: 400;
   color: var(--ink-3);
 }
-.style-chip:hover {
+.style-chip:hover,
+.style-chip:focus-within {
   background: #fff4c8;
+}
+/* 透明的下拉選單蓋在整個標籤上：點了只會打開選單，選了才會換 */
+.style-chip select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+.style-picker__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
 }
 .seg {
   display: flex;

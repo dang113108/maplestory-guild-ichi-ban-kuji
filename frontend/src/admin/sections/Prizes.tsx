@@ -209,7 +209,7 @@ function PrizeEditor({ initial, onSave, eventName, eventId, combo }: { initial: 
       <Field label="剩餘數量" hint={initial.prizeId ? '已抽出的不受影響' : undefined}>
         <input type="number" min={0} step={1} value={draft.remaining} required onChange={(e) => patch({ remaining: e.target.value })} />
       </Field>
-      <Field label="圖片網址" hint="選填。正方形 1:1，800×800 以上">
+      <Field label="獎品圖" hint="選填。正方形 1:1">
         <input type="url" value={draft.imageUrl} maxLength={500} placeholder="https://" onChange={(e) => patch({ imageUrl: e.target.value })} />
       </Field>
       <span className="url-tools">

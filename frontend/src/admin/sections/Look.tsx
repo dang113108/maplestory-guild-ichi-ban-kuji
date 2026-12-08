@@ -44,16 +44,13 @@ export function LookSection({ data, call }: SectionProps) {
       <Panel title="外觀" desc="沒設定的部位使用預設風格。">
         <ol className="look-steps">
           <li>
-            <b>下載範本</b>
-          </li>
-          <li>
             <b>複製提示詞</b>，連同範本交給 AI
           </li>
           <li>
-            <b>上傳圖床</b>（3D 用的圖建議 imgur）
+            <b>上傳／編輯圖片</b>：裁切、去背、上傳
           </li>
           <li>
-            <b>貼上網址、儲存</b>
+            <b>儲存外觀</b>
           </li>
         </ol>
         <h4 className="style-picker__title">提示詞風格</h4>
@@ -179,7 +176,7 @@ function AssetCard({ spec, eventId, eventName, ctx, value, onChange }: { spec: A
         <label className="field">
           <span className="field__label">圖片網址</span>
           <span className="asset__url">
-            <input type="url" value={value} maxLength={500} placeholder="https://（留空 = 使用預設風格）" onChange={(e) => onChange(e.target.value.trim())} />
+            <input type="url" value={value} maxLength={500} placeholder="上傳後自動填入（留空 = 預設風格）" onChange={(e) => onChange(e.target.value.trim())} />
             {value && (
               <button type="button" className="btn btn--small btn--ghost" onClick={() => onChange('')}>
                 改回預設
@@ -208,7 +205,7 @@ function ProbeLine({ probe, webgl, ratioOff, spec, invalid }: { probe: Probe; we
     case 'broken':
       return <p className="probe probe--bad">讀不到圖片，請用圖片本身的網址（.png / .jpg）</p>;
     case 'cors':
-      return <p className="probe probe--bad">這個圖床不允許跨網域讀取，3D 無法使用，請改用 imgur</p>;
+      return <p className="probe probe--bad">這個網址無法用於 3D，請改用「上傳／編輯圖片」</p>;
     case 'ok':
       return (
         <p className={`probe ${ratioOff ? 'probe--warn' : 'probe--ok'}`}>

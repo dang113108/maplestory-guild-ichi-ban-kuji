@@ -204,7 +204,7 @@ function ImageTool({ target, initialUrl, onClose, onUrl }: { target: ImageTarget
     if (!/^https:\/\//.test(u)) return setLoadErr('請輸入 https 開頭的圖片網址');
     loadFromUrl(u)
       .then(take)
-      .catch(() => setLoadErr('讀不到：這個圖床不允許網頁讀取像素。請先把圖下載，再用「選擇檔案」開啟'));
+      .catch(() => setLoadErr('讀不到這張圖，請下載後用「選擇檔案」開啟'));
   };
 
   const zoomTo = (factor: number) => {
@@ -422,7 +422,7 @@ function ImageTool({ target, initialUrl, onClose, onUrl }: { target: ImageTarget
                   下載
                 </button>
               </div>
-              {!uploadEnabled && <p className="muted small">尚未開放上傳：下載後傳到圖床，再貼網址。</p>}
+              {!uploadEnabled && <p className="muted small">未開放上傳：下載後自行上傳，再貼網址</p>}
             </div>
           </div>
         )}

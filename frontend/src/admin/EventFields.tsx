@@ -45,8 +45,8 @@ export function EventFields({
       <Field label="活動名稱">
         <input value={v.name} maxLength={60} required onChange={(e) => onChange({ name: e.target.value })} />
       </Field>
-      <Field label="封面圖網址" hint={`選填。活動的主視覺海報，${COVER_SPEC.note}`}>
-        <input type="url" value={v.coverUrl} maxLength={500} placeholder="https://" onChange={(e) => onChange({ coverUrl: e.target.value })} />
+      <Field label="活動海報" hint={`選填。活動的主視覺海報，${COVER_SPEC.note}`}>
+        <input type="url" value={v.coverUrl} maxLength={500} placeholder="上傳後自動填入" onChange={(e) => onChange({ coverUrl: e.target.value })} />
         <span className="url-tools">
           <ImageToolButton
             target={{ width: COVER_SPEC.width, height: COVER_SPEC.height, label: '活動海報', kind: 'cover', eventId: eventId === 'new' ? '' : eventId }}
