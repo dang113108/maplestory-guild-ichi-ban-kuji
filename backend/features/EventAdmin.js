@@ -225,8 +225,8 @@ function reorderPrizes_(user, eventId, order) {
 function resetDraws_(user, eventId, restock) {
   return withLock_(function () {
     var ev = requirePerm_(user, eventId, 'prize').ev;
-    // 操作者自己的紀錄不會被清掉（避免藉全部重來洗掉自己的結果），要刪只能請其他管理員
-    var draws = readRows_(SHEETS.DRAWS).filter(function (d) { return d.eventId === ev.id && d.discordId !== user.id; });
+    // 全部清掉（包含操作者自己的紀錄）；每一筆都會記在變更紀錄
+    var draws = readRows_(SHEETS.DRAWS).filter(function (d) { return d.eventId === ev.id; });
     if (restock) {
       var back = {};
       draws.forEach(function (d) { back[d.prizeId] = (back[d.prizeId] || 0) + 1; });

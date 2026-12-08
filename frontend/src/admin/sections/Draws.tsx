@@ -19,7 +19,7 @@ export function DrawsSection({ data, me, call }: SectionProps) {
           <AsyncButton
             tone="danger"
             onClick={async () => {
-              const v = await ask('清空其他人的抽獎紀錄，讓大家重新抽（你自己的紀錄會保留）。獎品要放回籤池嗎？', [
+              const v = await ask('清空所有抽獎紀錄（包含你自己的），讓大家重新抽。獎品要放回籤池嗎？', [
                 { label: '清空並放回獎品', value: 'restock', tone: 'primary' },
                 { label: '只清空紀錄', value: 'only', tone: 'danger' },
               ]);
