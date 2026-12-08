@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import { api, ApiError } from '../api/client';
 import type { Draw, DrawResult, EventDetail, Me, Prize } from '../types';
 import { fmtTime, prizeColor, prizeCover, prizeRanks, safeImg, STATUS_LABEL, tierMark } from '../lib/format';
-import { VariantChooser } from '../event/VariantChooser';
 import { useUI } from '../ui/AppUI';
 import { PermTag, StatusStamp } from '../ui/controls';
 import { Loading } from '../App';
@@ -129,9 +128,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   }, [d, asMember, ask, toast, showError, eventId, load]);
 
   /** 自己挑款式：送出後更新我的籤、獎品數量；中獎牆另外重新讀取 */
-  const [choosing, setChoosing] = useState<Draw | null>(null);
   const chooseVariant = useCallback(
-    async (drawId: string, variantIds: string[]): Promise<Draw> => {
+    async (drawId: string, variantIds: string[] | 'random'): Promise<Draw> => {
       const r = await api<{ draw: Draw; prizes: Prize[] }>('draw.chooseVariant', { eventId, drawId, variantIds });
       if (pending.current?.draw.id === drawId) pending.current = { ...pending.current, draw: { ...pending.current.draw, ...r.draw, choices: undefined }, prizes: r.prizes };
       setD((cur) => (cur ? { ...cur, prizes: r.prizes, myDraws: myDrawsOf(cur).map((x) => (x.id === drawId ? { ...x, ...r.draw, choices: undefined } : x)), myDraw: cur.myDraw?.id === drawId ? { ...cur.myDraw, ...r.draw } : cur.myDraw } : cur));
@@ -141,6 +139,17 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     [eventId, accept],
   );
 
+  // 開籤畫面外還有沒挑款式的籤（例如開籤時關掉分頁）：一律隨機給，不能之後再挑
+  const autoPicked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!d || reveal || pending.current) return;
+    const left = (d.myDraws || []).filter((x) => x.variantPending && x.id && !autoPicked.current.has(x.id));
+    if (!left.length) return;
+    left.forEach((x) => autoPicked.current.add(x.id!));
+    Promise.all(left.map((x) => chooseVariant(x.id!, 'random')))
+      .then(() => toast(`沒挑款式的籤已隨機給 ${left.length} 張`))
+      .catch(showError);
+  }, [d, reveal, chooseVariant, toast, showError]);
   const onArrived = useCallback(() => {
     if (pending.current) setReveal(pending.current);
   }, []);
@@ -170,7 +179,6 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   const myDraws = asMember ? [] : myDrawsOf(d);
   const myDraw = myDraws[0] || null; // 最新一張
   const myIdx = myDraw ? d.prizes.findIndex((p) => p.id === myDraw.prizeId) : -1;
-  const myPendings = myDraws.filter((x) => x.variantPending && x.choices?.length);
   // 有款式：顯示抽到的那一款；否則顯示獎項圖
   // 還沒挑款式：不顯示圖（避免以為拿到封面那款）；保密款式沒挑前也一樣
   const myImg = myDraw?.imageUrl || (myIdx >= 0 && !myDraw?.variantPending ? prizeCover(d.prizes[myIdx]) : '');
@@ -269,27 +277,6 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
               <small>共 {quota} 次</small>
             </div>
           )}
-          {/* 還沒挑款式的籤：各自一行，跟「最新一張」分開 */}
-          {myPendings.length > 0 && (
-            <div className="my-pending">
-              <span className="my-pending__title">待挑款式</span>
-              <ul>
-                {myPendings.map((x) => (
-                  <li key={x.id}>
-                    <span className="my-ticket__chip" style={{ backgroundColor: prizeColor(d.prizes, d.prizes.findIndex((p) => p.id === x.prizeId)) }}>
-                      {tierMark(x.tier)}
-                    </span>
-                    <span className="my-ticket__pname">
-                      <b>{x.tier}</b> {x.prizeName}
-                    </span>
-                    <button type="button" className="btn btn--small btn--primary" onClick={() => setChoosing(x)}>
-                      挑選
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
           {myDraw ? (
             <div className="my-ticket">
               <span className="my-ticket__label">{myDraws.length > 1 ? '最新一張' : '你的籤'}</span>
@@ -345,30 +332,6 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       <PrizePoster prizes={d.prizes} eventName={ev.name} myPrizeIds={myDraws.map((m) => m.prizeId || '')} headImage={safeImg(theme.posterHead)} />
       <WinnerBoard draws={d.publicDraws} prizes={d.prizes} myName={me.user.name} highlightTime={fresh} bgImage={safeImg(theme.boardBg)} />
       <PublicLog eventId={ev.id} page={d.publicLog} onPage={(p) => setD({ ...d, publicLog: p })} />
-
-      {/* 開籤時沒挑款式：之後從側欄「挑選款式」補挑 */}
-      {choosing && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label="挑選款式" onClick={(e) => e.target === e.currentTarget && setChoosing(null)}>
-          <div className="modal__sheet paper">
-            <p>
-              <b>{choosing.tier}</b> {choosing.prizeName}
-            </p>
-            <VariantChooser
-              choices={choosing.choices || []}
-              count={choosing.chooseCount || 1}
-              distinct={!!choosing.chooseDistinct}
-              onChoose={async (id) => {
-                await chooseVariant(choosing.id || '', id);
-                setChoosing(null);
-                toast('已選好款式');
-              }}
-            />
-            <button type="button" className="btn btn--ghost" onClick={() => setChoosing(null)}>
-              之後再挑
-            </button>
-          </div>
-        </div>
-      )}
 
       <AnimatePresence>
         {reveal && (

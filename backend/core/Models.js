@@ -94,6 +94,7 @@ function parseVariants_(json) {
     .map(function (v) {
       var out = { id: v.id, imageUrl: String(v.imageUrl), remaining: Math.max(0, Math.floor(Number(v.remaining)) || 0) };
       if (IMG_RE_.test(String(v.teaserUrl || ''))) out.teaserUrl = String(v.teaserUrl);
+      if (v.name) out.name = String(v.name).slice(0, LIMITS.variantName);
       return out;
     });
 }
@@ -222,6 +223,7 @@ function prizeView_(p, counts, full, remaining, variants) {
   var view = function (v) {
     var o = { id: v.id, imageUrl: v.imageUrl, remaining: v.remaining, total: v.remaining + (counts.byVariant[v.id] || 0) };
     if (v.teaserUrl) o.teaserUrl = v.teaserUrl;
+    if (v.name) o.name = v.name;
     return o;
   };
   var out = {
@@ -241,6 +243,7 @@ function prizeView_(p, counts, full, remaining, variants) {
     variants: !hidden || full ? vs.map(view) : teaser ? vs.map(function (v) {
       var o = view(v);
       o.imageUrl = '';
+      delete o.name; // 名字也算揭曉
       return o;
     }) : [],
   };
@@ -259,13 +262,23 @@ function attachChoices_(draw, eventId, prizeRow) {
   var p = prizeRow || findRow_(SHEETS.PRIZES, function (r) { return r.id === draw.prizeId && r.eventId === eventId; });
   if (!p) return draw;
   var vs = parseVariants_(p.variants);
-  draw.choices = vs.filter(function (v) { return v.remaining > 0; }).map(function (v) { return { id: v.id, imageUrl: v.imageUrl, remaining: v.remaining }; });
+  draw.choices = vs.filter(function (v) { return v.remaining > 0; }).map(function (v) { return { id: v.id, imageUrl: v.imageUrl, remaining: v.remaining, name: v.name || '' }; });
   draw.chooseCount = perDraw_(p);
   draw.chooseDistinct = distinct_(p, vs);
   return draw;
 }
 
-function serializeDraw_(d) {
+/** 這個活動所有款式的名字：{ variantId: name }（中獎牆、我的籤顯示用） */
+function variantNames_(eventId) {
+  var out = {};
+  readRows_(SHEETS.PRIZES).forEach(function (p) {
+    if (p.eventId === eventId) parseVariants_(p.variants).forEach(function (v) { if (v.name) out[v.id] = v.name; });
+  });
+  return out;
+}
+
+/** names：variantNames_ 的結果（選填，有就附上每個款式的名字） */
+function serializeDraw_(d, names) {
   var imgs = drawVariantImgs_(d);
   return {
     id: d.id,
@@ -281,6 +294,7 @@ function serializeDraw_(d) {
     variantIds: drawVariantIds_(d),
     imageUrl: imgs[0] || '', // 抽到的款式（有款式才有）
     imageUrls: imgs, // 一張籤多個時的每一個
+    variantNames: names ? drawVariantIds_(d).map(function (id) { return names[id] || ''; }) : undefined,
     variantPending: d.variantId === VARIANT_PENDING, // 可以自己挑款式、還沒挑
   };
 }

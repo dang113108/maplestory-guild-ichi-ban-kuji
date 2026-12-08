@@ -189,6 +189,8 @@ function cleanVariants_(input) {
     var out = { id: id, imageUrl: img, remaining: int_(v && v.remaining, 0, LIMITS.maxRemaining, label + '的數量') };
     var teaser = url_(v && v.teaserUrl, label + '的預覽圖');
     if (teaser) out.teaserUrl = teaser;
+    var vname = v && v.name ? str_(v.name, LIMITS.variantName, label + '的名字', true) : '';
+    if (vname) out.name = vname;
     return out;
   });
 }

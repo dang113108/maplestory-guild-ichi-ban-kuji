@@ -128,13 +128,14 @@ function eventPublicData_(eventId) {
   }
   var byUser = {};
   var publicDraws = [];
+  var names = variantNames_(eventId);
   readRows_(SHEETS.DRAWS).forEach(function (d) {
     if (d.eventId !== eventId) return;
-    (byUser[d.discordId] = byUser[d.discordId] || []).push(serializeDraw_(d));
+    (byUser[d.discordId] = byUser[d.discordId] || []).push(serializeDraw_(d, names));
     var pd = { time: iso_(d.time), name: d.name, tier: d.tier, prizeName: d.prizeName };
     if (d.message) pd.message = d.message; // 抽完時留的話（特效廣播）
     var imgs = drawVariantImgs_(d);
-    if (imgs.length) { pd.imageUrl = imgs[0]; pd.imageUrls = imgs; } // 抽到的款式
+    if (imgs.length) { pd.imageUrl = imgs[0]; pd.imageUrls = imgs; pd.variantNames = drawVariantIds_(d).map(function (id) { return names[id] || ''; }); } // 抽到的款式
     publicDraws.push(pd);
   });
   var data = {
@@ -225,6 +226,7 @@ function drawEvent_(user, eventId, reqId) {
     if (dup) return drawResult_(dup, fresh.id);
     var status = eventStatus_(fresh, Date.now());
     if (status !== 'open') throw apiError_('EVENT_CLOSED', statusMessage_(status));
+    autoChooseExpired_(fresh.id); // 超過時間還沒挑款式的籤：隨機給
     var drawRows = readRows_(SHEETS.DRAWS);
     var usedNow = countMyDraws_(drawRows, fresh.id, user.id);
     var quota = drawQuota_(fresh, user.id);
@@ -320,40 +322,71 @@ function postDrawMessage_(user, eventId, drawId, text) {
   });
 }
 
+/** 抽到「自己挑款式」後要當場挑：超過這個時間還沒挑就隨機給 */
+var CHOOSE_WINDOW_MIN = 10;
+
 /**
- * 抽到「自己挑款式」的獎項之後，本人挑款式：一張籤給幾個就挑幾個（ids 可重複，除非設定不重複），每張籤一次。
- * 款式數量在這時才扣（獎項剩餘張數抽的時候已經扣過）。不能挑會害其他還在等的籤湊不齊的組合。
+ * 抽到「自己挑款式」的獎項之後，本人當場挑款式：一張籤給幾個就挑幾個（ids 可重複，除非設定不重複），每張籤一次。
+ * variantIds = 'random'：不挑了，隨機給（離開開籤畫面時）。款式數量在這時才扣（獎項剩餘張數抽的時候已經扣過）。
  */
 function chooseVariant_(user, eventId, drawId, variantIds) {
-  var ids = (Array.isArray(variantIds) ? variantIds : [variantIds]).map(function (x) { return String(x || ''); });
   return withLock_(function () {
     var row = findRow_(SHEETS.DRAWS, function (d) { return d.id === String(drawId || '') && d.eventId === String(eventId || ''); });
     if (!row || row.discordId !== user.id) throw apiError_('NOT_FOUND', '找不到這張籤');
-    if (row.variantId !== VARIANT_PENDING) throw apiError_('BAD_REQUEST', '這張籤已經挑過款式了');
+    if (row.variantId !== VARIANT_PENDING) throw apiError_('BAD_REQUEST', '這張籤已經有款式了');
     var prize = findRow_(SHEETS.PRIZES, function (r) { return r.id === row.prizeId && r.eventId === row.eventId; });
-    var variants = prize ? parseVariants_(prize.variants) : [];
-    var n = prize ? perDraw_(prize) : 1;
-    var distinct = prize ? distinct_(prize, variants) : false;
+    if (!prize) throw apiError_('NOT_FOUND', '找不到這個獎品');
+    var expired = Date.now() - new Date(row.time).getTime() > CHOOSE_WINDOW_MIN * 60000;
+    var random = variantIds === 'random' || expired;
+    var updated = resolvePending_(row, prize, random ? null : variantIds, user);
+    return { draw: serializeDraw_(updated, variantNames_(row.eventId)), prizes: prizeSummary_(row.eventId), auto: random && variantIds !== 'random' };
+  });
+}
+
+/** 鎖內：把一張待挑的籤定下款式（ids = null 時隨機）。回傳更新後的紀錄 */
+function resolvePending_(row, prize, variantIds, actor) {
+  var variants = parseVariants_(prize.variants);
+  var n = perDraw_(prize);
+  var distinct = distinct_(prize, variants);
+  var pending = drawnCounts_(readRows_(SHEETS.DRAWS), row.eventId).pending[prize.id] || 0;
+  var owed = Math.max(0, Number(prize.remaining) || 0) + pending - 1; // 這張之外還要留的籤
+  var picked;
+  if (variantIds === null) {
+    var idx = pickVariants_(variants, n, distinct, owed);
+    if (!idx) throw apiError_('BUSY', '獎品資料不一致，請管理員重新儲存這個獎項');
+    picked = idx.map(function (i) { return variants[i]; });
+  } else {
+    var ids = (Array.isArray(variantIds) ? variantIds : [variantIds]).map(function (x) { return String(x || ''); });
     if (ids.length !== n) throw apiError_('BAD_REQUEST', '請挑 ' + n + ' 個');
     if (distinct && ids.some(function (id, i) { return ids.indexOf(id) !== i; })) throw apiError_('BAD_REQUEST', '這個獎項每個都要不同款');
-    var picked = ids.map(function (id) {
+    picked = ids.map(function (id) {
       for (var i = 0; i < variants.length; i++) if (variants[i].id === id) return variants[i];
       throw apiError_('NOT_FOUND', '找不到這個款式，請重新整理');
     });
-    picked.forEach(function (v) {
-      if (v.remaining <= 0) throw apiError_('BAD_REQUEST', '有款式已經被挑完了，請重新挑');
-      v.remaining -= 1;
-    });
-    var pending = drawnCounts_(readRows_(SHEETS.DRAWS), row.eventId).pending[prize.id] || 0;
-    var owed = Math.max(0, Number(prize.remaining) || 0) + pending - 1; // 這張之外還要留的籤
-    if (variantCapacity_(variants, n, distinct) < owed) throw apiError_('BAD_REQUEST', '這樣挑會讓後面的人湊不齊，請換一個組合');
-    var vid = picked.map(function (v) { return v.id; }).join(',');
-    var vimg = picked.map(function (v) { return v.imageUrl; }).join(' ');
-    setCell_(SHEETS.PRIZES, prize._row, 'variants', JSON.stringify(variants));
-    setCells_(SHEETS.DRAWS, row._row, { variantId: vid, variantImg: vimg });
-    log_(user, row.eventId, 'draw.choose', { drawId: row.id, tier: row.tier, prizeName: row.prizeName, variantId: vid, variantImg: vimg });
-    var updated = Object.assign({}, row, { variantId: vid, variantImg: vimg });
-    return { draw: serializeDraw_(updated), prizes: prizeSummary_(row.eventId) };
+    var need = {};
+    picked.forEach(function (v) { need[v.id] = (need[v.id] || 0) + 1; });
+    if (picked.some(function (v) { return need[v.id] > v.remaining; })) throw apiError_('BAD_REQUEST', '有款式已經被挑完了，請重新挑');
+  }
+  picked.forEach(function (v) { v.remaining -= 1; });
+  if (variantIds !== null && variantCapacity_(variants, n, distinct) < owed) throw apiError_('BAD_REQUEST', '這樣挑會讓後面的人湊不齊，請換一個組合');
+  var vid = picked.map(function (v) { return v.id; }).join(',');
+  var vimg = picked.map(function (v) { return v.imageUrl; }).join(' ');
+  setCell_(SHEETS.PRIZES, prize._row, 'variants', JSON.stringify(variants));
+  setCells_(SHEETS.DRAWS, row._row, { variantId: vid, variantImg: vimg });
+  log_(actor, row.eventId, 'draw.choose', { drawId: row.id, tier: row.tier, prizeName: row.prizeName, variantId: vid, variantImg: vimg, random: variantIds === null });
+  return Object.assign({}, row, { variantId: vid, variantImg: vimg });
+}
+
+/** 鎖內：這個活動超過時間還沒挑款式的籤，全部隨機給（抽到的人離開後沒回來） */
+function autoChooseExpired_(eventId) {
+  var now = Date.now();
+  var expired = readRows_(SHEETS.DRAWS).filter(function (d) {
+    return d.eventId === eventId && d.variantId === VARIANT_PENDING && now - new Date(d.time).getTime() > CHOOSE_WINDOW_MIN * 60000;
+  });
+  expired.forEach(function (d) {
+    var prize = findRow_(SHEETS.PRIZES, function (r) { return r.id === d.prizeId && r.eventId === eventId; });
+    if (!prize) return;
+    try { resolvePending_(d, prize, null, { id: d.discordId, name: d.name }); } catch (e) { /* 湊不齊就留著給管理員處理 */ }
   });
 }
 /* 特效廣播的排版規則，與前端 lib/bcastText.ts 相同：中文、全形 5 單位，半形 3 單位，一行 40 單位 */

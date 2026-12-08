@@ -114,7 +114,7 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
     case 'prize.create':
       return `${p(d)} ×${d.remaining}` + (d.variants?.length ? `（${d.variants.length} 款：${variantCounts(d.variants)}）` : '');
     case 'draw.choose':
-      return `${d.tier || ''} ${d.prizeName || ''}`;
+      return `${d.tier || ''} ${d.prizeName || ''}${d.random ? '（沒挑，隨機給）' : ''}`;
     case 'prize.update': {
       let s = p(d.before);
       const vb = variantCounts(d.before?.variants), va = variantCounts(d.after?.variants);

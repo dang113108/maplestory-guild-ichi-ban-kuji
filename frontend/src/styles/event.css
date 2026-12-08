@@ -2621,8 +2621,23 @@
   display: flex;
   justify-content: center;
 }
-.reveal__gotimgs img + img {
-  margin-left: -36px;
+.reveal__gotone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.reveal__gotone + .reveal__gotone {
+  margin-left: -28px;
+}
+.reveal__gotone small {
+  padding: 1px 8px;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 12px;
+  color: var(--ink);
 }
 /* 中獎牆：一疊小照片 */
 .wticket__photos {
@@ -2698,4 +2713,72 @@
 }
 .my-ticket__imgs img {
   width: 100%;
+}
+
+/* 放大圖：名字、多張切換 */
+.zoom__fig {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.zoom .zoom__fig img {
+  height: calc(100dvh - 120px);
+}
+.zoom__fig figcaption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  color: var(--paper);
+}
+.zoom__count {
+  font-family: var(--sans, sans-serif);
+  font-weight: 400;
+  font-size: 13px;
+  opacity: 0.7;
+}
+.zoom__nav {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: rgba(20, 14, 8, 0.5);
+  color: var(--paper);
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+.zoom__nav--prev {
+  left: 14px;
+}
+.zoom__nav--next {
+  right: 14px;
+}
+.vchoose__name {
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+}
+.vchoose__btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wticket__variant .zoomable {
+  display: block;
+  width: 38px;
+  height: 38px;
+  object-fit: cover;
+  background: var(--paper-2);
 }

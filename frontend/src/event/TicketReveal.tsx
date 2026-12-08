@@ -5,6 +5,7 @@ import { fmtTime, safeImg, tierColor, tierMark } from '../lib/format';
 import { BCAST_MSG_LINES, normalizeMsg, wrapMsg } from '../lib/bcastText';
 import { BcastLine } from './BcastLine';
 import { VariantChooser } from './VariantChooser';
+import { ZoomImg } from '../ui/ZoomImg';
 
 /* ------------------------------------------------------------------ */
 /* 開籤：把封條往左撕開，露出賞別。                                        */
@@ -39,12 +40,13 @@ export function TicketReveal({
   /** 抽完留言（特效廣播）；成功回傳存下的內容 */
   onMessage?: (text: string) => Promise<string>;
   /** 自己挑款式：送出後回傳更新後的籤 */
-  onChoose?: (variantIds: string[]) => Promise<Draw>;
+  onChoose?: (variantIds: string[] | 'random') => Promise<Draw>;
 }) {
   // 挑完款式後換成新的籤（有圖）
   const [got, setGot] = useState<Draw>(draw);
   const silver = second || sp;
   const gotImgs = (got.imageUrls?.length ? got.imageUrls : [got.imageUrl || '']).map(safeImg).filter(Boolean);
+  const gallery = gotImgs.map((u, k) => ({ src: u, caption: got.variantNames?.[k] }));
   const [peeled, setPeeled] = useState(false);
   const downX = useRef<number | null>(null);
   const x = useMotionValue(0);
@@ -78,21 +80,36 @@ export function TicketReveal({
   const [msgSent, setMsgSent] = useState(!!draw.message);
   const [msgTyped, setMsgTyped] = useState(false);
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
+  // 還沒挑款式就要離開：先問，確定就隨機給（給完留在畫面上讓他看到拿到什麼）
+  const [askPick, setAskPick] = useState(false);
+  const [randomBusy, setRandomBusy] = useState(false);
   const guard = (go: () => void) => () => {
-    if (onMessage && !msgSent) setLeaving(() => go);
+    if (got.variantPending && onChoose) setAskPick(true);
+    else if (onMessage && !msgSent) setLeaving(() => go);
     else go();
+  };
+  const pickRandom = async () => {
+    if (!onChoose) return;
+    setRandomBusy(true);
+    try {
+      setGot(await onChoose('random'));
+      setAskPick(false);
+    } finally {
+      setRandomBusy(false);
+    }
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !peeled) return;
-      if (leaving) setLeaving(null);
+      if (askPick) setAskPick(false);
+      else if (leaving) setLeaving(null);
       else guard(onClose)();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [peeled, onClose, leaving, msgSent]);
+  }, [peeled, onClose, leaving, msgSent, askPick, got]);
 
   return (
     <motion.div className="reveal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -170,7 +187,10 @@ export function TicketReveal({
           <motion.figure className="reveal__got" initial={{ opacity: 0, scale: 0.6, y: -20 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 16, delay: 0.45 }}>
             <span className="reveal__gotimgs">
               {gotImgs.map((u, k) => (
-                <img key={k} src={u} alt="抽到的款式" style={{ rotate: `${(k - (gotImgs.length - 1) / 2) * 5}deg` }} />
+                <span key={k} className="reveal__gotone" style={{ rotate: `${(k - (gotImgs.length - 1) / 2) * 5}deg` }}>
+                  <ZoomImg src={u} alt={got.variantNames?.[k] || '抽到的款式'} caption={got.variantNames?.[k]} gallery={gallery} index={k} />
+                  {got.variantNames?.[k] && <small>{got.variantNames[k]}</small>}
+                </span>
               ))}
             </span>
             <figcaption>你的款式</figcaption>
@@ -189,7 +209,19 @@ export function TicketReveal({
             }} onTyped={setMsgTyped} />}
 
         <div className="reveal__actions">
-          {peeled && leaving ? (
+          {peeled && askPick ? (
+            <div className="reveal__leave" role="alertdialog" aria-label="還沒挑款式">
+              <p>還沒挑款式，離開的話會隨機給，之後不能換</p>
+              <div className="reveal__btns">
+                <button className="btn btn--primary" autoFocus onClick={() => setAskPick(false)}>
+                  回去挑
+                </button>
+                <button className={`btn btn--ghost ${randomBusy ? 'is-busy' : ''}`} disabled={randomBusy} onClick={pickRandom}>
+                  隨機給我
+                </button>
+              </div>
+            </div>
+          ) : peeled && leaving ? (
             <div className="reveal__leave" role="alertdialog" aria-label="還沒廣播">
               <p>{msgTyped ? '留言還沒送出，確定不廣播？' : '還沒留言廣播，確定不留言？'}</p>
               <div className="reveal__btns">

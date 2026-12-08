@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import type { Draw, Prize } from '../types';
+import { ZoomImg } from '../ui/ZoomImg';
 import { fmtTime, hash01, prizeColor, prizeRanks, RANK_CLASS, safeImg, tierMark } from '../lib/format';
 import { GuildLegend, GuildName } from '../ui/GuildName';
 
@@ -110,7 +111,7 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
                                 <span className="wticket__date">{fmtTime(d.time)}</span>
                               </span>
                               {/* 抽到的款式 */}
-                              <VariantPhotos urls={d.imageUrls?.length ? d.imageUrls : [d.imageUrl || '']} />
+                              <VariantPhotos urls={d.imageUrls?.length ? d.imageUrls : [d.imageUrl || '']} names={d.variantNames} />
                             </div>
                             <div className="wticket__tear">
                               <span className="wticket__no">No.{String(no).padStart(3, '0')}</span>
@@ -213,15 +214,16 @@ function PeopleSearch({ people, myName, filter, onChange }: { people: [string, n
 }
 
 /** 抽到的款式：紙膠帶貼的小照片，一張籤多個時疊成一小疊（最多顯示 3 張） */
-function VariantPhotos({ urls }: { urls: string[] }) {
+function VariantPhotos({ urls, names = [] }: { urls: string[]; names?: string[] }) {
   const imgs = urls.map(safeImg).filter(Boolean);
+  const gallery = imgs.map((u, k) => ({ src: u, caption: names[k] || (imgs.length > 1 ? `第 ${k + 1} 個` : '') }));
   if (!imgs.length) return null;
   const shown = imgs.slice(0, 3);
   return (
     <span className={`wticket__photos ${imgs.length > 1 ? 'is-stack' : ''}`} title={imgs.length > 1 ? `${imgs.length} 個` : undefined}>
       {shown.map((u, k) => (
         <span key={k} className="wticket__variant" style={{ rotate: `${[4, -5, 8][k]}deg`, zIndex: shown.length - k }}>
-          <img src={u} alt="抽到的款式" loading="lazy" />
+          <ZoomImg src={u} alt={names[k] || '抽到的款式'} loading="lazy" caption={gallery[k].caption} gallery={gallery} index={k} />
         </span>
       ))}
       {imgs.length > 1 && <b className="wticket__pcount">×{imgs.length}</b>}

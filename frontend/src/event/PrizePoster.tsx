@@ -243,11 +243,12 @@ function VariantStrip({ variants, hidden = false }: { variants: PrizeVariant[]; 
     fling.current = requestAnimationFrame(step);
   };
 
+  const gallery = hidden ? [] : variants.map((v, k) => ({ src: safeImg(v.imageUrl), caption: v.name || `第 ${k + 1} 款` }));
   const item = (v: PrizeVariant, k: number, clone = '') => {
     const src = hidden ? safeImg(v.teaserUrl) : safeImg(v.imageUrl);
     return (
-      <li key={clone + v.id} data-clone={clone || undefined} aria-hidden={clone ? true : undefined} className={v.remaining > 0 ? '' : 'is-out'} title={`第 ${k + 1} 款：剩 ${v.remaining} / ${v.total}`}>
-        {hidden ? src ? <img src={src} alt={`第 ${k + 1} 款（預覽）`} draggable={false} /> : <QMark k={k} /> : <ZoomImg src={src} alt={`第 ${k + 1} 款`} loading="lazy" />}
+      <li key={clone + v.id} data-clone={clone || undefined} aria-hidden={clone ? true : undefined} className={v.remaining > 0 ? '' : 'is-out'} title={`${v.name || `第 ${k + 1} 款`}：剩 ${v.remaining} / ${v.total}`}>
+        {hidden ? src ? <img src={src} alt={`第 ${k + 1} 款（預覽）`} draggable={false} /> : <QMark k={k} /> : <ZoomImg src={src} alt={v.name || `第 ${k + 1} 款`} loading="lazy" caption={gallery[k].caption} gallery={gallery} index={k} />}
         <b>{v.remaining}</b>
       </li>
     );

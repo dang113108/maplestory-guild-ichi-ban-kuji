@@ -96,6 +96,8 @@ export interface PrizeVariant {
   imageUrl: string;
   /** 不公開時的預覽圖（沒有就用預設問號） */
   teaserUrl?: string;
+  /** 款式名字（選填；點開大圖時顯示） */
+  name?: string;
   remaining: number;
   total: number;
 }
@@ -120,10 +122,12 @@ export interface Draw {
   /** 一張籤多個時的每一個 */
   variantIds?: string[];
   imageUrls?: string[];
+  /** 每個款式的名字（沒取名是空字串） */
+  variantNames?: string[];
   /** 可以自己挑款式、還沒挑 */
   variantPending?: boolean;
   /** 還沒挑款式時：可以挑的款式（只有本人拿得到） */
-  choices?: { id: string; imageUrl: string; remaining: number }[];
+  choices?: { id: string; imageUrl: string; remaining: number; name?: string }[];
   /** 要挑幾個、能不能同款 */
   chooseCount?: number;
   chooseDistinct?: boolean;

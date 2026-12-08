@@ -42,6 +42,8 @@ interface VariantForm {
   remaining: string;
   /** 不公開時的預覽圖（沒有就用問號） */
   teaserUrl: string;
+  /** 名字（選填，點開大圖時顯示） */
+  name: string;
 }
 
 const EMPTY: PrizeForm = { prizeId: '', tier: '', name: '', remaining: '', imageUrl: '', mode: 'single', variants: [], sp: false, reveal: 'public', choose: false, perDraw: '1', distinct: false };
@@ -65,7 +67,7 @@ const toForm = (p: Prize): PrizeForm => ({
   remaining: String(p.remaining),
   imageUrl: p.imageUrl,
   mode: p.variants?.length ? 'multi' : 'single',
-  variants: (p.variants || []).map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: String(v.remaining), teaserUrl: v.teaserUrl || '' })),
+  variants: (p.variants || []).map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: String(v.remaining), teaserUrl: v.teaserUrl || '', name: v.name || '' })),
   sp: !!p.sp,
   reveal: p.hidden ? (p.teaser ? 'teaser' : 'hidden') : 'public',
   choose: !!p.choose,
@@ -194,7 +196,7 @@ export function PrizesSection({ data, call }: SectionProps) {
                 sp: f.sp,
                 remaining: ticketsOf(f),
                 perDraw: per,
-                variants: multi ? f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), imageUrl: v.imageUrl.trim(), remaining: num(v.remaining), ...(f.reveal === 'teaser' && v.teaserUrl.trim() ? { teaserUrl: v.teaserUrl.trim() } : {}) })) : [],
+                variants: multi ? f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), imageUrl: v.imageUrl.trim(), remaining: num(v.remaining), ...(v.name.trim() ? { name: v.name.trim() } : {}), ...(f.reveal === 'teaser' && v.teaserUrl.trim() ? { teaserUrl: v.teaserUrl.trim() } : {}) })) : [],
                 hidden: multi && f.reveal !== 'public',
                 teaser: multi && f.reveal === 'teaser',
                 choose: multi && f.choose,
@@ -434,7 +436,7 @@ function PrizeEditor({
             onChange={(mode) => {
               if (lockPending && mode === 'single') return toast(`還有 ${pending} 人還沒挑款式，不能移除款式`, true);
               // 第一次切到多款：原本的數量放進第 1 款，方便直接拆
-              patch(mode === 'multi' && !vs.length ? { mode, variants: [{ id: '', imageUrl: '', remaining: draft.remaining || '1', teaserUrl: '' }] } : { mode });
+              patch(mode === 'multi' && !vs.length ? { mode, variants: [{ id: '', imageUrl: '', remaining: draft.remaining || '1', teaserUrl: '', name: '' }] } : { mode });
             }}
             options={[
               { value: 'single', label: '只有一種', desc: '大家抽到的都一樣' },
@@ -460,7 +462,7 @@ function PrizeEditor({
                       {vi ? <img src={vi} alt="" /> : <span>＋ 圖片</span>}
                     </ImageToolButton>
                     {!canUpload && <input type="url" value={v.imageUrl} maxLength={500} placeholder="https://" required aria-label={`第 ${k + 1} 款圖片網址`} onChange={(e) => setV(k, { imageUrl: e.target.value })} />}
-                    <span className="vtile__no">第 {k + 1} 款</span>
+                    <input className="vtile__name" value={v.name} maxLength={30} placeholder={`第 ${k + 1} 款`} aria-label={`第 ${k + 1} 款名字（選填）`} onChange={(e) => setV(k, { name: e.target.value })} />
                     <label className="vtile__num">
                       <input type="number" min={0} step={1} value={v.remaining} required aria-label={`第 ${k + 1} 款數量`} onChange={(e) => setV(k, { remaining: e.target.value })} />
                       <span>個</span>
@@ -480,7 +482,7 @@ function PrizeEditor({
               })}
               {vs.length < MAX_VARIANTS && (
                 <li>
-                  <button type="button" className="vtile vtile--add" onClick={() => patch({ variants: [...vs, { id: '', imageUrl: '', remaining: '1', teaserUrl: '' }] })}>
+                  <button type="button" className="vtile vtile--add" onClick={() => patch({ variants: [...vs, { id: '', imageUrl: '', remaining: '1', teaserUrl: '', name: '' }] })}>
                     ＋ 新增款式
                   </button>
                 </li>

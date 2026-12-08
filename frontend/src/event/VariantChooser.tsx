@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { safeImg } from '../lib/format';
 
-type Choice = { id: string; imageUrl: string; remaining: number };
+type Choice = { id: string; imageUrl: string; remaining: number; name?: string };
 
 /**
  * 抽到「自己挑款式」的獎項：挑 count 個。
  * count = 1：點一下就選（再點別款換掉）。distinct：每款最多一個（點一下選、再點取消）。
  * 可以同款：點一下 +1，角落的 − 減一；同一款不能超過剩餘數量。挑了就不能改。
  */
-export function VariantChooser({ choices, count = 1, distinct = false, onChoose }: { choices: Choice[]; count?: number; distinct?: boolean; onChoose: (variantIds: string[]) => Promise<void> }) {
+export function VariantChooser({ choices, count = 1, distinct = false, onChoose }: { choices: Choice[]; count?: number; distinct?: boolean; onChoose: (variantIds: string[] | 'random') => Promise<void> }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -45,12 +45,14 @@ export function VariantChooser({ choices, count = 1, distinct = false, onChoose 
               <button
                 type="button"
                 aria-pressed={m > 0}
-                aria-label={`第 ${k + 1} 款，剩 ${c.remaining} 個${m ? `，已選 ${m} 個` : ''}`}
+                aria-label={`${c.name || `第 ${k + 1} 款`}，剩 ${c.remaining} 個${m ? `，已選 ${m} 個` : ''}`}
+                title={c.name || undefined}
                 className={m ? 'is-on' : ''}
                 disabled={disabled}
                 onClick={() => add(c)}
               >
                 <img src={safeImg(c.imageUrl)} alt="" />
+                {c.name && <span className="vchoose__name">{c.name}</span>}
                 <small>剩 {c.remaining}</small>
                 {m > 0 && count > 1 && <b className="vchoose__n">{distinct ? '✓' : `×${m}`}</b>}
               </button>
@@ -63,6 +65,7 @@ export function VariantChooser({ choices, count = 1, distinct = false, onChoose 
           );
         })}
       </ul>
+      <div className="vchoose__btns">
       <button
         type="button"
         className={`btn btn--primary ${busy ? 'is-busy' : ''}`}
@@ -82,6 +85,25 @@ export function VariantChooser({ choices, count = 1, distinct = false, onChoose 
       >
         就選這{count > 1 ? '些' : '款'}
       </button>
+      <button
+        type="button"
+        className="btn btn--ghost btn--small"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setErr('');
+          try {
+            await onChoose('random');
+          } catch (e) {
+            setErr(e instanceof Error ? e.message : '挑選失敗');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        隨機給我
+      </button>
+      </div>
       <small className={`vchoose__note ${err ? 'is-err' : ''}`}>{err || '選了就不能換'}</small>
     </div>
   );
