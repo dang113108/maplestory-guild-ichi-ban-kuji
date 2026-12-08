@@ -90,7 +90,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   }, []);
 
   /** 開完籤：更新海報、貼上中獎牆 */
-  const finishReveal = useCallback(() => {
+  const finishReveal = useCallback((again = false) => {
     const r = pending.current;
     pending.current = null;
     setReveal(null);
@@ -98,7 +98,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     setFresh(r.draw.time);
     const drawsLeft = r.drawsLeft ?? 0;
     setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws:[{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName }, ...d.publicDraws] });
-    setTimeout(() => document.querySelector('.board')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+    // 再抽一張：留在籤箱（確保籤箱在畫面內）；否則捲到中獎牆看結果
+    setTimeout(() => document.querySelector(again ? '.event-stage' : '.board')?.scrollIntoView({ behavior: 'smooth', block: again ? 'center' : 'start' }), 120);
     api<EventDetail>('event.get', { eventId })
       .then((g) => setD((cur) => (cur ? { ...cur, publicLog: g.publicLog, publicDraws: g.publicDraws } : g)))
       .catch(() => {});
@@ -262,7 +263,9 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             // 最高賞：獎品清單的第一項（只有一種獎品時不算）
             big={reveal.prizes.length > 1 && reveal.prizes[0]?.id === reveal.draw.prizeId}
             sealImage={safeImg(theme.seal)}
-            onClose={finishReveal}
+            onClose={() => finishReveal(false)}
+            drawsLeft={reveal.drawsLeft ?? 0}
+            onAgain={() => finishReveal(true)}
           />
         )}
       </AnimatePresence>

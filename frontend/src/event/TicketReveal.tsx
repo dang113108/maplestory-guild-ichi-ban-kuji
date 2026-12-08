@@ -9,7 +9,25 @@ import { fmtTime, tierColor, tierMark } from '../lib/format';
 
 // 開籤時不顯示獎品圖片（只顯示賞別與名稱）；imageUrl 保留在型別中以便日後恢復
 /** big：抽到最高賞，撕開後特效加強（撕開前不會有任何差別，避免提前洩漏） */
-export function TicketReveal({ draw, tierIndex, big = false, sealImage, onClose }: { draw: Draw; imageUrl?: string; tierIndex: number; big?: boolean; sealImage?: string; onClose: () => void }) {
+export function TicketReveal({
+  draw,
+  tierIndex,
+  big = false,
+  sealImage,
+  onClose,
+  drawsLeft = 0,
+  onAgain,
+}: {
+  draw: Draw;
+  imageUrl?: string;
+  tierIndex: number;
+  big?: boolean;
+  sealImage?: string;
+  onClose: () => void;
+  /** 多抽：還剩幾次；> 0 時多一個「再抽一張」 */
+  drawsLeft?: number;
+  onAgain?: () => void;
+}) {
   const [peeled, setPeeled] = useState(false);
   const downX = useRef<number | null>(null);
   const x = useMotionValue(0);
@@ -114,9 +132,17 @@ export function TicketReveal({ draw, tierIndex, big = false, sealImage, onClose 
 
         <div className="reveal__actions">
           {peeled ? (
-            <motion.button className="btn btn--primary btn--big" onClick={onClose} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }} autoFocus>
-              貼到中獎牆
-            </motion.button>
+            <motion.div className="reveal__btns" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
+              {/* 還有次數：直接回籤箱抽下一張，不捲到中獎牆 */}
+              {drawsLeft > 0 && onAgain && (
+                <button className="btn btn--primary btn--big" onClick={onAgain} autoFocus>
+                  再抽一張<small>還有 {drawsLeft} 次</small>
+                </button>
+              )}
+              <button className={`btn btn--big ${drawsLeft > 0 && onAgain ? 'btn--ghost' : 'btn--primary'}`} onClick={onClose} autoFocus={!(drawsLeft > 0 && onAgain)}>
+                貼到中獎牆
+              </button>
+            </motion.div>
           ) : (
             <button className="btn btn--ghost" onClick={() => setPeeled(true)}>
               直接打開
