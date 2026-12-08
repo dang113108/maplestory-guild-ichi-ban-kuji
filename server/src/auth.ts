@@ -139,6 +139,10 @@ export async function startLogin(ctx: Ctx, req: Request): Promise<Response> {
   const q = new URL(req.url).searchParams;
   const back = safeReturn(q.get('r'));
   const consent = q.get('c') === '1';
+  // 沒接 Discord App 的空間（例如壓測用的測試站）：不要把人送去 Discord 看到看不懂的錯誤
+  if (!/^\d{17,20}$/.test(ctx.space.clientId)) {
+    return new Response(null, { status: 302, headers: { Location: '/?login_error=' + encodeURIComponent('這個網站沒有開放登入') + '#/' } });
+  }
   const nonce = randomHex(16);
   const state = await signJson(ctx.env.SESSION_SECRET, 'state', { sid: ctx.space.id, n: nonce, exp: ctx.now + 5 * MIN, r: back, c: consent });
   const params = new URLSearchParams({

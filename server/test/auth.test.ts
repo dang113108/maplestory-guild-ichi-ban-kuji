@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { assert, fails, failsWith, ok } from './assert.ts';
 import { ALICE, BOB, C_HOST, GUILD, MIN, OWNER, P_HOST, ROLE_A, openEvent, rid, standardWorld } from './world.ts';
-import { safeReturn } from '../src/auth.ts';
+import { safeReturn, startLogin } from '../src/auth.ts';
 
 test('OAuth 登入', async (t) => {
   const w = await standardWorld();
@@ -15,11 +15,22 @@ test('OAuth 登入', async (t) => {
     assert.equal(me.isOwner, true);
   });
 
+  await t.test('space without a Discord app shows a message instead of going to Discord', async () => {
+    await w.d1.prepare("UPDATE spaces SET client_id = 'none' WHERE host = ?").bind(C_HOST).run();
+    const { loadSpace } = await import('../src/context.ts');
+    const saved = w.spaces[C_HOST];
+    w.spaces[C_HOST] = (await loadSpace(w.env.DB, C_HOST))!;
+    const res = await startLogin(w.ctx(C_HOST), new Request(`https://${C_HOST}/auth/login`));
+    assert.equal(res.status, 302);
+    assert.match(res.headers.get('Location') || '', /^\/\?login_error=/);
+    w.spaces[C_HOST] = saved;
+    await w.d1.prepare('UPDATE spaces SET client_id = ? WHERE host = ?').bind(saved.clientId, C_HOST).run();
+  });
   await t.test('authorize url: scopes, prompt=none first, state signed', async () => {
     const r = await w.oauth(P_HOST, OWNER);
     assert.equal(r.authorizeUrl.searchParams.get('scope'), 'identify guilds.members.read');
     assert.equal(r.authorizeUrl.searchParams.get('prompt'), 'none');
-    assert.equal(r.authorizeUrl.searchParams.get('client_id'), 'client-penguin');
+    assert.equal(r.authorizeUrl.searchParams.get('client_id'), w.spaces[P_HOST].clientId);
     assert.equal(r.authorizeUrl.searchParams.get('redirect_uri'), `https://${P_HOST}/auth/callback`);
   });
 
@@ -41,7 +52,7 @@ test('OAuth 登入', async (t) => {
   });
 
   await t.test('state from another space rejected', async () => {
-    const { startLogin, finishLogin } = await import('../src/auth.ts');
+    const { finishLogin } = await import('../src/auth.ts');
     const s = await startLogin(w.ctx(C_HOST), new Request(`https://${C_HOST}/auth/login`));
     const state = new URL(s.headers.get('Location')!).searchParams.get('state')!;
     const nonce = s.headers.get('Set-Cookie')!.split(';')[0];
@@ -50,7 +61,7 @@ test('OAuth 登入', async (t) => {
   });
 
   await t.test('expired state rejected', async () => {
-    const { startLogin, finishLogin } = await import('../src/auth.ts');
+    const { finishLogin } = await import('../src/auth.ts');
     const s = await startLogin(w.ctx(P_HOST), new Request(`https://${P_HOST}/auth/login`));
     const state = new URL(s.headers.get('Location')!).searchParams.get('state')!;
     const nonce = s.headers.get('Set-Cookie')!.split(';')[0];

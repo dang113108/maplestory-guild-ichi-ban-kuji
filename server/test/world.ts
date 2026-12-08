@@ -56,7 +56,7 @@ export class World {
     const id = crypto.randomUUID();
     await this.d1
       .prepare('INSERT INTO spaces (id, code, host, name, guild_id, client_id, owner_id, config) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, code, host, code + ' 空間', guildId, 'client-' + code, OWNER, JSON.stringify(config))
+      .bind(id, code, host, code + ' 空間', guildId, '1' + String(Object.keys(this.spaces).length).padStart(18, '0'), OWNER, JSON.stringify(config))
       .run();
     this.spaces[host] = (await loadSpace(this.env.DB, host))!;
     return this.spaces[host];
