@@ -298,6 +298,7 @@ function PrizeEditor({ initial, onSave, eventName, eventId, combo }: { initial: 
                     onUrl={(u) => setV(k, { imageUrl: u })}
                   />
                 </span>
+                <span className="variant-row__ctl">
                 <label className="variant-row__num">
                   <span>數量</span>
                   <input type="number" min={0} step={1} value={v.remaining} required onChange={(e) => setV(k, { remaining: e.target.value })} />
@@ -305,6 +306,7 @@ function PrizeEditor({ initial, onSave, eventName, eventId, combo }: { initial: 
                 <button type="button" className="btn btn--small btn--ghost" aria-label={`刪除第 ${k + 1} 款`} onClick={() => patch({ variants: vs.filter((_, i) => i !== k) })}>
                   刪除
                 </button>
+                </span>
               </li>
             );
           })}
