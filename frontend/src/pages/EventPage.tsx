@@ -15,7 +15,7 @@ import { Broadcast } from '../event/Broadcast';
 import { BCAST_BGS } from '../event/bcastBgs';
 
 /** 活動頁自動更新的間隔 */
-const POLL_MS = 30_000;
+const POLL_MS = 60_000;
 
 const KujiStage = lazy(() => import('../event/stage/KujiStage'));
 
