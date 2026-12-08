@@ -155,7 +155,11 @@ export function TicketReveal({
 
         {peeled && <Confetti level={big ? 2 : second ? 1 : 0} />}
 
-        {peeled && onMessage && <MessageBox initial={draw.message || ''} onSend={onMessage} onSent={() => setMsgSent(true)} onTyped={setMsgTyped} />}
+        {peeled && onMessage && <MessageBox initial={draw.message || ''} onSend={onMessage} onSent={() => {
+              setMsgSent(true);
+              // 確認提示出現時才按廣播：已經廣播了，提示收起來、換回原本的按鈕
+              setLeaving(null);
+            }} onTyped={setMsgTyped} />}
 
         <div className="reveal__actions">
           {peeled && leaving ? (
