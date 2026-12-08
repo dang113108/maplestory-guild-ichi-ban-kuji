@@ -36,9 +36,9 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
         </div>
         <div className="prize__frame">
           {img ? <ZoomImg src={img} alt={`${p.tier} ${p.name}`} loading="lazy" /> : p.hidden && nv > 0 ? <Mystery /> : <span className="prize__noimg">{p.tier}</span>}
-          {(nv > 0 || (p.perDraw || 1) > 1) && (
+          {(nv > 1 || (p.perDraw || 1) > 1) && (
             <span className="prize__tags">
-              {nv > 0 && <span className="prize__kinds">{nv} 款</span>}
+              {nv > 1 && <span className="prize__kinds">{nv} 款</span>}
               {(p.perDraw || 1) > 1 && <span className="prize__kinds is-per">一抽 {p.perDraw} 個</span>}
             </span>
           )}

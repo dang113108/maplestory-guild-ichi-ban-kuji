@@ -19,6 +19,7 @@ export function TicketReveal({
   big = false,
   second = false,
   sp = false,
+  single = false,
   sealImage,
   onClose,
   drawsLeft = 0,
@@ -32,6 +33,8 @@ export function TicketReveal({
   big?: boolean;
   second?: boolean;
   sp?: boolean;
+  /** 只有一種（抽到才揭曉）：說「你的獎品」不說「你的款式」 */
+  single?: boolean;
   sealImage?: string;
   onClose: () => void;
   /** 多抽：還剩幾次；> 0 時多一個「再抽一張」 */
@@ -193,7 +196,7 @@ export function TicketReveal({
                 </span>
               ))}
             </span>
-            <figcaption>你的款式</figcaption>
+            <figcaption>{single ? '你的獎品' : '你的款式'}</figcaption>
           </motion.figure>
         )}
         {peeled && got.variantPending && onChoose && (

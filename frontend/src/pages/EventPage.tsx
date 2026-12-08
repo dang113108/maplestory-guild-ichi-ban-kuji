@@ -343,6 +343,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             big={revealRank === 'first'}
             second={revealRank === 'second'}
             sp={revealRank === 'sp'}
+            single={(reveal.prizes.find((p) => p.id === reveal.draw.prizeId)?.variantCount ?? 0) <= 1}
             onChoose={(ids) => chooseVariant(reveal.draw.id || '', ids)}
             sealImage={safeImg(theme.seal)}
             onClose={() => finishReveal(false)}

@@ -34,6 +34,11 @@ interface PrizeForm {
   perDraw: string;
   /** 一張籤的多個不能同款 */
   distinct: boolean;
+  /** 只有一種：抽到才揭曉（存成 1 款＋不公開） */
+  secret: boolean;
+  /** 抽到才揭曉的獎品圖、對應的款式 id */
+  secretUrl: string;
+  secretId: string;
 }
 
 interface VariantForm {
@@ -46,7 +51,7 @@ interface VariantForm {
   name: string;
 }
 
-const EMPTY: PrizeForm = { prizeId: '', tier: '', name: '', remaining: '', imageUrl: '', mode: 'single', variants: [], sp: false, reveal: 'public', choose: false, perDraw: '1', distinct: false };
+const EMPTY: PrizeForm = { prizeId: '', tier: '', name: '', remaining: '', imageUrl: '', mode: 'single', variants: [], sp: false, reveal: 'public', choose: false, perDraw: '1', distinct: false, secret: false, secretUrl: '', secretId: '' };
 const MAX_VARIANTS = 20;
 const MAX_PER_DRAW = 10;
 
@@ -60,7 +65,12 @@ const ticketsOf = (f: PrizeForm) => (isMulti(f) ? variantCapacity(f.variants.map
 /** 會影響機率的欄位（改了要提醒公平性） */
 const oddsKey = (f: PrizeForm) => [isMulti(f) ? f.variants.map((v) => v.id + ':' + num(v.remaining)).join(',') : num(f.remaining), perOf(f), f.distinct].join('|');
 
-const toForm = (p: Prize): PrizeForm => ({
+/** 1 款＋不公開（沒問號、不自選）= 「只有一種、抽到才揭曉」 */
+const isSecretSingle = (p: Prize) => p.variants?.length === 1 && !!p.hidden && !p.teaser && !p.choose;
+
+const toForm = (p: Prize): PrizeForm => (isSecretSingle(p) ? { ...toFormRaw(p), mode: 'single', variants: [], reveal: 'public', secret: true, secretUrl: p.variants![0].imageUrl, secretId: p.variants![0].id } : toFormRaw(p));
+
+const toFormRaw = (p: Prize): PrizeForm => ({
   prizeId: p.id,
   tier: p.tier,
   name: p.name,
@@ -73,6 +83,9 @@ const toForm = (p: Prize): PrizeForm => ({
   choose: !!p.choose,
   perDraw: String(p.perDraw || 1),
   distinct: !!p.distinct,
+  secret: false,
+  secretUrl: '',
+  secretId: '',
 });
 
 export function PrizesSection({ data, call }: SectionProps) {
@@ -186,6 +199,7 @@ export function PrizesSection({ data, call }: SectionProps) {
             if ((!before || oddsKey(f) !== oddsKey(toForm(before))) && !(await fairnessOk(before ? '修改數量' : '新增獎品'))) return;
             const multi = isMulti(f);
             const per = perOf(f);
+            const secret = !multi && f.secret;
             await call(
               'prize.save',
               {
@@ -196,8 +210,8 @@ export function PrizesSection({ data, call }: SectionProps) {
                 sp: f.sp,
                 remaining: ticketsOf(f),
                 perDraw: per,
-                variants: multi ? f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), imageUrl: v.imageUrl.trim(), remaining: num(v.remaining), ...(v.name.trim() ? { name: v.name.trim() } : {}), ...(f.reveal === 'teaser' && v.teaserUrl.trim() ? { teaserUrl: v.teaserUrl.trim() } : {}) })) : [],
-                hidden: multi && f.reveal !== 'public',
+                variants: secret ? [{ ...(f.secretId ? { id: f.secretId } : {}), imageUrl: f.secretUrl.trim(), remaining: num(f.remaining) * per }] : multi ? f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), imageUrl: v.imageUrl.trim(), remaining: num(v.remaining), ...(v.name.trim() ? { name: v.name.trim() } : {}), ...(f.reveal === 'teaser' && v.teaserUrl.trim() ? { teaserUrl: v.teaserUrl.trim() } : {}) })) : [],
+                hidden: secret || (multi && f.reveal !== 'public'),
                 teaser: multi && f.reveal === 'teaser',
                 choose: multi && f.choose,
                 distinct: multi && per > 1 && f.distinct,
@@ -255,7 +269,9 @@ function PrizeRow({
       <span className="prize-row__thumb">{img ? <img src={img} alt="" loading="lazy" draggable={false} /> : null}</span>
       <span className="prize-row__main">
         <b>{p.tier}</b> {p.name}
-        {nv > 0 && (
+        {isSecretSingle(p) ? (
+          <span className="prize-row__variants">抽到才揭曉{(p.perDraw || 1) > 1 ? `・一抽 ${p.perDraw} 個` : ''}</span>
+        ) : nv > 0 && (
           <span className="prize-row__variants">
             {nv} 款{p.hidden ? (p.teaser ? '・問號' : '・不公開') : ''}{p.choose ? '・自選' : ''}{(p.perDraw || 1) > 1 ? `・一抽 ${p.perDraw} 個` : ''}
           </span>
@@ -402,7 +418,7 @@ function PrizeEditor({
           </ImageToolButton>
           <div className="pedit__coverinfo">
             <h3>封面圖</h3>
-            <p className="muted small">選填，正方形 1:1。{multi ? (draft.reveal === 'public' ? '沒放就用第 1 款。' : '沒放就用問號圖。') : ''}</p>
+            <p className="muted small">選填，正方形 1:1。{multi ? (draft.reveal === 'public' ? '沒放就用第 1 款。' : '沒放就用問號圖。') : draft.secret ? '獎池顯示這張，沒放就用問號圖。' : ''}</p>
             <span className="url-tools">
               {img && (
                 <button type="button" className="btn btn--small btn--ghost" onClick={() => patch({ imageUrl: '' })}>
@@ -444,13 +460,37 @@ function PrizeEditor({
             ]}
           />
           {!multi ? (
-            <label className="field pedit__qty">
-              <span className="field__label">數量</span>
-              <span className="pedit__unit">
-                <input type="number" min={0} step={1} value={draft.remaining} required onChange={(e) => patch({ remaining: e.target.value })} />
-                張籤
-              </span>
-            </label>
+            <>
+              <label className="field pedit__qty">
+                <span className="field__label">數量</span>
+                <span className="pedit__unit">
+                  <input type="number" min={0} step={1} value={draft.remaining} required onChange={(e) => patch({ remaining: e.target.value })} />
+                  張籤
+                </span>
+              </label>
+              <Choice
+                name="獎池顯示"
+                value={draft.secret ? 'secret' : 'public'}
+                onChange={(v) => patch({ secret: v === 'secret' })}
+                options={[
+                  { value: 'public', label: '公開', desc: '獎池直接顯示獎品圖（封面）' },
+                  { value: 'secret', label: '抽到才揭曉', desc: '獎池只顯示封面或問號，抽到才看到獎品圖' },
+                ]}
+              />
+              {draft.secret && (
+                <div className="pedit__secret">
+                  <ImageToolButton className="vtile__img" label="獎品圖" target={{ width: 1024, height: 1024, label: '獎品圖', kind: 'prize', eventId }} currentUrl={draft.secretUrl} onUrl={(u) => patch({ secretUrl: u })}>
+                    {safeImg(draft.secretUrl) ? <img src={safeImg(draft.secretUrl)} alt="" /> : <span>＋ 獎品圖</span>}
+                  </ImageToolButton>
+                  <div>
+                    <b>獎品圖</b>
+                    <p className="muted small">抽到時才出現，中獎牆也貼這張</p>
+                    {!canUpload && <input type="url" value={draft.secretUrl} maxLength={500} placeholder="圖片網址 https://" aria-label="獎品圖網址" onChange={(e) => patch({ secretUrl: e.target.value })} />}
+                  </div>
+                  {!safeImg(draft.secretUrl) && <input className="vtile__req" tabIndex={-1} aria-hidden="true" required value={draft.secretUrl} onChange={() => {}} onInvalid={(e) => (e.currentTarget as HTMLInputElement).setCustomValidity('請上傳獎品圖')} />}
+                </div>
+              )}
+            </>
           ) : (
             <ul className="vtiles">
               {vs.map((v, k) => {

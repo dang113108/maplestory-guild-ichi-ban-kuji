@@ -71,7 +71,7 @@ export function DrawsSection({ data, me, call }: SectionProps) {
                     return (
                       <span key={k} className="draw-variant">
                         {u && <img src={u} alt="" loading="lazy" />}
-                        {variantNo.has(vid) ? `第 ${variantNo.get(vid)} 款` : '款式已刪除'}
+                        {variantNo.has(vid) ? (variantNo.size > 1 ? `第 ${variantNo.get(vid)} 款` : '') : '款式已刪除'}
                       </span>
                     );
                   })}

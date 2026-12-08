@@ -1392,3 +1392,16 @@
   font-weight: 900;
   font-size: 13px;
 }
+.pedit__secret {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pedit__secret .vtile__img {
+  width: 110px;
+  flex: none;
+}
+.pedit__secret p {
+  margin: 2px 0 6px;
+}
