@@ -96,6 +96,8 @@ export const PAINT =
         shell: '#cddbe5',
         inside: '#9fb4c4',
         shadow: '#14223a',
+        /** 籤箱背景（預設）：中央亮、四周暗的聚光 */
+        stage: ['#fafdff', '#deeaf3', '#b2c7d8'] as const,
       }
     : {
         ink: '#211a14',
@@ -109,6 +111,7 @@ export const PAINT =
         shell: '#c49663',
         inside: '#a67a4b',
         shadow: '#3a2412',
+        stage: ['#fff6e1', '#f0deba', '#d6be93'] as const,
       };
 
 export function guildOf(key: string | undefined | null): GuildTag | null {

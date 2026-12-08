@@ -226,6 +226,15 @@ export function drawFlatGuide(spec: AssetSpec): HTMLCanvasElement {
     ctx.fillStyle = PAINT.accentSoft.replace(/[\d.]+\)$/, '0.15)');
     ctx.fillRect(spec.width * 0.75, 0, spec.width * 0.25, spec.height);
   }
+  if (spec.key === 'stageBg') {
+    // 籤箱會擋住的範圍
+    ctx.fillStyle = 'rgba(0,0,0,0.08)';
+    ctx.fillRect(spec.width * 0.25, spec.height * 0.25, spec.width * 0.5, spec.height * 0.6);
+    ctx.fillStyle = '#666';
+    ctx.font = `600 ${s * 0.04}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('籤箱位置（會被擋住）', spec.width / 2, spec.height * 0.8);
+  }
   if (spec.key === 'ticket') {
     ctx.strokeStyle = VERMILION;
     ctx.beginPath();
@@ -240,6 +249,24 @@ export function drawFlatGuide(spec: AssetSpec): HTMLCanvasElement {
   ctx.fillText(spec.label, spec.width / 2, spec.height / 2 - s * 0.06);
   ctx.font = `400 ${s * 0.05}px sans-serif`;
   ctx.fillText(`${spec.width} × ${spec.height} px`, spec.width / 2, spec.height / 2 + s * 0.06);
+  return c;
+}
+
+/** 預設的籤箱背景：中央亮、四周暗的聚光＋網點（和網頁上的預設一樣） */
+export function drawDefaultStage(scale = 1): HTMLCanvasElement {
+  const w = 1600 * scale;
+  const h = 1000 * scale;
+  const [c, ctx] = makeCanvas(w, h);
+  const [inner, mid, outer] = PAINT.stage;
+  const g = ctx.createRadialGradient(w / 2, h * 0.3, 0, w / 2, h * 0.3, Math.hypot(w / 2, h * 0.7));
+  g.addColorStop(0, inner);
+  g.addColorStop(0.6, mid);
+  g.addColorStop(1, outer);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  const step = Math.max(4, 8 * scale * 2);
+  ctx.fillStyle = PAINT.speckDark + '0.08)';
+  for (let y = step / 2; y < h; y += step) for (let x = step / 2; x < w; x += step) ctx.fillRect(x, y, Math.max(1, scale * 2), Math.max(1, scale * 2));
   return c;
 }
 

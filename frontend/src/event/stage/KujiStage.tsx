@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { BOX, KujiSim, MAX_SIM, TICKET } from './physics';
 import { makeStageTextures, type StageTextures } from './textures';
 import { PAINT } from '../../space';
+import { safeImg } from '../../lib/format';
 import type { Theme, ThemeKey } from '../../theme/spec';
 
 /* ------------------------------------------------------------------ */
@@ -49,6 +50,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
   const drag = useRef<{ x: number; y: number; id: number; moved: boolean } | null>(null);
   const boxNet = theme?.boxNet || '';
   const ticketUrl = theme?.ticket || '';
+  const stageBg = safeImg(theme?.stageBg);
   const failRef = useRef(onTextureFail);
   failRef.current = onTextureFail;
 
@@ -70,7 +72,10 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
   };
 
   return (
-    <div className="stage">
+    <div
+      className={'stage' + (stageBg ? ' stage--custom' : '')}
+      style={stageBg ? { backgroundImage: `url("${stageBg}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+    >
       <div
         className="stage__canvas"
         onPointerDown={(e) => {

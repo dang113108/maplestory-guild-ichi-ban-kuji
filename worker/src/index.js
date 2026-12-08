@@ -13,7 +13,7 @@ const TYPES = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
 };
-const KINDS = new Set(['cover', 'prize', 'boxNet', 'ticket', 'seal', 'posterHead', 'boardBg']);
+const KINDS = new Set(['cover', 'prize', 'boxNet', 'ticket', 'seal', 'posterHead', 'boardBg', 'stageBg']);
 const LEGACY_USAGE_KEY = '_meta/usage.json';
 
 import { DurableObject } from 'cloudflare:workers';

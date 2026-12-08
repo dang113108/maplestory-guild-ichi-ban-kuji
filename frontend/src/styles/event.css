@@ -2201,3 +2201,8 @@
   vertical-align: -0.15em;
   margin-right: 0.2em;
 }
+
+/* 自訂籤箱背景：不疊網點 */
+.stage.stage--custom::before {
+  display: none;
+}

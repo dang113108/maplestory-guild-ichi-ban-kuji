@@ -3,7 +3,7 @@ import type { Ctx, SessionUser } from './context.ts';
 import { isOwner, liveRoles, type Perms, type RoleMode } from './auth.ts';
 import { DISCORD_ID_RE, LIMITS, bool, dateMs, err, iso, parseJson, str, url } from './util.ts';
 
-export const THEME_KEYS = ['boxNet', 'ticket', 'seal', 'posterHead', 'boardBg'];
+export const THEME_KEYS = ['boxNet', 'ticket', 'seal', 'posterHead', 'boardBg', 'stageBg'];
 
 export interface EventRow {
   id: string; space_id: string; seq: number; name: string; description: string; cover_url: string;

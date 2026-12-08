@@ -580,7 +580,7 @@ export async function revokeUserSessions(ctx: Ctx, user: SessionUser, discordIdI
 
 /* ---------------- 圖片上傳票 ---------------- */
 
-export const UPLOAD_KINDS = ['cover', 'prize', 'boxNet', 'ticket', 'seal', 'posterHead', 'boardBg'];
+export const UPLOAD_KINDS = ['cover', 'prize', 'boxNet', 'ticket', 'seal', 'posterHead', 'boardBg', 'stageBg'];
 const UPLOAD_TICKET_SEC = 600;
 
 export function uploadConfigured(ctx: Ctx) {

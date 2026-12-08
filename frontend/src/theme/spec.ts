@@ -4,7 +4,7 @@ import { SPACE } from '../space';
 /* 預設風格也照這份規格畫，所以預設圖本身就是範本。                         */
 /* ------------------------------------------------------------------ */
 
-export type ThemeKey = 'boxNet' | 'ticket' | 'seal' | 'posterHead' | 'boardBg';
+export type ThemeKey = 'boxNet' | 'ticket' | 'seal' | 'posterHead' | 'boardBg' | 'stageBg';
 export type Theme = Partial<Record<ThemeKey, string>>;
 
 /** 籤箱尺寸（3D 單位），與 physics.ts 的 BOX 相同 */
@@ -114,6 +114,19 @@ export const ASSET_SPECS: AssetSpec[] = [
     prompt:
       '設計「{event}」獎品海報的標題橫幅，尺寸 {size}。' +
       `大標題「{event}」、副標「${SPACE.name} × 新楓之谷：經典版」、主題插圖。左右各留 5% 不放重要文字。`,
+  },
+  {
+    key: 'stageBg',
+    label: '籤箱背景',
+    where: '抽籤區（籤箱後面）',
+    width: 1600,
+    height: 1000,
+    format: 'JPG 或 PNG',
+    notes: ['中央是籤箱的位置，會被擋住', '依螢幕寬度裁切，四邊可能被切掉約 10%', '背景不要太花，籤箱要看得清楚'],
+    prompt:
+      '設計「{event}」抽籤區的背景圖，尺寸 {size}，橫式。這是一個 3D 抽籤紙箱後面的場景（像舞台、櫃台或桌面加背景牆）。' +
+      '畫面中央（左右 25%～75%、上下 25%～85%）會被籤箱擋住：這一塊保持乾淨、偏亮、低對比，主題元素放在四周。' +
+      '四邊可能被裁切約 10%，重要元素不要貼邊。不要畫出箱子，不要文字。',
   },
   {
     key: 'boardBg',
@@ -246,8 +259,8 @@ function assemble(body: string, ctx: PromptCtx, prizes: PrizeRef[]): string {
 }
 
 export function promptFor(spec: AssetSpec, ctx: PromptCtx): string {
-  // 籤紙與封條在開籤前不能透露獎項
-  const hide = spec.key === 'ticket' || spec.key === 'seal';
+  // 籤紙與封條在開籤前不能透露獎項；籤箱背景不要文字，也不列獎項
+  const hide = spec.key === 'ticket' || spec.key === 'seal' || spec.key === 'stageBg';
   return assemble(fill(spec.prompt, ctx, `${spec.width}×${spec.height} 像素`), ctx, hide ? [] : ctx.prizes || []);
 }
 

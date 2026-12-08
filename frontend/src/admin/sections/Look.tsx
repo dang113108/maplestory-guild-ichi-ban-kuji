@@ -6,7 +6,7 @@ import { useUI } from '../../ui/AppUI';
 import { ASSET_SPECS, promptFor, type AssetSpec, type PromptCtx, type Theme, type ThemeKey } from '../../theme/spec';
 import { StylePicker, usePromptStyle } from '../../theme/promptStyle';
 import { ImageToolButton } from '../../ui/ImageTool';
-import { drawDefaultNet, drawDefaultTicket, drawFlatGuide, drawNetGuide, probeWebglImage } from '../../event/stage/textures';
+import { drawDefaultNet, drawDefaultStage, drawDefaultTicket, drawFlatGuide, drawNetGuide, probeWebglImage } from '../../event/stage/textures';
 import { safeImg } from '../../lib/format';
 
 const KujiStage = lazy(() => import('../../event/stage/KujiStage'));
@@ -60,7 +60,7 @@ export function LookSection({ data, call }: SectionProps) {
       <Panel title="籤箱預覽">
         <div className="look-preview">
           <Suspense fallback={<div className="stage stage--loading" />}>
-            <KujiStage count={36} title={ev.name} theme={{ boxNet: draft.boxNet, ticket: draft.ticket }} onPick={async () => false} onArrived={() => {}} hint="預覽：點籤不會抽獎" />
+            <KujiStage count={36} title={ev.name} theme={{ boxNet: draft.boxNet, ticket: draft.ticket, stageBg: draft.stageBg }} onPick={async () => false} onArrived={() => {}} hint="預覽：點籤不會抽獎" />
           </Suspense>
         </div>
       </Panel>
@@ -109,6 +109,7 @@ function AssetCard({ spec, eventId, eventName, ctx, value, onChange }: { spec: A
   const defaultThumb = useMemo(() => {
     if (spec.key === 'boxNet') return drawDefaultNet(eventName, 0.25).toDataURL('image/png');
     if (spec.key === 'ticket') return drawDefaultTicket(0.5).toDataURL('image/png');
+    if (spec.key === 'stageBg') return drawDefaultStage(0.25).toDataURL('image/png');
     return '';
   }, [spec.key, eventName]);
 
@@ -155,8 +156,11 @@ function AssetCard({ spec, eventId, eventName, ctx, value, onChange }: { spec: A
           <button className="btn btn--small" onClick={() => download(spec.key === 'boxNet' ? drawNetGuide() : drawFlatGuide(spec), `${spec.key}-範本-${spec.width}x${spec.height}.png`)}>
             下載規格範本
           </button>
-          {(spec.key === 'boxNet' || spec.key === 'ticket') && (
-            <button className="btn btn--small" onClick={() => download(spec.key === 'boxNet' ? drawDefaultNet(eventName, 1) : drawDefaultTicket(1), `${spec.key}-預設圖.png`)}>
+          {(spec.key === 'boxNet' || spec.key === 'ticket' || spec.key === 'stageBg') && (
+            <button
+              className="btn btn--small"
+              onClick={() => download(spec.key === 'boxNet' ? drawDefaultNet(eventName, 1) : spec.key === 'stageBg' ? drawDefaultStage(1) : drawDefaultTicket(1), `${spec.key}-預設圖.png`)}
+            >
               下載預設圖
             </button>
           )}
