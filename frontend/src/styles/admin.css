@@ -389,7 +389,19 @@
 }
 .draws-actions {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+.extra-row__input {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.extra-row__input input {
+  width: 64px;
+  padding: 4px 6px;
+  text-align: center;
 }
 .add-row .field:has(input[type='number']) {
   flex: 0 0 110px;

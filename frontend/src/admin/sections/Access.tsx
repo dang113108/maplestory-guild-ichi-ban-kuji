@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { SectionProps } from '../ManagePage';
-import type { Role } from '../../types';
+import type { ExtraDraw, Role } from '../../types';
 import { Field, Panel, SaveBar, useDraft } from '../kit';
 import { RolePicker } from '../RolePicker';
 import { AsyncButton, StatusStamp, useBusy } from '../../ui/controls';
@@ -38,6 +38,60 @@ export function AccessSection({ data, call }: SectionProps) {
   );
 }
 
+/** 加抽名單的一列：可直接填數字，或 +1／−1 */
+function ExtraRow({ x, base, grant }: { x: ExtraDraw; base: number; grant: (id: string, name: string, v: number) => Promise<boolean> }) {
+  const [v, setV] = useState(String(x.extra));
+  const name = x.name || x.discordId;
+  const n = Number(v);
+  const valid = v !== '' && Number.isInteger(n) && n >= -100 && n <= 100;
+  const changed = valid && n !== x.extra;
+  return (
+    <li className="extra-row">
+      <span>
+        {name}
+        <span className="muted small">
+          {' '}
+          已抽 {x.used} / {x.quota}
+        </span>
+      </span>
+      <span className="draws-actions">
+        <AsyncButton small disabled={base + x.extra <= 0} onClick={() => grant(x.discordId, name, x.extra - 1)}>
+          −1
+        </AsyncButton>
+        <label className="extra-row__input">
+          <span>加</span>
+          <input
+            type="number"
+            min={-100}
+            max={100}
+            value={v}
+            aria-label={`${name} 加幾抽`}
+            onChange={(e) => setV(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && changed) {
+                e.preventDefault();
+                void grant(x.discordId, name, n).then((ok) => !ok && setV(String(x.extra)));
+              }
+            }}
+          />
+          <span>抽</span>
+        </label>
+        <AsyncButton small onClick={() => grant(x.discordId, name, x.extra + 1)}>
+          +1
+        </AsyncButton>
+        {changed && (
+          <AsyncButton small tone="primary" onClick={() => grant(x.discordId, name, n).then((ok) => !ok && setV(String(x.extra)))}>
+            設定
+          </AsyncButton>
+        )}
+        <AsyncButton small tone="danger" onClick={() => grant(x.discordId, name, 0)}>
+          取消
+        </AsyncButton>
+      </span>
+    </li>
+  );
+}
+
 /** 抽數：全體每人幾抽 ＋ 個人加抽。都會寫進公開紀錄 */
 function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const { ask } = useUI();
@@ -64,7 +118,7 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
     const msg = v === 0 ? `取消「${name}」的加抽？` : `「${name}」加抽 ${before ? `${s(before)} → ` : ''}${s(v)}（共 ${Math.max(0, base + v)} 抽）？`;
     const ok = await ask(`${msg}\n這項變更會公開顯示在活動頁的變更紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
     if (ok) await call('draws.grant', { discordId, n: v, name }, '已更新加抽');
-    return ok;
+    return !!ok;
   };
 
   return (
@@ -82,25 +136,7 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
       {list.length ? (
         <ul className="role-list">
           {list.map((x) => (
-            <li key={x.discordId}>
-              <span>
-                {x.name || x.discordId} <b className="draws-extra">{x.extra > 0 ? `+${x.extra}` : x.extra}</b>
-                <span className="muted small">
-                  已抽 {x.used} / {x.quota}
-                </span>
-              </span>
-              <span className="draws-actions">
-                <AsyncButton small onClick={() => grant(x.discordId, x.name || x.discordId, x.extra + 1)}>
-                  +1
-                </AsyncButton>
-                <AsyncButton small disabled={base + x.extra <= 0} onClick={() => grant(x.discordId, x.name || x.discordId, x.extra - 1)}>
-                  −1
-                </AsyncButton>
-                <AsyncButton small tone="danger" onClick={() => grant(x.discordId, x.name || x.discordId, 0)}>
-                  取消
-                </AsyncButton>
-              </span>
-            </li>
+            <ExtraRow key={`${x.discordId}:${x.extra}`} x={x} base={base} grant={grant} />
           ))}
         </ul>
       ) : (
