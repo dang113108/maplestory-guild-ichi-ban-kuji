@@ -10,6 +10,11 @@ function withLock_(fn, busyMessage) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) throw apiError_('BUSY', busyMessage || '人潮擁擠，請稍後再試', 'lock');
   try {
+    // 排隊前讀過的試算表內容會被 Apps Script 快取住（同一次執行內再讀會拿到舊值）：
+    // 拿到鎖後先 flush、重新開啟試算表，鎖內讀到的才是其他人寫完之後的最新資料。
+    // 少了這步，同時抽獎時剩餘張數會被覆蓋回舊值，可能抽出比實際更多張（壓力測試實測重現）。
+    SpreadsheetApp.flush();
+    SS_ = null;
     invalidateCache_();
     TOUCHED_EVENTS_ = [];
     var result = fn();
