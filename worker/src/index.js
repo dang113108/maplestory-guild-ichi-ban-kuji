@@ -142,16 +142,26 @@ async function verifyTicket(token, secret) {
   if (!body || !sig || token.length > 2000) throw new HttpError(401, '缺少上傳票');
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const expect = b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(body))));
-  if (!timingSafeEqual(expect, sig)) throw new HttpError(401, '上傳票無效');
   let p;
   try {
     p = JSON.parse(new TextDecoder().decode(b64urlDecode(body)));
   } catch {
-    throw new HttpError(401, '上傳票無效');
+    throw new HttpError(401, '上傳票無效（格式錯誤）');
+  }
+  if (!timingSafeEqual(expect, sig)) {
+    // 指紋只是密碼雜湊的前 8 碼 + 長度，無法反推密碼，用來判斷兩邊密碼是否相同
+    const mine = await secretPrint(secret);
+    if (p && p.f && p.f !== mine) throw new HttpError(401, `上傳票無效：兩邊密碼不同（後端 ${p.f}，Worker ${mine}）`);
+    throw new HttpError(401, `上傳票無效：簽章不符（密碼指紋 ${mine}）`);
   }
   if (p.v !== 1 || !KINDS.has(p.k) || !p.e || !p.u) throw new HttpError(401, '上傳票無效');
   if (!(p.exp > Date.now() / 1000)) throw new HttpError(401, '上傳票已過期，請重新上傳');
   return p;
+}
+
+async function secretPrint(s) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+  return Array.from(d.slice(0, 4), (x) => x.toString(16).padStart(2, '0')).join('') + ':' + s.length;
 }
 
 function timingSafeEqual(a, b) {

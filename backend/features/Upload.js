@@ -24,6 +24,7 @@ function uploadTicket_(user, eventId, kind) {
     u: user.id,
     exp: Math.floor(Date.now() / 1000) + UPLOAD_TICKET_SEC,
     n: Utilities.getUuid(),
+    f: secretPrint_(uploadSecret_()),
   };
   var body = b64url_(Utilities.base64EncodeWebSafe(JSON.stringify(payload), Utilities.Charset.UTF_8));
   var secret = uploadSecret_();
@@ -39,4 +40,12 @@ function b64url_(s) {
 /** 去掉頭尾空白與換行（貼上時常多帶，兩邊必須完全相同） */
 function uploadSecret_() {
   return String(PropertiesService.getScriptProperties().getProperty('UPLOAD_SECRET') || '').trim();
+}
+
+/** 密碼指紋（SHA-256 前 8 碼 + 長度），只用來診斷兩邊密碼是否相同，無法反推密碼 */
+function secretPrint_(s) {
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < 4; i++) hex += ('0' + ((d[i] + 256) % 256).toString(16)).slice(-2);
+  return hex + ':' + s.length;
 }
