@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useMotionValue, useTransform } from 'motion/react';
+import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react';
 import type { Draw } from '../types';
 import { fmtTime, tierColor, tierMark } from '../lib/format';
 
@@ -15,6 +15,28 @@ export function TicketReveal({ draw, tierIndex, sealImage, onClose }: { draw: Dr
   const rotate = useTransform(x, [-260, 0], [-14, 0]);
   const shadow = useTransform(x, [-260, 0], [0.5, 0]);
   const color = tierColor(tierIndex);
+
+  // 提示可以撕：碰到封條之前，每隔一陣子自己往左掀一點再彈回。
+  // 最多 10px，只會露出結果卡右側的空白內距，不會洩漏內容；一碰到就永久停止
+  const touched = useRef(false);
+  const stopNudge = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (peeled || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let ctl: ReturnType<typeof animate> | null = null;
+    let timer = 0;
+    const loop = (delay: number) => {
+      timer = window.setTimeout(() => {
+        if (!touched.current) ctl = animate(x, [0, -10, -2, -6, 0], { duration: 1.1, ease: 'easeInOut' });
+        loop(2400);
+      }, delay);
+    };
+    loop(900);
+    stopNudge.current = () => ctl?.stop();
+    return () => {
+      clearTimeout(timer);
+      ctl?.stop();
+    };
+  }, [peeled, x]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -51,14 +73,20 @@ export function TicketReveal({ draw, tierIndex, sealImage, onClose }: { draw: Dr
                 aria-label="撕開封條"
                 drag="x"
                 dragConstraints={{ left: -320, right: 0 }}
-                dragElastic={0.08}
-                dragSnapToOrigin
+                dragElastic={0}
+                // 放手就停在原處（不彈回、不滑行），可以分好幾次慢慢撕
+                dragMomentum={false}
                 style={{ x, rotate, ...(sealImage ? { backgroundImage: `url("${sealImage}")` } : {}) }}
-                onPointerDown={(e) => (downX.current = e.clientX)}
-                onDragEnd={(_, info) => {
-                  if (info.offset.x < -110 || info.velocity.x < -500) setPeeled(true);
+                onPointerDown={(e) => {
+                  downX.current = e.clientX;
+                  touched.current = true;
+                  stopNudge.current();
                 }}
-                // 拖到一半放開時瀏覽器也會送出 click：有移動就不算點擊，封條彈回去讓人繼續慢慢撕
+                onDragEnd={(_, info) => {
+                  // 累計撕超過一半，或用力往左一甩，就整張撕開
+                  if (x.get() < -180 || info.velocity.x < -800) setPeeled(true);
+                }}
+                // 拖到一半放開時瀏覽器也會送出 click：有移動就不算點擊
                 onClick={(e) => {
                   const moved = downX.current !== null && e.detail > 0 && Math.abs(e.clientX - downX.current) > 5;
                   downX.current = null;
