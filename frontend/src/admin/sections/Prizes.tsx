@@ -58,7 +58,7 @@ export function PrizesSection({ data, call }: SectionProps) {
   return (
     <Panel
       title="獎品"
-      desc="拖曳 ⠿ 調整海報上的順序，第一個放最大。"
+      desc="由上到下是 1 獎、2 獎…，最大的獎請放第一個。拖曳 ⠿ 或按 ▲▼ 調整順序。"
       aside={
         <button className="btn btn--primary" onClick={() => open()}>
           新增獎品
@@ -68,6 +68,11 @@ export function PrizesSection({ data, call }: SectionProps) {
       {drawn > 0 && (
         <p className="fair-warn" role="note">
           <b>已有 {drawn} 人抽過。</b>現在新增、刪除或改數量會影響之後的機率，並公開標示。
+        </p>
+      )}
+      {data.prizes.length > 1 && (
+        <p className="rank-note" role="note">
+          <b>1 獎</b>：海報最大格、開籤時的大獎特效、中獎牆金色「頭獎」。<b>2 獎</b>：中獎牆銀色「二獎」。
         </p>
       )}
       {!data.prizes.length ? (
@@ -155,6 +160,10 @@ function PrizeRow({
     <Reorder.Item as="li" value={p.id} dragListener={false} dragControls={controls} className={`prize-row ${p.remaining ? '' : 'is-soldout'}`}>
       <span className="prize-row__grip" title="拖曳調整順序" aria-hidden="true" onPointerDown={(e) => controls.start(e)}>
         ⠿
+      </span>
+      {/* 名次：照列表順序，1 獎＝最大獎（與大獎特效、中獎牆金銀色同一個標準） */}
+      <span className={`prize-row__rank ${count > 1 && index === 0 ? 'is-first' : count > 2 && index === 1 ? 'is-second' : ''}`}>
+        {index + 1} 獎
       </span>
       <span className="prize-row__badge" style={{ backgroundColor: tierColor(index) }}>
         {tierMark(p.tier)}
