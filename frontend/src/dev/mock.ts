@@ -27,6 +27,12 @@ let theme: Record<string, string> = {};
 let myDraws: any[] = []; // 新的在前
 let perUser = 3;
 let extra: Record<string, { n: number; name: string }> = { '100000000000000002': { n: 2, name: '小楓' } };
+// ?many：模擬已經抽了很多張（檢查版面）
+if (location.search.includes('many')) {
+  perUser = 30;
+  myDraws = Array.from({ length: 14 }, (_, i) => { const pz = prizes[(i * 3 + 1) % prizes.length]; return { id: 'm' + i, eventId: 'ev1', time: iso(now - i * 60_000), discordId: ME.id, name: ME.name, prizeId: pz.id, tier: pz.tier, prizeName: pz.name }; });
+}
+const bestMine = () => [...myDraws].sort((a, b) => prizes.findIndex((p) => p.id === a.prizeId) - prizes.findIndex((p) => p.id === b.prizeId))[0];
 const myQuota = () => Math.max(0, perUser + (extra[ME.id]?.n || 0));
 const myLeft = () => Math.max(0, myQuota() - myDraws.length);
 let closed = false;
@@ -74,7 +80,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
     }
     case 'events.list':
     {
-      const all = Array.from({ length: 15 }, (_, i) => ({ ...event(), id: i ? 'ev' + (i + 1) : 'ev1', name: i ? `測試活動 ${15 - i}` : event().name, no: 15 - i, canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: i || !myDraws.length ? null : { tier: myDraws[myDraws.length - 1].tier, prizeName: myDraws[myDraws.length - 1].prizeName }, myDrawCount: i ? 0 : myDraws.length, drawsLeft: i ? 1 : myLeft() }));
+      const all = Array.from({ length: 15 }, (_, i) => ({ ...event(), id: i ? 'ev' + (i + 1) : 'ev1', name: i ? `測試活動 ${15 - i}` : event().name, no: 15 - i, canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: i || !myDraws.length ? null : { tier: bestMine().tier, prizeName: bestMine().prizeName }, myDrawCount: i ? 0 : myDraws.length, drawsLeft: i ? 1 : myLeft() }));
       const pg = Number(p.page) || 0;
       return p.page === undefined ? all : { items: all.slice(pg * 12, pg * 12 + 12), total: all.length, page: pg, pageSize: 12 };
     }

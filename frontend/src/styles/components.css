@@ -839,10 +839,12 @@ a.pcard:focus-visible .pcard__poster {
 }
 .pcard__mine small {
   font-size: 10px;
+  white-space: nowrap;
 }
 .pcard__meta {
   display: grid;
-  grid-template-columns: 1fr auto;
+  /* minmax(0, 1fr)：左欄可以縮，按鈕字變長時標題改成省略號，不會把版面撐歪 */
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 8px;
   align-items: baseline;
 }
@@ -865,6 +867,7 @@ a.pcard:focus-visible .pcard__poster {
 }
 .pcard__date {
   grid-column: 1;
+  min-width: 0;
   font-size: 12px;
   color: var(--ink-3);
 }

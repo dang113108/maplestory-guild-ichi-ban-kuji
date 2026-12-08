@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { api, ApiError } from '../api/client';
-import type { Draw, DrawResult, EventDetail, Me } from '../types';
+import type { Draw, DrawResult, EventDetail, Me, Prize } from '../types';
 import { fmtTime, safeImg, STATUS_LABEL, tierColor, tierMark } from '../lib/format';
 import { useUI } from '../ui/AppUI';
 import { PermTag, StatusStamp } from '../ui/controls';
@@ -220,22 +220,23 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
               {safeImg(myImg) && <img src={safeImg(myImg)} alt="" />}
               <span className="sub">{fmtTime(myDraw.time)}</span>
               {myDraws.length > 1 && (
-                <ol className="my-ticket__all" aria-label="你抽到的全部">
-                  {myDraws.map((m, i) => {
-                    const idx = d.prizes.findIndex((p) => p.id === m.prizeId);
-                    return (
-                      <li key={m.id || m.time}>
-                        <span className="my-ticket__no">#{myDraws.length - i}</span>
-                        <span className="my-ticket__chip" style={{ backgroundColor: tierColor(idx) }}>
-                          {tierMark(m.tier)}
+                <>
+                  <span className="my-ticket__total">共 {myDraws.length} 張</span>
+                  {/* 同一種獎合併成一行（依獎品順序，大獎在前），抽很多張也不會拉很長 */}
+                  <ul className="my-ticket__all" aria-label="你抽到的全部">
+                    {groupDraws(myDraws, d.prizes).map((g) => (
+                      <li key={g.key}>
+                        <span className="my-ticket__chip" style={{ backgroundColor: tierColor(g.idx) }}>
+                          {tierMark(g.tier)}
                         </span>
-                        <span>
-                          <b>{m.tier}</b> {m.prizeName}
+                        <span className="my-ticket__pname">
+                          <b>{g.tier}</b> {g.prizeName}
                         </span>
+                        {g.n > 1 && <b className="my-ticket__count">×{g.n}</b>}
                       </li>
-                    );
-                  })}
-                </ol>
+                    ))}
+                  </ul>
+                </>
               )}
             </div>
           ) : (
@@ -329,6 +330,18 @@ function quotaOf(d: EventDetail): number {
 }
 function drawsLeftOf(d: EventDetail): number {
   return d.drawsLeft ?? (d.myDraw ? 0 : 1);
+}
+
+/** 我的籤依獎品合併：大獎（獎品清單前面）在前；獎品已被刪除的排最後 */
+function groupDraws(draws: Draw[], prizes: Prize[]) {
+  const map = new Map<string, { key: string; tier: string; prizeName: string; idx: number; n: number }>();
+  for (const m of draws) {
+    const key = m.prizeId || `${m.tier}|${m.prizeName}`;
+    const g = map.get(key);
+    if (g) g.n++;
+    else map.set(key, { key, tier: m.tier, prizeName: m.prizeName, idx: prizes.findIndex((p) => p.id === m.prizeId), n: 1 });
+  }
+  return [...map.values()].sort((a, b) => (a.idx < 0 ? 1e9 : a.idx) - (b.idx < 0 ? 1e9 : b.idx));
 }
 
 function newReqId(): string {

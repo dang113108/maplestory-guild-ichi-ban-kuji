@@ -40,7 +40,7 @@ function listEvents_(user, page) {
     var ev = x.ev;
     var status = eventStatus_(ev, now);
     var mine = myDraws[ev.id] || [];
-    var d = mine[0];
+    var d = bestDraw_(mine, ev.id); // 抽到過的最大獎（獎品清單越前面越大）
     return {
       id: ev.id,
       no: x.no,
@@ -60,6 +60,15 @@ function listEvents_(user, page) {
     };
   });
   return paged ? { items: items, total: visible.length, page: pageNo, pageSize: size } : items;
+}
+
+/** 幾張籤裡最大的獎：依獎品清單順序（第一項最大）；獎品已被刪掉的排最後 */
+function bestDraw_(draws, eventId) {
+  if (!draws.length) return null;
+  var order = {};
+  readRows_(SHEETS.PRIZES).filter(function (p) { return p.eventId === eventId; }).forEach(function (p, i) { order[p.id] = i; });
+  var rank = function (d) { return d.prizeId in order ? order[d.prizeId] : 1e9; };
+  return draws.reduce(function (best, d) { return rank(d) < rank(best) ? d : best; });
 }
 
 function getEvent_(user, eventId) {

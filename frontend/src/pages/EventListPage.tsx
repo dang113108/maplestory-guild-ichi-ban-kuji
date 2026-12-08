@@ -88,7 +88,7 @@ function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
       ? '限定身分組'
       : ev.status === 'open' && left > 0 && ev.hasRole
         ? count
-          ? `再抽 ${left} 次`
+          ? `再抽 ${left}`
           : '去抽獎'
         : ev.isAdmin && ev.status !== 'open'
           ? '管理'
@@ -110,8 +110,9 @@ function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
         </span>
         {ev.myDraw && (
           <span className="pcard__mine">
-            <small>你抽到</small>
-            {count > 1 ? `${count} 張` : ev.myDraw.tier}
+            {/* 多張時：張數＋抽到過的最大獎 */}
+            <small>{count > 1 ? `你抽到 ${count} 張・最大` : '你抽到'}</small>
+            {ev.myDraw.tier}
           </span>
         )}
       </div>
