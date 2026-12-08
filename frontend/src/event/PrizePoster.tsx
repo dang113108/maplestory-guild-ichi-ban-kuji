@@ -2,11 +2,56 @@ import type { Prize } from '../types';
 import { safeImg, tierColor, tierMark } from '../lib/format';
 import { ZoomImg } from '../ui/ZoomImg';
 
-/** 獎品海報：仿一番賞店頭海報，第一個獎品放最大 */
+/** 獎品海報：仿一番賞店頭海報，頭獎、二獎（獎品三種以上時）放上排一樣大，其他放下排 */
 export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: { prizes: Prize[]; eventName: string; myPrizeIds?: string[]; headImage?: string }) {
   const left = prizes.reduce((s, p) => s + p.remaining, 0);
   const total = prizes.reduce((s, p) => s + p.total, 0);
   const mineCount = (id: string) => myPrizeIds.filter((x) => x === id).length;
+  // 獎品三種以上，第二項才算「二獎」（只有兩種時第二種就是最小獎）
+  const top = prizes.length > 2 ? 2 : 1;
+
+  const card = (p: Prize, i: number) => {
+    const img = safeImg(p.imageUrl);
+    const pct = left > 0 ? (p.remaining / left) * 100 : 0;
+    const soldOut = p.remaining <= 0;
+    const rank = i === 0 ? 'prize--hero' : i === 1 && top === 2 ? 'prize--second' : '';
+    return (
+      <li key={p.id} className={`prize ${rank} ${soldOut ? 'is-soldout' : ''} ${myPrizeIds.includes(p.id) ? 'is-mine' : ''}`}>
+        {/* 只有一種獎品時沒有大小之分，不掛「頭獎」 */}
+        {rank && prizes.length > 1 && <span className="prize__ribbon">{rank === 'prize--hero' ? '頭獎' : '二獎'}</span>}
+        <div className="prize__badge" style={{ backgroundColor: tierColor(i) }}>
+          <span className="prize__mark">{tierMark(p.tier)}</span>
+          <span className="prize__shou">賞</span>
+        </div>
+        <div className="prize__frame">{img ? <ZoomImg src={img} alt={`${p.tier} ${p.name}`} loading="lazy" /> : <span className="prize__noimg">{p.tier}</span>}</div>
+        <div className="prize__body">
+          <span className="prize__tier">{p.tier}</span>
+          <span className="prize__name">{p.name}</span>
+          {/* 頭獎：剩餘張數放大放中間（大家最在意還剩幾張） */}
+          {rank === 'prize--hero' && (
+            <span className="prize__left">
+              剩 <b>{p.remaining}</b> <span>/ {p.total} 張</span>
+            </span>
+          )}
+          <span className="prize__meta">
+            {rank === 'prize--hero' ? (
+              <span>機率</span>
+            ) : (
+              <span>
+                剩 <b>{p.remaining}</b> / {p.total}
+              </span>
+            )}
+            <span>{pct.toFixed(pct > 0 && pct < 1 ? 2 : 1)}%</span>
+          </span>
+          <span className="prize__bar">
+            <span style={{ width: `${p.total ? (p.remaining / p.total) * 100 : 0}%`, backgroundColor: tierColor(i) }} />
+          </span>
+        </div>
+        {soldOut && <span className="prize__soldout">完售</span>}
+        {myPrizeIds.includes(p.id) && <span className="prize__mine">你抽到{mineCount(p.id) > 1 ? ` ×${mineCount(p.id)}` : ''}</span>}
+      </li>
+    );
+  };
 
   return (
     <section className="poster" aria-label="獎品一覽">
@@ -30,37 +75,15 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
       {!prizes.length ? (
         <p className="empty">管理員還沒有設定獎品</p>
       ) : (
-        <ol className="poster__grid">
-          {prizes.map((p, i) => {
-            const img = safeImg(p.imageUrl);
-            const pct = left > 0 ? (p.remaining / left) * 100 : 0;
-            const soldOut = p.remaining <= 0;
-            return (
-              <li key={p.id} className={`prize ${i === 0 ? 'prize--hero' : ''} ${soldOut ? 'is-soldout' : ''} ${myPrizeIds.includes(p.id) ? 'is-mine' : ''}`}>
-                <div className="prize__badge" style={{ backgroundColor: tierColor(i) }}>
-                  <span className="prize__mark">{tierMark(p.tier)}</span>
-                  <span className="prize__shou">賞</span>
-                </div>
-                <div className="prize__frame">{img ? <ZoomImg src={img} alt={`${p.tier} ${p.name}`} loading="lazy" /> : <span className="prize__noimg">{p.tier}</span>}</div>
-                <div className="prize__body">
-                  <span className="prize__tier">{p.tier}</span>
-                  <span className="prize__name">{p.name}</span>
-                  <span className="prize__meta">
-                    <span>
-                      剩 <b>{p.remaining}</b> / {p.total}
-                    </span>
-                    <span>{pct.toFixed(pct > 0 && pct < 1 ? 2 : 1)}%</span>
-                  </span>
-                  <span className="prize__bar">
-                    <span style={{ width: `${p.total ? (p.remaining / p.total) * 100 : 0}%`, backgroundColor: tierColor(i) }} />
-                  </span>
-                </div>
-                {soldOut && <span className="prize__soldout">完售</span>}
-                {myPrizeIds.includes(p.id) && <span className="prize__mine">你抽到{mineCount(p.id) > 1 ? ` ×${mineCount(p.id)}` : ''}</span>}
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          {/* 上排：頭獎（橫向）＋二獎（獎品三種以上才有）；下排：其他獎 */}
+          <ol className={`poster__top ${top === 1 ? 'poster__top--solo' : ''}`}>{prizes.slice(0, top).map((p, i) => card(p, i))}</ol>
+          {prizes.length > top && (
+            <ol className="poster__grid" start={top + 1}>
+              {prizes.slice(top).map((p, i) => card(p, i + top))}
+            </ol>
+          )}
+        </>
       )}
     </section>
   );

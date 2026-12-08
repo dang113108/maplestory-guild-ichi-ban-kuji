@@ -41,8 +41,7 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
                   className={`wticket ${mine ? 'is-mine' : ''} ${rank}`}
                   style={{ rotate: tilt }}
                   initial={fresh ? { scale: 1.5, y: -80, opacity: 0, rotate: -12 } : false}
-                  // 頭獎放大 8%、二獎 4%（transform 由 motion 控制，所以放大寫在這裡而不是 CSS）
-                  animate={{ scale: rank === 'is-first' ? 1.08 : rank === 'is-second' ? 1.04 : 1, y: 0, opacity: 1, rotate: tilt }}
+                  animate={{ scale: 1, y: 0, opacity: 1, rotate: tilt }}
                   transition={{ type: 'spring', stiffness: 260, damping: 16, delay: fresh ? 0.2 : 0 }}
                 >
                   <span className="wticket__pin" style={rank ? undefined : { backgroundColor: ['#c8372d', '#23395b', '#d9a521'][Math.floor(h * 3)] }} />
