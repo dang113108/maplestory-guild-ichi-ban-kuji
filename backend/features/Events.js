@@ -24,7 +24,7 @@ function listEvents_(user, page) {
   var visible = readRows_(SHEETS.EVENTS)
     .map(function (ev, i) {
       var perms = permsFor_(user, ev.id);
-      var hasRole = hasEventRole_(user.roles, ev);
+      var hasRole = hasEventRoleLive_(user, ev);
       if (!canSeeEvent_(user, ev, hasRole)) return null;
       return { ev: ev, no: i + 1, perms: perms, hasRole: hasRole }; // no：流水號，依建立順序
     })
@@ -63,7 +63,7 @@ function getEvent_(user, eventId) {
   var ev = requireEvent_(eventId);
   var perms = permsFor_(user, ev.id);
   var status = eventStatus_(ev, Date.now());
-  var hasRole = hasEventRole_(user.roles, ev);
+  var hasRole = hasEventRoleLive_(user, ev);
   if (!canSeeEvent_(user, ev, hasRole)) throw apiError_('FORBIDDEN', '你沒有參加這個活動的資格');
   // 尚未開始：管理員以外不能進入。已結束／已關閉：可唯讀查看結果與公開紀錄（不能抽，抽獎另有檢查）
   if (!perms.any && status === 'upcoming') throw apiError_('EVENT_CLOSED', statusMessage_(status));
@@ -163,7 +163,7 @@ function sanitizePublicDetail_(json) {
 function drawEvent_(user, eventId) {
   var ev = requireEvent_(eventId);
   if (eventStatus_(ev, Date.now()) !== 'open') throw apiError_('EVENT_CLOSED', statusMessage_(eventStatus_(ev, Date.now())));
-  if (!hasEventRole_(user.roles, ev)) throw apiError_('FORBIDDEN', '你沒有參加這個活動的資格');
+  if (!hasEventRoleLive_(user, ev)) throw apiError_('FORBIDDEN', '你沒有參加這個活動的資格');
 
   // 不需要鎖的便宜檢查先做，避免無效請求去打 Discord 或搶鎖
   if (findRow_(SHEETS.DRAWS, function (d) { return d.eventId === ev.id && d.discordId === user.id; })) {

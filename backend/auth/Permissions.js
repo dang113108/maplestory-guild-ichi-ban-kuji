@@ -58,6 +58,27 @@ function canSeeEvent_(user, ev, hasRole) {
   return hasRole || ev.showToAll === true;
 }
 
+/**
+ * 目前的身分組。登入憑證裡的身分組是登入當下的快照，登入後才拿到的身分組不會在裡面，
+ * 所以憑證不符合時再向 Discord 即時確認一次（快取 15 秒）；Discord 查不到時退回憑證內容。
+ */
+function currentRoles_(user) {
+  if (user._liveRoles) return user._liveRoles;
+  try {
+    user._liveRoles = recheckMember_(user, 15);
+  } catch (e) {
+    if (e && e.code === 'FORBIDDEN') throw e; // 已不是伺服器成員
+    user._liveRoles = user.roles;
+  }
+  return user._liveRoles;
+}
+
+/** 先用憑證裡的身分組判斷，不符合再即時確認 */
+function hasEventRoleLive_(user, ev) {
+  if (hasEventRole_(user.roles, ev)) return true;
+  return hasEventRole_(currentRoles_(user), ev);
+}
+
 function hasEventRole_(roles, ev) {
   var allowed = parseRoles_(ev.allowedRoles);
   if (!allowed.length) return true; // 未設定身分組 = 伺服器成員都可以參加
