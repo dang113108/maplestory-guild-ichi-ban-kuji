@@ -17,9 +17,9 @@ export interface EventForm {
 function periodText(a: string, b: string): string {
   const md = (s: string) => {
     const m = /^\d{4}-(\d{2})-(\d{2})/.exec(s);
-    return m ? `/${Number(m[2])}` : '';
+    return m ? `${Number(m[1])}/${Number(m[2])}` : '';
   };
-  return md(a) && md(b) ? `–${md(b)}` : '';
+  return md(a) && md(b) ? `${md(a)}–${md(b)}` : '';
 }
 
 export function EventFields({
