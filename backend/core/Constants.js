@@ -42,6 +42,8 @@ var LIMITS = { name: 60, tier: 20, prizeName: 100, description: 1000, url: 500, 
 
 // 抽完之後幾分鐘內可以留言（只有開籤畫面有留言框，這是後端的保險）
 var MESSAGE_WINDOW_MIN = 30;
-// 特效廣播：留言最多 3 行，一行 16 個寬度單位（中文 2、半形 1）
+// 特效廣播：留言最多 3 行，一行 40 個寬度單位（中文 5、半形 3）＝8 個中文字或 13 個英數字
 var BCAST_MSG_LINES = 3;
-var BCAST_LINE_UNITS = 16;
+var BCAST_LINE_UNITS = 40;
+var BCAST_WIDE_UNITS = 5;
+var BCAST_NARROW_UNITS = 3;

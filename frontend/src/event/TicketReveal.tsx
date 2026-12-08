@@ -64,13 +64,25 @@ export function TicketReveal({
     };
   }, [peeled, x]);
 
+  // 還沒廣播就要離開：先問一下是不是真的不留言
+  const [msgSent, setMsgSent] = useState(!!draw.message);
+  const [msgTyped, setMsgTyped] = useState(false);
+  const [leaving, setLeaving] = useState<null | (() => void)>(null);
+  const guard = (go: () => void) => () => {
+    if (onMessage && !msgSent) setLeaving(() => go);
+    else go();
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && peeled) onClose();
+      if (e.key !== 'Escape' || !peeled) return;
+      if (leaving) setLeaving(null);
+      else guard(onClose)();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [peeled, onClose]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peeled, onClose, leaving, msgSent]);
 
   return (
     <motion.div className="reveal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -143,18 +155,37 @@ export function TicketReveal({
 
         {peeled && <Confetti level={big ? 2 : second ? 1 : 0} />}
 
-        {peeled && onMessage && <MessageBox initial={draw.message || ''} onSend={onMessage} />}
+        {peeled && onMessage && <MessageBox initial={draw.message || ''} onSend={onMessage} onSent={() => setMsgSent(true)} onTyped={setMsgTyped} />}
 
         <div className="reveal__actions">
-          {peeled ? (
+          {peeled && leaving ? (
+            <div className="reveal__leave" role="alertdialog" aria-label="還沒廣播">
+              <p>{msgTyped ? '留言還沒送出，確定不廣播？' : '還沒留言廣播，確定不留言？'}</p>
+              <div className="reveal__btns">
+                <button
+                  className="btn btn--primary"
+                  autoFocus
+                  onClick={() => {
+                    setLeaving(null);
+                    setTimeout(() => document.querySelector<HTMLTextAreaElement>('.reveal__msg textarea')?.focus(), 0);
+                  }}
+                >
+                  回去留言
+                </button>
+                <button className="btn btn--ghost" onClick={leaving}>
+                  不留言，繼續
+                </button>
+              </div>
+            </div>
+          ) : peeled ? (
             <motion.div className="reveal__btns" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
               {/* 還有次數：直接回籤箱抽下一張，不捲到中獎牆 */}
               {drawsLeft > 0 && onAgain && (
-                <button className="btn btn--primary btn--big" onClick={onAgain} autoFocus>
+                <button className="btn btn--primary btn--big" onClick={guard(onAgain)} autoFocus>
                   再抽一張<small>還有 {drawsLeft} 次</small>
                 </button>
               )}
-              <button className={`btn btn--big ${drawsLeft > 0 && onAgain ? 'btn--ghost' : 'btn--primary'}`} onClick={onClose} autoFocus={!(drawsLeft > 0 && onAgain)}>
+              <button className={`btn btn--big ${drawsLeft > 0 && onAgain ? 'btn--ghost' : 'btn--primary'}`} onClick={guard(onClose)} autoFocus={!(drawsLeft > 0 && onAgain)}>
                 貼到中獎牆
               </button>
             </motion.div>
@@ -171,7 +202,7 @@ export function TicketReveal({
 
 
 /** 抽完留一句話：會出現在活動頁的特效廣播。只有這個時候能留，每張籤一次 */
-function MessageBox({ initial, onSend }: { initial: string; onSend: (text: string) => Promise<string> }) {
+function MessageBox({ initial, onSend, onSent, onTyped }: { initial: string; onSend: (text: string) => Promise<string>; onSent: () => void; onTyped: (has: boolean) => void }) {
   const [text, setText] = useState('');
   const [sent, setSent] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -193,6 +224,7 @@ function MessageBox({ initial, onSend }: { initial: string; onSend: (text: strin
         setErr('');
         try {
           setSent(await onSend(normalizeMsg(text)));
+          onSent();
         } catch (ex) {
           setErr(ex instanceof Error ? ex.message : '留言失敗');
         } finally {
@@ -214,7 +246,10 @@ function MessageBox({ initial, onSend }: { initial: string; onSend: (text: strin
               maxLength={120}
               placeholder="留言上特效廣播（選填，最多三行）"
               aria-label="留言（會公開顯示在特效廣播，最多三行）"
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                onTyped(!!e.target.value.trim());
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') e.stopPropagation();
                 // 已經三行就不能再換行

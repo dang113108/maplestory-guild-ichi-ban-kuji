@@ -1,15 +1,16 @@
 /* ------------------------------------------------------------------ */
 /* 特效廣播的文字排版：框裡是固定的四行格子（第一行名字、二到四行留言）。 */
-/* 用「寬度單位」算：中文、全形、表情 2 單位，英數半形 1 單位，一行 16 單位 */
-/* （約 8 個中文字）。後端 Events.js 的 wrapBroadcast_ 用同一套規則檢查。  */
+/* 用「寬度單位」算：中文、全形、表情 5 單位（1em），英數半形 3 單位（0.6em，*/
+/* 用等寬字型才不會超出），一行 40 單位＝8 個中文字或 13 個英數字。          */
+/* 後端 Events.js 的 wrapBroadcast_ 用同一套規則檢查。                   */
 /* ------------------------------------------------------------------ */
 
-export const BCAST_LINE_UNITS = 16;
+export const BCAST_LINE_UNITS = 40;
 export const BCAST_MSG_LINES = 3;
 
 export function charUnits(ch: string): number {
   const c = ch.codePointAt(0) || 0;
-  return c > 0xff ? 2 : 1;
+  return c > 0xff ? 5 : 3;
 }
 
 /** 整理留言：統一換行、去掉每行頭尾空白與連續空白、去掉空行 */
@@ -46,14 +47,16 @@ export function wrapMsg(text: string, max = BCAST_LINE_UNITS): string[] {
   return out;
 }
 
-/** 名字太長就截斷加「…」 */
-export function fitName(name: string, max = BCAST_LINE_UNITS - 3): string {
-  let w = 0;
+/** 名字太長就截斷加「…」（第一行前面還有賞別徽章，約佔 7 單位） */
+export function fitName(name: string, max = BCAST_LINE_UNITS - 7): string {
+  const chars = Array.from(name);
+  if (chars.reduce((w, ch) => w + charUnits(ch), 0) <= max) return name;
+  let w = charUnits('…');
   let s = '';
-  for (const ch of name) {
+  for (const ch of chars) {
     w += charUnits(ch);
-    if (w > max) return s + '…';
+    if (w > max) break;
     s += ch;
   }
-  return s;
+  return s + '…';
 }

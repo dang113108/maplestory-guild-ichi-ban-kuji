@@ -1937,19 +1937,20 @@
   aspect-ratio: 1;
   display: grid;
   place-items: center;
-  border: calc(var(--px) * 2) solid #fff;
-  border-radius: calc(var(--px) * 8);
-  background: #fff;
-  box-shadow: 0 calc(var(--px) * 2) calc(var(--px) * 6) rgba(0, 0, 0, 0.4);
-  overflow: hidden;
   rotate: -4deg;
 }
+/* 去背的獎品圖直接放上去，只加一圈陰影讓它跟背景分開 */
 .bcast__prizeimg img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  filter: drop-shadow(0 0 calc(var(--px) * 1.5) #fff) drop-shadow(0 calc(var(--px) * 2) calc(var(--px) * 3) rgba(0, 0, 0, 0.5));
 }
+/* 沒有獎品圖：賞別色塊 */
 .bcast__prizeimg b {
+  border: calc(var(--px) * 2) solid #fff;
+  border-radius: calc(var(--px) * 8);
+  box-shadow: 0 calc(var(--px) * 2) calc(var(--px) * 6) rgba(0, 0, 0, 0.4);
   display: grid;
   place-items: center;
   width: 100%;
@@ -2065,7 +2066,7 @@
   color: #c8372d;
   text-decoration: line-through;
 }
-/* 每個字固定寬度：中文 1em、半形 0.5em（跟 lib/bcastText.ts 的算法一致） */
+/* 每個字固定寬度：中文 1em、半形 0.6em 用等寬字型（跟 lib/bcastText.ts 的算法一致，字不會超出格子） */
 .bline {
   display: block;
   white-space: nowrap;
@@ -2073,13 +2074,15 @@
 }
 .bline > i {
   display: inline-block;
-  width: 0.5em;
+  width: 0.6em;
+  font-family: ui-monospace, Consolas, 'SF Mono', Menlo, 'Courier New', monospace;
   font-style: normal;
   text-align: center;
   overflow: visible;
 }
 .bline > i.is-wide {
   width: 1em;
+  font-family: inherit;
 }
 .reveal__msg .btn {
   flex: none;
@@ -2104,4 +2107,18 @@
   font-size: 14px;
   color: #fff8ec;
   overflow-wrap: anywhere;
+}
+/* 還沒廣播就要離開時的確認 */
+.reveal__leave {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: #fff8ec;
+}
+.reveal__leave p {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 16px;
 }

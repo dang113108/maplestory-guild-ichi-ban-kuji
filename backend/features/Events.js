@@ -276,7 +276,7 @@ function drawEvent_(user, eventId, reqId) {
 function postDrawMessage_(user, eventId, drawId, text) {
   var msg = normalizeBroadcast_(String(text == null ? '' : text).slice(0, 200));
   if (!msg) throw apiError_('BAD_REQUEST', '請輸入留言');
-  if (wrapBroadcast_(msg).length > BCAST_MSG_LINES) throw apiError_('BAD_REQUEST', '留言最多三行（一行約 8 個中文字）');
+  if (wrapBroadcast_(msg).length > BCAST_MSG_LINES) throw apiError_('BAD_REQUEST', '留言最多三行（一行 8 個中文字或 13 個英數字）');
   return withLock_(function () {
     var row = findRow_(SHEETS.DRAWS, function (d) { return d.id === String(drawId) && d.eventId === String(eventId); });
     if (!row || row.discordId !== user.id) throw apiError_('NOT_FOUND', '找不到這張籤');
@@ -289,7 +289,7 @@ function postDrawMessage_(user, eventId, drawId, text) {
   });
 }
 
-/* 特效廣播的排版規則，與前端 lib/bcastText.ts 相同：中文、全形 2 單位，半形 1 單位，一行 16 單位 */
+/* 特效廣播的排版規則，與前端 lib/bcastText.ts 相同：中文、全形 5 單位，半形 3 單位，一行 40 單位 */
 function normalizeBroadcast_(text) {
   return String(text)
     .replace(/\r\n?/g, '\n')
@@ -305,7 +305,7 @@ function wrapBroadcast_(text) {
     var line = '';
     var w = 0;
     Array.from(para).forEach(function (ch) {
-      var u = ch.codePointAt(0) > 0xff ? 2 : 1;
+      var u = ch.codePointAt(0) > 0xff ? BCAST_WIDE_UNITS : BCAST_NARROW_UNITS;
       if (w + u > BCAST_LINE_UNITS) {
         out.push(line.replace(/\s+$/, ''));
         line = ch === ' ' ? '' : ch;
