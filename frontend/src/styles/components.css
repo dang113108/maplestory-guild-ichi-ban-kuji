@@ -1018,3 +1018,83 @@ a.pcard:hover .pcard__cta {
   flex-wrap: wrap;
   margin-top: 6px;
 }
+/* ---------------- 選代表公會 ---------------- */
+.gpick .modal__msg {
+  margin-bottom: 6px;
+}
+.gpick__note {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.gpick__list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.gpick__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--btn-paper, #fffaf0);
+  box-shadow: var(--shadow);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 18px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.gpick__item img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  flex: none;
+}
+.gpick__item:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.gpick__item:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.gpick__item.is-on {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+.gpick__tag {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 12px;
+}
+
+/* 報頭：名字旁的公會圖示（多個公會時可點來切換） */
+.whoami .whoami__guild,
+.whoami .whoami__guild img {
+  width: 18px;
+  height: 18px;
+  border-radius: 0;
+  image-rendering: pixelated;
+  flex: none;
+}
+.whoami button.whoami__guild {
+  width: auto;
+  height: auto;
+  padding: 2px;
+  margin: -2px 0;
+  border: 1.5px dashed transparent;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+.whoami button.whoami__guild:hover {
+  border-color: var(--ink-3);
+}

@@ -15,6 +15,17 @@ export interface Me {
   canCreateEvents: boolean;
   /** 後端已設定 Cloudflare 圖片上傳 */
   uploadEnabled?: boolean;
+  /** 公會標示（聯盟空間、有公會身分組才有） */
+  guild?: GuildInfo;
+}
+
+export interface GuildInfo {
+  /** 這個人有的公會（依設定順序） */
+  choices: string[];
+  /** 目前代表的公會 */
+  current: string;
+  /** 自己選過（多個公會的人沒選過時會跳出選單） */
+  chosen: boolean;
 }
 
 export interface AdminEntry {

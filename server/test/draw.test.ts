@@ -154,6 +154,47 @@ test('公會標示', async () => {
   assert.deepEqual(tags, ['', 'tavern', 'tavern']); // 設定裡小酒館排前面
 });
 
+test('多個公會的人自己選代表哪個', async (t) => {
+  const w = await standardWorld();
+  const ev = await openEvent(w, P_HOST, [['A', 'A', 50]]);
+  ok(await w.as(P_HOST, OWNER, 'event.setDrawsPerUser', { eventId: ev, n: 3 }));
+  w.setMember(GUILD, ALICE, { roles: [ROLE_TAVERN] });
+  w.setMember(GUILD, BOB, { roles: [ROLE_PENGUIN, ROLE_TAVERN] });
+
+  await t.test('me reports choices; single-guild user has nothing to choose', async () => {
+    const a = ok(await w.as(P_HOST, ALICE, 'me'));
+    assert.deepEqual(a.guild, { choices: ['tavern'], current: 'tavern', chosen: false });
+    const b = ok(await w.as(P_HOST, BOB, 'me'));
+    assert.deepEqual(b.guild, { choices: ['tavern', 'penguin'], current: 'tavern', chosen: false });
+    const c = ok(await w.as(P_HOST, CAROL, 'me'));
+    assert.equal(c.guild, undefined);
+  });
+  await t.test('cannot pick a guild without the role', async () => {
+    fails(await w.as(P_HOST, ALICE, 'guild.choose', { key: 'penguin' }), 'BAD_REQUEST');
+    fails(await w.as(P_HOST, BOB, 'guild.choose', { key: 'nope' }), 'BAD_REQUEST');
+  });
+  await t.test('choice is used for later draws, earlier draws keep theirs', async () => {
+    const d1 = ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+    assert.equal(d1.draw.guild, 'tavern');
+    const r = ok(await w.as(P_HOST, BOB, 'guild.choose', { key: 'penguin' }));
+    assert.deepEqual(r.guild, { choices: ['tavern', 'penguin'], current: 'penguin', chosen: true });
+    const d2 = ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+    assert.equal(d2.draw.guild, 'penguin');
+    const g = ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev }));
+    assert.deepEqual(g.publicDraws.map((d: { guild?: string }) => d.guild).sort(), ['penguin', 'tavern']);
+  });
+  await t.test('choice survives re-login', async () => {
+    await w.oauth(P_HOST, BOB);
+    assert.equal(ok(await w.as(P_HOST, BOB, 'me')).guild.current, 'penguin');
+  });
+  await t.test('choice ignored once the role is gone', async () => {
+    w.setMember(GUILD, BOB, { roles: [ROLE_TAVERN] });
+    w.advance(11 * MIN); // 身分組快取過期
+    const d3 = ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+    assert.equal(d3.draw.guild, 'tavern');
+  });
+});
+
 test('同時抽獎：不超抽、不多抽、沒有幽靈紀錄', async (t) => {
   const w = await standardWorld();
   const ev = await openEvent(w, P_HOST, [['A', 'A', 2], ['B', 'B', 8], ['C', 'C', 10]]);

@@ -1,9 +1,11 @@
 import type { Me } from '../types';
 import { safeImg } from '../lib/format';
-import { SPACE } from '../space';
+import { guildOf, SPACE } from '../space';
 
 /** 報頭：像印刷品的刊頭 */
-export function Masthead({ me, onLogout }: { me: Me | null; onLogout: () => void }) {
+export function Masthead({ me, onLogout, onPickGuild }: { me: Me | null; onLogout: () => void; onPickGuild: () => void }) {
+  const guild = guildOf(me?.guild?.current);
+  const canSwitch = (me?.guild?.choices.length || 0) > 1;
   return (
     <header className="masthead">
       <div className="masthead__inner">
@@ -30,6 +32,14 @@ export function Masthead({ me, onLogout }: { me: Me | null; onLogout: () => void
             <span className="whoami">
               {safeImg(me.user.avatar) && <img src={safeImg(me.user.avatar)} alt="" />}
               {me.user.name}
+              {guild &&
+                (canSwitch ? (
+                  <button className="whoami__guild" onClick={onPickGuild} title={`代表${guild.label}（點一下切換）`} aria-label={`代表${guild.label}，切換代表公會`}>
+                    <img src={guild.icon} alt="" />
+                  </button>
+                ) : (
+                  <img className="whoami__guild" src={guild.icon} alt={guild.label} title={guild.label} />
+                ))}
             </span>
             <button className="navlink" onClick={onLogout}>
               登出

@@ -3,7 +3,7 @@ import type { Ctx, SessionUser } from './context.ts';
 import { liveRoles } from './auth.ts';
 import { bumpStmt, logStmtIf, mapPublicLog, publicLog, publicLogStmts } from './log.ts';
 import {
-  type DrawRow, type EventRow, adminsStmt, canSeeEvent, drawQuota, eventStatus, guildTagOf, hasEventRole, hasEventRoleLive, listEventAdmins,
+  type DrawRow, type EventRow, adminsStmt, canSeeEvent, drawQuota, eventStatus, guildChoices, guildTagOf, hasEventRole, hasEventRoleLive, listEventAdmins,
   mapAdmins, mapPrizes, parseRoles, prizeSummary, prizeSummaryStmt, publicEvent, serializeDraw, statusMessage,
 } from './models.ts';
 import { REQ_ID_RE, err, iso, random52, uuid } from './util.ts';
@@ -270,8 +270,11 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
     // 2. 依第 1 句的標記寫入抽獎紀錄；第 1 句沒扣到就什麼都不寫
     db.prepare(
       `INSERT INTO draws (id, space_id, event_id, time, discord_id, name, prize_id, tier, prize_name, req_id, guild_tag)
-       SELECT ?3, ?5, event_id, ?6, ?2, ?8, id, tier, name, ?7, ?9 FROM prizes WHERE event_id = ?1 AND last_draw_id = ?3`,
-    ).bind(ev.id, user.id, drawId, null, sp, ctx.now, reqId, user.name, guildTagOf(ctx, roles)),
+       SELECT ?3, ?5, event_id, ?6, ?2, ?8, id, tier, name, ?7,
+         -- 公會標示：自己選的（仍有該身分組才算），否則預設
+         COALESCE((SELECT u.guild_pref FROM users u WHERE u.space_id = ?5 AND u.discord_id = ?2 AND u.guild_pref IN (SELECT value FROM json_each(?10))), ?9)
+       FROM prizes WHERE event_id = ?1 AND last_draw_id = ?3`,
+    ).bind(ev.id, user.id, drawId, null, sp, ctx.now, reqId, user.name, guildTagOf(ctx, roles), JSON.stringify(guildChoices(ctx, roles))),
     // 3. 紀錄（只有真的抽到才寫）
     db.prepare(
       `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public)

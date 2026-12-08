@@ -214,6 +214,12 @@ export async function listUsers(ctx: Ctx) {
 }
 
 /** 抽獎者當下的公會代號（依空間設定的「身分組 → 公會」對應；沒有就空字串） */
+/** 這個人有的公會（依設定順序；多於一個時讓他自己選代表哪個） */
+export function guildChoices(ctx: Ctx, roles: string[]): string[] {
+  return (ctx.space.config.guildTags || []).filter((g) => roles.includes(g.roleId)).map((g) => g.key);
+}
+
+/** 沒選過（或選的公會已不在身分組裡）時的預設：設定順序的第一個 */
 export function guildTagOf(ctx: Ctx, roles: string[]): string {
   for (const g of ctx.space.config.guildTags || []) if (roles.includes(g.roleId)) return g.key;
   return '';

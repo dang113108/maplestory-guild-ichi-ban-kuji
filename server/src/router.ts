@@ -4,20 +4,46 @@ import * as A from './admin.ts';
 import { canCreateEvents, canManageSessions, currentUser, isOwner, liveRoles, logout, requireCreator } from './auth.ts';
 import * as E from './events.ts';
 import { noteBusy } from './log.ts';
+import { guildChoices, guildTagOf } from './models.ts';
 import { ApiError, err } from './util.ts';
 
 type P = Record<string, unknown>;
+
+/** 公會標示：有的公會、目前代表哪個、是否自己選過（多個公會的人沒選過時，前端會請他選） */
+async function guildInfo(ctx: Ctx, user: SessionUser, roles: string[]) {
+  const choices = guildChoices(ctx, roles);
+  if (!choices.length) return {};
+  const row = await ctx.db.prepare('SELECT guild_pref FROM users WHERE space_id = ? AND discord_id = ?').bind(ctx.space.id, user.id).first<{ guild_pref: string }>();
+  const pref = row?.guild_pref || '';
+  const chosen = choices.includes(pref);
+  return { guild: { choices, current: chosen ? pref : guildTagOf(ctx, roles), chosen } };
+}
+
+async function chooseGuild(ctx: Ctx, user: SessionUser, keyIn: unknown) {
+  const key = String(keyIn || '');
+  let roles = user.roles;
+  try {
+    roles = await liveRoles(ctx, user, 'me');
+  } catch (e) {
+    if ((e as ApiError).code !== 'BUSY') throw e;
+  }
+  if (!guildChoices(ctx, roles).includes(key)) throw err('BAD_REQUEST', '你沒有這個公會的身分組');
+  await ctx.db.prepare('UPDATE users SET guild_pref = ? WHERE space_id = ? AND discord_id = ?').bind(key, ctx.space.id, user.id).run();
+  return guildInfo(ctx, user, roles);
+}
 
 export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): Promise<unknown> {
   switch (action) {
     case 'me': {
       // 開頁時順便確認身分組（超過一段時間沒確認才問 Discord），之後抽獎就不必再問
+      let roles = user.roles;
       try {
-        await liveRoles(ctx, user, 'me');
+        roles = await liveRoles(ctx, user, 'me');
       } catch (e) {
         if ((e as ApiError).code !== 'BUSY') throw e;
       }
       return {
+        ...(await guildInfo(ctx, user, roles)),
         user: { id: user.id, name: user.name, avatar: user.avatar },
         isOwner: isOwner(ctx, user),
         canManageSessions: await canManageSessions(ctx, user),
@@ -25,6 +51,7 @@ export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): 
         uploadEnabled: A.uploadConfigured(ctx),
       };
     }
+    case 'guild.choose': return chooseGuild(ctx, user, p.key);
     case 'upload.ticket': return A.uploadTicket(ctx, user, p.eventId ? String(p.eventId) : '', p.kind);
     case 'logout': return logout(ctx, user);
 

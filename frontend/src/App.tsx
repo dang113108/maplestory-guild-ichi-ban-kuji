@@ -2,7 +2,8 @@ import { setCurrentMe } from './lib/session';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, getToken, handleOAuthCallback, logoutRemote, onRetryWaiting, setAuthLostHandler } from './api/client';
 import type { Me } from './types';
-import { SPACE } from './space';
+import { guildOf, SPACE } from './space';
+import { GuildPicker } from './ui/GuildPicker';
 import { AppUIProvider, useUI } from './ui/AppUI';
 import { Masthead } from './pages/Masthead';
 import { LoginPage } from './pages/LoginPage';
@@ -25,7 +26,7 @@ export function App() {
 }
 
 function Shell() {
-  const { route } = useUI();
+  const { route, toast, showError } = useUI();
   const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
 
   useEffect(() => {
@@ -52,6 +53,23 @@ function Shell() {
 
   const me = boot.kind === 'ready' ? boot.me : null;
 
+  // 多個公會的人：還沒選過就請他選一次（按「先不選」後這次開啟網站不再問）
+  const [pickGuild, setPickGuild] = useState(false);
+  const multiGuild = !!me?.guild && me.guild.choices.length > 1;
+  useEffect(() => {
+    if (multiGuild && !me!.guild!.chosen && !sessionStorage.getItem('kuji_guild_skip')) setPickGuild(true);
+  }, [multiGuild, me]);
+  const choose = async (key: string) => {
+    try {
+      const r = await api<Pick<Me, 'guild'>>('guild.choose', { key });
+      setBoot((b) => (b.kind === 'ready' ? { kind: 'ready', me: { ...b.me, guild: r.guild } } : b));
+      setPickGuild(false);
+      toast(`之後的抽獎會代表${guildOf(key)?.label || '這個公會'}`);
+    } catch (e) {
+      showError(e);
+    }
+  };
+
   return (
     <>
       <Masthead
@@ -60,7 +78,18 @@ function Shell() {
           logoutRemote();
           setBoot({ kind: 'login' });
         }}
+        onPickGuild={() => setPickGuild(true)}
       />
+      {pickGuild && me?.guild && (
+        <GuildPicker
+          info={me.guild}
+          onPick={choose}
+          onClose={() => {
+            sessionStorage.setItem('kuji_guild_skip', '1');
+            setPickGuild(false);
+          }}
+        />
+      )}
       <main className="main">
         {boot.kind === 'loading' && <Loading />}
         {boot.kind === 'login' && <LoginPage message={boot.message} />}
