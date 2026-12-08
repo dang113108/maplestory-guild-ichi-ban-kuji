@@ -7,15 +7,29 @@ import { Panel, SaveBar, useDraft } from '../admin/kit';
 import { EventFields, type EventForm } from '../admin/EventFields';
 import { RolePicker } from '../admin/RolePicker';
 import { VisibilityCheck } from '../admin/sections/Access';
-import { fromLocalInput } from '../lib/format';
+import { fromLocalInput, toLocalInput } from '../lib/format';
 
 type Form = EventForm & { roles: Role[]; showToAll: boolean; openNow: boolean };
-const EMPTY: Form = { name: '', coverUrl: '', startAt: '', endAt: '', description: '', roles: [], showToAll: false, openNow: false };
+/** 預設：現在開始，下個月同一時間結束（1/31 → 2/28 這種取當月最後一天） */
+function initialForm(): Form {
+  const now = new Date();
+  now.setSeconds(0, 0);
+  const end = new Date(now);
+  end.setDate(1);
+  end.setMonth(end.getMonth() + 1);
+  end.setDate(Math.min(now.getDate(), new Date(end.getFullYear(), end.getMonth() + 1, 0).getDate()));
+  return {
+    name: '', coverUrl: '', description: '', roles: [], showToAll: false, openNow: false,
+    startAt: toLocalInput(now.toISOString()),
+    endAt: toLocalInput(end.toISOString()),
+  };
+}
 
 /** 建立活動：基本資料、身分組、開放方式一次設定好 */
 export function CreateEventPage() {
   const { toast, clearDirty } = useUI();
-  const { draft, patch, isDirty, reset } = useDraft(EMPTY, 'create', '建立活動');
+  const [initial] = useState(initialForm);
+  const { draft, patch, isDirty, reset } = useDraft(initial, 'create', '建立活動');
   const [guildRoles, setGuildRoles] = useState<GuildRole[] | null | undefined>(undefined);
   const [savedRoles, setSavedRoles] = useState<Role[]>([]);
   const [busy, run] = useBusy();
