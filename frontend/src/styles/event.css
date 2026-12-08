@@ -671,6 +671,53 @@
 .prize--second .prize__name {
   font-size: 16px;
 }
+/* 款式：一排小縮圖，角落是剩幾個；抽完的變灰 */
+.prize__variants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.prize__variants li {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+}
+.prize--hero .prize__variants li,
+.prize--second .prize__variants li {
+  width: 40px;
+  height: 40px;
+}
+.prize__variants img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.prize__variants b {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 15px;
+  padding: 0 3px;
+  font: 700 10px/14px var(--sans, sans-serif);
+  text-align: center;
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 8px;
+  pointer-events: none;
+}
+.prize__variants li.is-out img {
+  filter: grayscale(1);
+  opacity: 0.35;
+}
+.prize__variants li.is-out b {
+  background: var(--ink-3);
+}
 .prize__meta {
   margin-top: auto;
   display: flex;
@@ -1442,6 +1489,16 @@
   font-size: 46px;
   color: #fff8ec;
   box-shadow: 3px 3px 0 var(--ink);
+}
+/* 有款式的獎：撕開後顯示抽到的那一款 */
+.reveal__variant {
+  flex: none;
+  width: 84px;
+  height: 84px;
+  margin-left: auto;
+  object-fit: contain;
+  border: 2px solid var(--ink);
+  background: var(--paper-2);
 }
 .reveal__text {
   display: flex;

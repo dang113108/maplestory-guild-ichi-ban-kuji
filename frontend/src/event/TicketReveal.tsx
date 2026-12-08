@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react';
 import type { Draw } from '../types';
-import { fmtTime, tierColor, tierMark } from '../lib/format';
+import { fmtTime, safeImg, tierColor, tierMark } from '../lib/format';
 import { BCAST_MSG_LINES, normalizeMsg, wrapMsg } from '../lib/bcastText';
 import { BcastLine } from './BcastLine';
 
@@ -9,7 +9,7 @@ import { BcastLine } from './BcastLine';
 /* 開籤：把封條往左撕開，露出賞別。                                        */
 /* ------------------------------------------------------------------ */
 
-// 開籤時不顯示獎品圖片（只顯示賞別與名稱）；imageUrl 保留在型別中以便日後恢復
+// 開籤時不顯示獎品圖片（只顯示賞別與名稱）；有款式的獎項例外：顯示抽到的那一款（draw.imageUrl）
 /** big：抽到 1 獎、second：抽到 2 獎，撕開後才有特效（撕開前不會有任何差別，避免提前洩漏） */
 export function TicketReveal({
   draw,
@@ -108,6 +108,7 @@ export function TicketReveal({
               <span className="reveal__prize">{draw.prizeName}</span>
               <span className="reveal__time">{fmtTime(draw.time)}</span>
             </div>
+            {safeImg(draw.imageUrl) && <img className="reveal__variant" src={safeImg(draw.imageUrl)} alt="抽到的款式" />}
           </motion.div>
 
           {/* 上層：封條 */}

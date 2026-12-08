@@ -911,6 +911,22 @@
 }
 
 /* 抽獎紀錄：抽完留言 */
+/* 抽到的款式（發獎用） */
+.draw-variant {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.draw-variant img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+}
 .draw-msg {
   display: flex;
   align-items: center;
@@ -922,4 +938,76 @@
 .draw-msg span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* 獎品款式 */
+.prize-row__variants {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  vertical-align: 1px;
+}
+.variant-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.variant-row {
+  display: grid;
+  grid-template-columns: auto 44px 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.variant-row__no {
+  font-weight: 900;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.variant-row__thumb {
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--ink);
+  background: var(--paper-2);
+}
+.variant-row__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.variant-row__img {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.variant-row__img input {
+  min-width: 0;
+  flex: 1;
+}
+.variant-row__num {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.variant-row__num input {
+  width: 64px;
+}
+@media (max-width: 560px) {
+  .variant-row {
+    grid-template-columns: auto 44px 1fr;
+  }
+  .variant-row__num,
+  .variant-row > .btn {
+    grid-column: 3;
+  }
 }

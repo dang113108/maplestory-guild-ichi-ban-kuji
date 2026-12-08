@@ -68,7 +68,17 @@ export interface Prize {
   name: string;
   remaining: number;
   total: number;
+  /** 封面（獎池顯示）；有款式但沒封面時用第 1 款 */
   imageUrl: string;
+  /** 款式：抽到這個獎項時依各款剩餘數量隨機給一款（舊後端沒有這欄） */
+  variants?: PrizeVariant[];
+}
+
+export interface PrizeVariant {
+  id: string;
+  imageUrl: string;
+  remaining: number;
+  total: number;
 }
 
 export interface Draw {
@@ -84,6 +94,10 @@ export interface Draw {
   message?: string;
   /** 抽獎當下所屬公會代號（聯盟空間才有） */
   guild?: string;
+  /** 抽到的款式（有款式的獎項才有） */
+  variantId?: string;
+  /** 抽到那一款的圖 */
+  imageUrl?: string;
 }
 
 export interface LogItem {

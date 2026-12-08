@@ -80,18 +80,64 @@ function listEventAdmins_(eventId) {
     }));
 }
 
-function prizeSummary_(eventId) {
-  var drawnCount = {};
-  readRows_(SHEETS.DRAWS).forEach(function (d) {
-    if (d.eventId === eventId) drawnCount[d.prizeId] = (drawnCount[d.prizeId] || 0) + 1;
+/* ---------------- 獎項款式（一個獎項多張圖，抽到時隨機給一款；規格見 design/prize-variants.md） ---------------- */
+
+/** 款式：[{ id, imageUrl, remaining }]；格式不對的略過 */
+function parseVariants_(json) {
+  var arr;
+  try { arr = JSON.parse(json || '[]'); } catch (e) { return []; }
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter(function (v) { return v && typeof v.id === 'string' && /^https:\/\/[^\s"'<>\\]+$/i.test(String(v.imageUrl || '')); })
+    .map(function (v) { return { id: v.id, imageUrl: String(v.imageUrl), remaining: Math.max(0, Math.floor(Number(v.remaining)) || 0) }; });
+}
+
+/** 依剩餘數量加權挑一款（都沒剩回傳 -1） */
+function pickVariant_(variants) {
+  var pool = 0;
+  variants.forEach(function (v) { pool += v.remaining; });
+  if (pool <= 0) return -1;
+  var t = secureRandomInt_(pool);
+  for (var i = 0; i < variants.length; i++) {
+    t -= variants[i].remaining;
+    if (t < 0) return i;
+  }
+  return -1;
+}
+
+/** 已抽數：{ byPrize: {prizeId: n}, byVariant: {variantId: n} } */
+function drawnCounts_(drawRows, eventId) {
+  var out = { byPrize: {}, byVariant: {} };
+  drawRows.forEach(function (d) {
+    if (d.eventId !== eventId) return;
+    out.byPrize[d.prizeId] = (out.byPrize[d.prizeId] || 0) + 1;
+    if (d.variantId) out.byVariant[d.variantId] = (out.byVariant[d.variantId] || 0) + 1;
   });
+  return out;
+}
+
+/** 回傳給前端的獎項（remaining / variants 可用鎖內剛算好的值覆蓋） */
+function prizeView_(p, counts, remaining, variants) {
+  var rem = remaining !== undefined ? remaining : Math.max(0, Number(p.remaining) || 0);
+  var vs = variants || parseVariants_(p.variants);
+  return {
+    id: p.id,
+    tier: p.tier,
+    name: p.name,
+    remaining: rem,
+    total: rem + (counts.byPrize[p.id] || 0),
+    imageUrl: p.imageUrl || '',
+    variants: vs.map(function (v) {
+      return { id: v.id, imageUrl: v.imageUrl, remaining: v.remaining, total: v.remaining + (counts.byVariant[v.id] || 0) };
+    }),
+  };
+}
+
+function prizeSummary_(eventId) {
+  var counts = drawnCounts_(readRows_(SHEETS.DRAWS), eventId);
   return readRows_(SHEETS.PRIZES)
     .filter(function (p) { return p.eventId === eventId; })
-    .map(function (p) {
-      var remaining = Number(p.remaining) || 0;
-      var drawn = drawnCount[p.id] || 0;
-      return { id: p.id, tier: p.tier, name: p.name, remaining: remaining, total: remaining + drawn, imageUrl: p.imageUrl || '' };
-    });
+    .map(function (p) { return prizeView_(p, counts); });
 }
 
 function serializeDraw_(d) {
@@ -105,6 +151,8 @@ function serializeDraw_(d) {
     tier: d.tier,
     prizeName: d.prizeName,
     message: d.message || '',
+    variantId: d.variantId || '',
+    imageUrl: d.variantImg || '', // 抽到的那一款（有款式才有）
   };
 }
 

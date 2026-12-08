@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AnimatePresence, motion } from 'motion/react';
 import { api, ApiError } from '../api/client';
 import type { Draw, DrawResult, EventDetail, Me, Prize } from '../types';
-import { fmtTime, safeImg, STATUS_LABEL, tierColor, tierMark } from '../lib/format';
+import { fmtTime, prizeCover, safeImg, STATUS_LABEL, tierColor, tierMark } from '../lib/format';
 import { useUI } from '../ui/AppUI';
 import { PermTag, StatusStamp } from '../ui/controls';
 import { Loading } from '../App';
@@ -139,7 +139,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     if (!r || !d) return;
     setFresh(r.draw.time);
     const drawsLeft = r.drawsLeft ?? 0;
-    setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}), ...(r.draw.guild ? { guild: r.draw.guild } : {}) }, ...d.publicDraws] });
+    setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}), ...(r.draw.guild ? { guild: r.draw.guild } : {}), ...(r.draw.imageUrl ? { imageUrl: r.draw.imageUrl } : {}) }, ...d.publicDraws] });
     // 再抽一張：留在籤箱（確保籤箱在畫面內）；否則捲到中獎牆看結果
     setTimeout(() => document.querySelector(again ? '.event-stage' : '.board')?.scrollIntoView({ behavior: 'smooth', block: again ? 'center' : 'start' }), 120);
     api<EventDetail>('event.get', { eventId })
@@ -156,7 +156,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   const myDraws = asMember ? [] : myDrawsOf(d);
   const myDraw = myDraws[0] || null; // 最新一張
   const myIdx = myDraw ? d.prizes.findIndex((p) => p.id === myDraw.prizeId) : -1;
-  const myImg = myIdx >= 0 ? d.prizes[myIdx].imageUrl : '';
+  // 有款式：顯示抽到的那一款；否則顯示獎項圖
+  const myImg = myDraw?.imageUrl || (myIdx >= 0 ? prizeCover(d.prizes[myIdx]) : '');
   const cover = safeImg(ev.coverUrl);
   const quota = asMember ? ev.drawsPerUser ?? 1 : quotaOf(d);
   const drawsLeft = asMember ? quota : drawsLeftOf(d);

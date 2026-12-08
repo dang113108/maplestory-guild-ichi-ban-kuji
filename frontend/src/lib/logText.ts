@@ -111,10 +111,12 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
       return `${d.targetName || names.join('、')}，共 ${list.length} 個登入`;
     }
     case 'prize.create':
-      return `${p(d)} ×${d.remaining}`;
+      return `${p(d)} ×${d.remaining}` + (d.variants?.length ? `（${d.variants.length} 款：${variantCounts(d.variants)}）` : '');
     case 'prize.update': {
       let s = p(d.before);
-      if (d.before && d.after && d.before.remaining !== d.after.remaining) s += `，數量 ${d.before.remaining} → ${d.after.remaining}`;
+      const vb = variantCounts(d.before?.variants), va = variantCounts(d.after?.variants);
+      if (vb !== va) s += `，款式數量 ${vb || '無'} → ${va || '無'}`;
+      else if (d.before && d.after && String(d.before.remaining) !== String(d.after.remaining)) s += `，數量 ${d.before.remaining} → ${d.after.remaining}`;
       if (d.before && d.after && (d.before.tier !== d.after.tier || d.before.name !== d.after.name)) s += `，改名為 ${p(d.after)}`;
       return s;
     }
@@ -146,6 +148,11 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
   }
 }
 
+/** 款式數量：「3+2+1」 */
+function variantCounts(vs: unknown): string {
+  return Array.isArray(vs) ? vs.map((v: { remaining?: unknown }) => Number(v?.remaining) || 0).join('+') : '';
+}
+
 export function prettyJson(s: string): string {
   try {
     return JSON.stringify(JSON.parse(s), null, 2);
@@ -173,7 +180,7 @@ export function logLevel(l: LogItem): LogLevel {
         const d = JSON.parse(l.detail || '{}');
         const a = d.before || {};
         const b = d.after || {};
-        return String(a.remaining) !== String(b.remaining) || a.tier !== b.tier || a.name !== b.name ? 'high' : 'mid';
+        return String(a.remaining) !== String(b.remaining) || variantCounts(a.variants) !== variantCounts(b.variants) || a.tier !== b.tier || a.name !== b.name ? 'high' : 'mid';
       } catch {
         return 'high';
       }

@@ -1,6 +1,6 @@
 import type { SectionProps } from '../ManagePage';
 import { Panel } from '../kit';
-import { fmtTime } from '../../lib/format';
+import { fmtTime, safeImg } from '../../lib/format';
 import { GuildName } from '../../ui/GuildName';
 import { AsyncButton } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
@@ -9,6 +9,9 @@ export function DrawsSection({ data, me, call }: SectionProps) {
   const { ask, askText } = useUI();
   const canEdit = data.perms.prize;
   const myId = me.user.id;
+  // 款式編號：發獎時知道要給哪一款
+  const variantNo = new Map<string, number>();
+  for (const p of data.prizes) (p.variants || []).forEach((v, k) => variantNo.set(v.id, k + 1));
 
   return (
     <Panel
@@ -62,6 +65,12 @@ export function DrawsSection({ data, me, call }: SectionProps) {
                 </td>
                 <td>
                   <b>{r.tier}</b> {r.prizeName}
+                  {safeImg(r.imageUrl) && (
+                    <span className="draw-variant">
+                      <img src={safeImg(r.imageUrl)} alt="" loading="lazy" />
+                      {r.variantId && variantNo.has(r.variantId) ? `第 ${variantNo.get(r.variantId)} 款` : '款式已刪除'}
+                    </span>
+                  )}
                   {/* 抽完時的留言（特效廣播）；不當內容可以刪掉 */}
                   {r.message && (
                     <div className="draw-msg">

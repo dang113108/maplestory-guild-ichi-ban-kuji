@@ -40,6 +40,11 @@ export function safeImg(url?: string): string {
   return /^https:\/\/[^\s"'<>\\]+$/i.test(url || '') ? (url as string) : '';
 }
 
+/** 獎項封面：沒設封面但有款式時，用第 1 款的圖 */
+export function prizeCover(p: { imageUrl?: string; variants?: { imageUrl: string }[] }): string {
+  return safeImg(p.imageUrl) || safeImg(p.variants?.[0]?.imageUrl);
+}
+
 /** 字串雜湊 → 0~1，用來讓中獎牆的歪斜角度每次都一樣 */
 export function hash01(s: string): number {
   let h = 2166136261;

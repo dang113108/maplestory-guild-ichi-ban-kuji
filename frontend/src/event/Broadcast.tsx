@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { Draw, Prize } from '../types';
-import { safeImg, tierColor, tierMark } from '../lib/format';
+import { prizeCover, safeImg, tierColor, tierMark } from '../lib/format';
 import { fitName, wrapMsg } from '../lib/bcastText';
 import { findPanel, type Panel } from '../lib/bcastPanel';
 import { BcastLine } from './BcastLine';
@@ -94,7 +94,8 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
   if (img && !got) return null;
   const info = got && got !== 'fail' ? got : undefined;
   const lines = wrapMsg(m.message || '').slice(0, 3);
-  const prizeImg = idx >= 0 ? safeImg(prizes[idx].imageUrl) : '';
+  // 有款式：用抽到的那一款
+  const prizeImg = safeImg(m.imageUrl) || (idx >= 0 ? prizeCover(prizes[idx]) : '');
   const close = (
     <button
       type="button"

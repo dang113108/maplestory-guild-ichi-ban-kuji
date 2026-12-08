@@ -125,6 +125,7 @@ function eventPublicData_(eventId) {
     (byUser[d.discordId] = byUser[d.discordId] || []).push(serializeDraw_(d));
     var pd = { time: iso_(d.time), name: d.name, tier: d.tier, prizeName: d.prizeName };
     if (d.message) pd.message = d.message; // 抽完時留的話（特效廣播）
+    if (d.variantImg) pd.imageUrl = d.variantImg; // 抽到的款式
     publicDraws.push(pd);
   });
   var data = {
@@ -233,8 +234,18 @@ function drawEvent_(user, eventId, reqId) {
       if (ticket < 0) { picked = prizes[i]; break; }
     }
 
+    // 有款式：再依各款剩餘數量挑一款（兩段加權 = 整個籤池均勻抽一張）
+    var variants = parseVariants_(picked.variants);
+    var vi = variants.length ? pickVariant_(variants) : -1;
+    if (variants.length && vi < 0) throw apiError_('BUSY', '獎品資料不一致，請管理員重新儲存這個獎項'); // 獎項有剩但各款都沒剩
     var newRemaining = Number(picked.remaining) - 1;
-    setCell_(SHEETS.PRIZES, picked._row, 'remaining', newRemaining);
+    if (vi >= 0) {
+      variants[vi].remaining -= 1;
+      setCells_(SHEETS.PRIZES, picked._row, { remaining: newRemaining, variants: JSON.stringify(variants) });
+    } else {
+      setCell_(SHEETS.PRIZES, picked._row, 'remaining', newRemaining);
+    }
+    var variant = vi >= 0 ? variants[vi] : null;
     var record = {
       id: Utilities.getUuid(),
       eventId: fresh.id,
@@ -245,25 +256,28 @@ function drawEvent_(user, eventId, reqId) {
       tier: picked.tier,
       prizeName: picked.name,
       reqId: reqId,
+      variantId: variant ? variant.id : '',
+      variantImg: variant ? variant.imageUrl : '',
     };
     appendObject_(SHEETS.DRAWS, record);
-    log_(user, fresh.id, 'draw', { drawId: record.id, prizeId: picked.id, tier: picked.tier, prizeName: picked.name, poolBefore: pool, nth: usedNow + 1, quota: quota });
+    var logged = { drawId: record.id, prizeId: picked.id, tier: picked.tier, prizeName: picked.name, poolBefore: pool, nth: usedNow + 1, quota: quota };
+    if (variant) { logged.variantId = variant.id; logged.variantImg = variant.imageUrl; }
+    log_(user, fresh.id, 'draw', logged);
     // 重抽：這一抽用的是「被刪掉的紀錄退回來的次數」（已抽 + 被刪 ≥ 可抽次數）
     if (deletes > 0 && usedNow + deletes >= quota) {
       log_(user, fresh.id, 'draw.redo', { name: user.name, tier: picked.tier, prizeName: picked.name, times: deletes });
     }
 
     // 用鎖內已讀到的資料算回傳值（剛寫入的這一筆自己加上，不再重讀整張表）
-    var drawn = {};
-    drawRows.forEach(function (d) { if (d.eventId === fresh.id) drawn[d.prizeId] = (drawn[d.prizeId] || 0) + 1; });
-    drawn[picked.id] = (drawn[picked.id] || 0) + 1;
+    var counts = drawnCounts_(drawRows, fresh.id);
+    counts.byPrize[picked.id] = (counts.byPrize[picked.id] || 0) + 1;
+    if (variant) counts.byVariant[variant.id] = (counts.byVariant[variant.id] || 0) + 1;
     return {
       draw: serializeDraw_(record),
-      imageUrl: picked.imageUrl || '',
+      imageUrl: variant ? variant.imageUrl : picked.imageUrl || '',
       drawsLeft: Math.max(0, quota - usedNow - 1),
       prizes: prizes.map(function (p) {
-        var rem = p === picked ? newRemaining : Math.max(0, Number(p.remaining) || 0);
-        return { id: p.id, tier: p.tier, name: p.name, remaining: rem, total: rem + (drawn[p.id] || 0), imageUrl: p.imageUrl || '' };
+        return p === picked ? prizeView_(p, counts, newRemaining, variants) : prizeView_(p, counts);
       }),
     };
   }, '抽獎人數眾多，排隊中');
@@ -342,7 +356,7 @@ function drawResult_(row, eventId) {
   var p = prizes.filter(function (x) { return x.id === row.prizeId; })[0];
   return {
     draw: serializeDraw_(row),
-    imageUrl: p ? p.imageUrl : '',
+    imageUrl: row.variantImg || (p ? p.imageUrl : ''),
     drawsLeft: Math.max(0, drawQuota_(ev, row.discordId) - countMyDraws_(readRows_(SHEETS.DRAWS), eventId, row.discordId)),
     prizes: prizes,
   };

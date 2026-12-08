@@ -1,5 +1,5 @@
 import type { Prize } from '../types';
-import { safeImg, tierColor, tierMark } from '../lib/format';
+import { prizeCover, safeImg, tierColor, tierMark } from '../lib/format';
 import { ZoomImg } from '../ui/ZoomImg';
 import { SPACE } from '../space';
 
@@ -12,7 +12,8 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
   const top = prizes.length > 2 ? 2 : 1;
 
   const card = (p: Prize, i: number) => {
-    const img = safeImg(p.imageUrl);
+    const img = prizeCover(p);
+    const variants = (p.variants || []).filter((v) => safeImg(v.imageUrl));
     const pct = left > 0 ? (p.remaining / left) * 100 : 0;
     const soldOut = p.remaining <= 0;
     const rank = i === 0 ? 'prize--hero' : i === 1 && top === 2 ? 'prize--second' : '';
@@ -26,6 +27,17 @@ export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: {
         <div className="prize__body">
           <span className="prize__tier">{p.tier}</span>
           <span className="prize__name">{p.name}</span>
+          {/* 款式：抽到這個獎時隨機給其中一款；角落是每款還剩幾個 */}
+          {variants.length > 0 && (
+            <ul className="prize__variants" aria-label={`全 ${variants.length} 款，隨機給一款`}>
+              {variants.map((v, k) => (
+                <li key={v.id} className={v.remaining > 0 ? '' : 'is-out'} title={`第 ${k + 1} 款：剩 ${v.remaining} / ${v.total}`}>
+                  <ZoomImg src={safeImg(v.imageUrl)} alt={`第 ${k + 1} 款`} loading="lazy" />
+                  <b>{v.remaining}</b>
+                </li>
+              ))}
+            </ul>
+          )}
           {/* 頭獎：剩餘張數放大放中間（大家最在意還剩幾張） */}
           {rank === 'prize--hero' && (
             <span className="prize__left">
