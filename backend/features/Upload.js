@@ -3,7 +3,7 @@
 /* Worker 只認票、不碰登入；票用 UPLOAD_SECRET（指令碼屬性，與 Worker 的 secret 相同）簽章。 */
 /* ------------------------------------------------------------------ */
 
-var UPLOAD_KINDS = ['cover', 'prize', 'boxNet', 'ticket', 'seal', 'posterHead', 'boardBg'];
+var UPLOAD_KINDS = ['cover', 'prize', 'boxNet', 'ticket', 'seal', 'posterHead', 'stageBg', 'boardBg'];
 var UPLOAD_TICKET_SEC = 600;
 
 function uploadConfigured_() {
