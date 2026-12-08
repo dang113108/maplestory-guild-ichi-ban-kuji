@@ -28,10 +28,7 @@ export default {
     if (url.pathname === '/upload') {
       if (req.method === 'OPTIONS') return new Response(null, { status: allowed.includes(origin) ? 204 : 403, headers: cors });
       if (req.method !== 'POST') return json({ error: '方法不支援' }, 405, cors);
-      if (!allowed.includes(origin)) {
-        console.warn('upload origin rejected:', JSON.stringify(origin));
-        return json({ error: '來源不允許' }, 403, cors);
-      }
+      if (!allowed.includes(origin)) return json({ error: '來源不允許' }, 403, cors);
       try {
         return json(await upload(req, env), 200, cors);
       } catch (e) {
@@ -60,7 +57,7 @@ function json(body, status, headers) {
 /* ---------------- 上傳 ---------------- */
 
 async function upload(req, env) {
-  const ticket = await verifyTicket((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), env.UPLOAD_SECRET);
+  const ticket = await verifyTicket((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), String(env.UPLOAD_SECRET || '').trim());
 
   const type = (req.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
   const ext = TYPES[type];

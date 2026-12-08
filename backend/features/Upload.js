@@ -7,7 +7,7 @@ var UPLOAD_KINDS = ['cover', 'prize', 'boxNet', 'ticket', 'seal', 'posterHead', 
 var UPLOAD_TICKET_SEC = 600;
 
 function uploadConfigured_() {
-  return !!(CONFIG.UPLOAD_URL && PropertiesService.getScriptProperties().getProperty('UPLOAD_SECRET'));
+  return !!(CONFIG.UPLOAD_URL && uploadSecret_());
 }
 
 /** eventId 空白代表「建立新活動時的封面」，只有擁有者可以 */
@@ -26,7 +26,7 @@ function uploadTicket_(user, eventId, kind) {
     n: Utilities.getUuid(),
   };
   var body = b64url_(Utilities.base64EncodeWebSafe(JSON.stringify(payload), Utilities.Charset.UTF_8));
-  var secret = PropertiesService.getScriptProperties().getProperty('UPLOAD_SECRET');
+  var secret = uploadSecret_();
   var sig = b64url_(Utilities.computeHmacSha256Signature(body, secret));
   return { ticket: body + '.' + sig, uploadUrl: CONFIG.UPLOAD_URL };
 }
@@ -34,4 +34,9 @@ function uploadTicket_(user, eventId, kind) {
 /** 不帶 = 的 base64url（可傳 bytes 或已編碼字串），Worker 端用同樣格式比對 */
 function b64url_(s) {
   return (typeof s === 'string' ? s : Utilities.base64EncodeWebSafe(s)).replace(/=+$/, '');
+}
+
+/** 去掉頭尾空白與換行（貼上時常多帶，兩邊必須完全相同） */
+function uploadSecret_() {
+  return String(PropertiesService.getScriptProperties().getProperty('UPLOAD_SECRET') || '').trim();
 }
