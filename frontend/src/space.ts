@@ -1,7 +1,7 @@
 /*
  * 空間（品牌）設定。
  *  - 原本的 GAS 版（建置到 docs/）：沒有注入，一律是貓尾草，畫面和以前完全一樣。
- *  - 新後端版（vite build --mode app）：Worker 回傳 HTML 時注入 window.__SPACE__，只含目前空間的公開設定。
+ *  - 新後端版（vite build --mode app）：Worker 回傳 HTML 時注入 <script type="application/json" id="kuji-space">，只含目前空間的公開設定。
  */
 
 /** 新後端版（同網域 /api、cookie 登入）；原本的 GAS 版為 false */
