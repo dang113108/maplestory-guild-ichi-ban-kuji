@@ -24,7 +24,11 @@ const draws: any[] = Array.from({ length: 11 }, (_, i) => ({
   prizeName: prizes[i % 5].name,
 }));
 let theme: Record<string, string> = {};
-let myDraw: any = null;
+let myDraws: any[] = []; // 新的在前
+let perUser = 3;
+let extra: Record<string, { n: number; name: string }> = { '100000000000000002': { n: 2, name: '小楓' } };
+const myQuota = () => Math.max(0, perUser + (extra[ME.id]?.n || 0));
+const myLeft = () => Math.max(0, myQuota() - myDraws.length);
 let closed = false;
 let roles = [{ id: '1579532622378303999', label: '公會成員' }];
 let showToAll = false;
@@ -40,6 +44,7 @@ const event = () => ({
   endAt: iso(now + 7 * 86400_000),
   status: closed ? 'closed' : 'open',
   theme,
+  drawsPerUser: perUser,
 });
 const admins = [
   { discordId: ME.id, name: ME.name, canPrize: true, canAccess: true, isOwner: true },
@@ -55,7 +60,7 @@ const logs = { items: [
   { time: iso(now - 7200_000), actorName: ME.name, action: 'prize.update', detail: JSON.stringify({ before: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 3 }, after: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 2 } }) },
   { time: iso(now - 9000_000), actorName: ME.name, action: 'prize.reorder', detail: JSON.stringify({ after: ['A賞 楓葉金幣大抱枕', 'B賞 菇菇寶貝公仔'] }) }], total: 4, offset: 0, pageSize: 100 };
 
-const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: { prize: true, access: true }, prizes, draws: [...(myDraw ? [myDraw] : []), ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles] });
+const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: { prize: true, access: true }, prizes, draws: [...myDraws, ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles], extraDraws: Object.entries(extra).map(([id, x]) => ({ discordId: id, name: x.name, extra: x.n, used: id === ME.id ? myDraws.length : 0, quota: Math.max(0, perUser + x.n) })) });
 
 export async function mockApi(action: string, p: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 250));
@@ -69,7 +74,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
     }
     case 'events.list':
     {
-      const all = Array.from({ length: 15 }, (_, i) => ({ ...event(), id: i ? 'ev' + (i + 1) : 'ev1', name: i ? `測試活動 ${15 - i}` : event().name, no: 15 - i, canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: i ? null : myDraw && { tier: myDraw.tier, prizeName: myDraw.prizeName } }));
+      const all = Array.from({ length: 15 }, (_, i) => ({ ...event(), id: i ? 'ev' + (i + 1) : 'ev1', name: i ? `測試活動 ${15 - i}` : event().name, no: 15 - i, canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: i || !myDraws.length ? null : { tier: myDraws[myDraws.length - 1].tier, prizeName: myDraws[myDraws.length - 1].prizeName }, myDrawCount: i ? 0 : myDraws.length, drawsLeft: i ? 1 : myLeft() }));
       const pg = Number(p.page) || 0;
       return p.page === undefined ? all : { items: all.slice(pg * 12, pg * 12 + 12), total: all.length, page: pg, pageSize: 12 };
     }
@@ -78,25 +83,39 @@ export async function mockApi(action: string, p: any): Promise<any> {
         event: event(),
         prizes,
         admins,
-        myDraw,
-        canDraw: !myDraw,
+        myDraw: myDraws[0] || null,
+        myDraws: [...myDraws],
+        drawQuota: myQuota(),
+        drawsLeft: myLeft(),
+        canDraw: myLeft() > 0,
         hasRole: true,
         perms: { prize: true, access: true },
         publicLog: logs,
-        publicDraws: [...(myDraw ? [myDraw] : []), ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName })),
+        publicDraws: [...myDraws, ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName })),
       };
     case 'event.draw': {
       await new Promise((r) => setTimeout(r, 700));
       const pool = prizes.flatMap((x) => Array(x.remaining).fill(x));
       const picked = pool[Math.floor(Math.random() * pool.length)];
+      const seen = myDraws.find((x) => x.reqId && x.reqId === p.reqId);
+      if (seen) return { draw: seen, imageUrl: '', prizes, drawsLeft: myLeft() };
+      if (!myLeft()) throw Object.assign(new Error('你的抽獎次數已經用完了'), { code: 'ALREADY_DRAWN' });
       picked.remaining--;
-      myDraw = { id: 'me', eventId: 'ev1', time: iso(Date.now()), discordId: ME.id, name: ME.name, prizeId: picked.id, tier: picked.tier, prizeName: picked.name };
-      return { draw: myDraw, imageUrl: picked.imageUrl, prizes };
+      const dr = { id: 'me' + Date.now(), reqId: p.reqId, eventId: 'ev1', time: iso(Date.now()), discordId: ME.id, name: ME.name, prizeId: picked.id, tier: picked.tier, prizeName: picked.name };
+      myDraws.unshift(dr);
+      return { draw: dr, imageUrl: picked.imageUrl, prizes, drawsLeft: myLeft() };
     }
     case 'event.adminData':
       return adminData();
     case 'event.setTheme':
       theme = Object.fromEntries(Object.entries(p.theme || {}).filter(([, v]) => v)) as Record<string, string>;
+      return adminData();
+    case 'event.setDrawsPerUser':
+      perUser = Number(p.n);
+      return adminData();
+    case 'draws.grant':
+      if (Number(p.n)) extra[p.discordId] = { n: Number(p.n), name: p.name || p.discordId };
+      else delete extra[p.discordId];
       return adminData();
     case 'event.setClosed':
       closed = !!p.closed;
@@ -118,8 +137,8 @@ export async function mockApi(action: string, p: any): Promise<any> {
       prizes.sort((a, b) => p.order.indexOf(a.id) - p.order.indexOf(b.id));
       return adminData();
     case 'draw.delete':
-      logs.items.unshift({ time: iso(Date.now()), actorName: ME.name, action: 'draw.delete', detail: JSON.stringify({ draw: { name: ME.name, tier: myDraw?.tier, prizeName: myDraw?.prizeName }, restocked: p.restock, reason: p.reason, times: 1 }) } as never);
-      if (p.drawId === 'me') myDraw = null;
+      logs.items.unshift({ time: iso(Date.now()), actorName: ME.name, action: 'draw.delete', detail: JSON.stringify({ draw: { name: ME.name }, restocked: p.restock, reason: p.reason, times: 1 }) } as never);
+      myDraws = myDraws.filter((x) => x.id !== p.drawId);
       return adminData();
     case 'prize.save': {
       const x = prizes.find((q) => q.id === p.prizeId);

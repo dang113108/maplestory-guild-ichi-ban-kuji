@@ -21,6 +21,13 @@ function getEventAdminData_(user, eventId) {
     data.logs = readLogs_(function (l) { return l.eventId === ev.id; }, 0);
     data.guildRoles = guildRoles_(); // 沒有設定 Bot 時為 null，前端改用手動輸入身分組 ID
     data.savedRoles = savedRoles_();
+    // 加抽名單：每人加幾抽、已經抽了幾次
+    var used = {};
+    data.draws.forEach(function (d) { used[d.discordId] = (used[d.discordId] || 0) + 1; });
+    var extra = extraDraws_(ev);
+    data.extraDraws = Object.keys(extra).map(function (id) {
+      return { discordId: id, name: userName_(id) || extra[id].name || '', extra: Math.floor(Number(extra[id].n)) || 0, used: used[id] || 0, quota: drawQuota_(ev, id) };
+    });
   }
   return data;
 }
@@ -305,6 +312,40 @@ function setEventRoles_(user, eventId, roles, showToAll) {
     setCells_(SHEETS.EVENTS, ev._row, { allowedRoles: JSON.stringify(clean), showToAll: afterShow });
     rememberRoles_(clean);
     log_(user, ev.id, 'event.setRoles', { before: before, after: clean, showToAll: { before: beforeShow, after: afterShow } });
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
+/* ---------------- 抽數（需要權限管理；都寫進公開紀錄） ---------------- */
+
+/** 每人可抽次數（全體） */
+function setDrawsPerUser_(user, eventId, n) {
+  var v = int_(n, 0, LIMITS.maxDraws, '每人可抽次數');
+  return withLock_(function () {
+    var ev = requirePerm_(user, eventId, 'access').ev;
+    var before = drawsPerUser_(ev);
+    if (before !== v) {
+      setCell_(SHEETS.EVENTS, ev._row, 'drawsPerUser', v);
+      log_(user, ev.id, 'event.setDrawsPerUser', { before: before, after: v });
+    }
+    return getEventAdminData_(user, ev.id);
+  });
+}
+
+/** 設定某人的加抽數（直接設定成 n，0 = 取消；負數 = 比全體少） */
+function grantDraws_(user, eventId, discordId, n, name) {
+  var target = String(discordId || '').trim();
+  if (!DISCORD_ID_RE.test(target)) throw apiError_('BAD_REQUEST', 'Discord user ID 格式不正確');
+  var v = int_(n, -LIMITS.maxDraws, LIMITS.maxDraws, '加抽次數');
+  return withLock_(function () {
+    var ev = requirePerm_(user, eventId, 'access').ev;
+    var map = extraDraws_(ev);
+    var before = map[target] ? Math.floor(Number(map[target].n)) || 0 : 0;
+    var targetName = userName_(target) || clip_(cleanText_(name), LIMITS.name) || (map[target] && map[target].name) || '';
+    if (v === 0) delete map[target];
+    else map[target] = { n: v, name: targetName };
+    setCell_(SHEETS.EVENTS, ev._row, 'extraDraws', JSON.stringify(map));
+    log_(user, ev.id, 'draws.grant', { target: target, targetName: targetName || target, before: before, after: v });
     return getEventAdminData_(user, ev.id);
   });
 }

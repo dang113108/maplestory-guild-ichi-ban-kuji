@@ -29,7 +29,34 @@ function publicEvent_(ev, status) {
     endAt: iso_(ev.endAt),
     status: status,
     theme: parseTheme_(ev.theme),
+    drawsPerUser: drawsPerUser_(ev),
   };
+}
+
+/* ---------------- 抽數 ---------------- */
+
+/** 每人可抽次數（全體）；舊活動沒有這欄 = 1 */
+function drawsPerUser_(ev) {
+  var v = ev.drawsPerUser;
+  if (v === '' || v === null || v === undefined) return 1;
+  var n = Math.floor(Number(v));
+  return isFinite(n) ? Math.max(0, Math.min(LIMITS.maxDraws, n)) : 1;
+}
+
+/** 個人加抽：{ discordId: { n: 加幾抽（可為負）, name } } */
+function extraDraws_(ev) {
+  try {
+    var o = JSON.parse(ev.extraDraws || '{}');
+    return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+/** 這個人在這個活動總共可以抽幾次 */
+function drawQuota_(ev, discordId) {
+  var x = extraDraws_(ev)[discordId];
+  return Math.max(0, drawsPerUser_(ev) + (x ? Math.floor(Number(x.n)) || 0 : 0));
 }
 
 /** 活動外觀：只保留已知欄位且是 https 網址的值 */

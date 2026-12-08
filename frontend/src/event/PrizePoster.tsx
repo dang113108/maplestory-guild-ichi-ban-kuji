@@ -2,9 +2,10 @@ import type { Prize } from '../types';
 import { safeImg, tierColor, tierMark } from '../lib/format';
 
 /** 獎品海報：仿一番賞店頭海報，第一個獎品放最大 */
-export function PrizePoster({ prizes, eventName, myPrizeId, headImage }: { prizes: Prize[]; eventName: string; myPrizeId?: string; headImage?: string }) {
+export function PrizePoster({ prizes, eventName, myPrizeIds = [], headImage }: { prizes: Prize[]; eventName: string; myPrizeIds?: string[]; headImage?: string }) {
   const left = prizes.reduce((s, p) => s + p.remaining, 0);
   const total = prizes.reduce((s, p) => s + p.total, 0);
+  const mineCount = (id: string) => myPrizeIds.filter((x) => x === id).length;
 
   return (
     <section className="poster" aria-label="獎品一覽">
@@ -34,7 +35,7 @@ export function PrizePoster({ prizes, eventName, myPrizeId, headImage }: { prize
             const pct = left > 0 ? (p.remaining / left) * 100 : 0;
             const soldOut = p.remaining <= 0;
             return (
-              <li key={p.id} className={`prize ${i === 0 ? 'prize--hero' : ''} ${soldOut ? 'is-soldout' : ''} ${p.id === myPrizeId ? 'is-mine' : ''}`}>
+              <li key={p.id} className={`prize ${i === 0 ? 'prize--hero' : ''} ${soldOut ? 'is-soldout' : ''} ${myPrizeIds.includes(p.id) ? 'is-mine' : ''}`}>
                 <div className="prize__badge" style={{ backgroundColor: tierColor(i) }}>
                   <span className="prize__mark">{tierMark(p.tier)}</span>
                   <span className="prize__shou">賞</span>
@@ -54,7 +55,7 @@ export function PrizePoster({ prizes, eventName, myPrizeId, headImage }: { prize
                   </span>
                 </div>
                 {soldOut && <span className="prize__soldout">完售</span>}
-                {p.id === myPrizeId && <span className="prize__mine">你抽到</span>}
+                {myPrizeIds.includes(p.id) && <span className="prize__mine">你抽到{mineCount(p.id) > 1 ? ` ×${mineCount(p.id)}` : ''}</span>}
               </li>
             );
           })}

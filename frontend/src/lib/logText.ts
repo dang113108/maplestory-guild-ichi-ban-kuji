@@ -24,6 +24,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'sessionAdmin.save': '設定登入管理員',
   'roles.forget': '移除記住的身分組',
   'eventCreator.save': '設定活動建立者',
+  'event.setDrawsPerUser': '設定每人抽數',
+  'draws.grant': '個人加抽',
 };
 
 /** 系統設定 Log 篩選用的分類 */
@@ -31,7 +33,7 @@ export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
   { key: 'draw', label: '抽獎', actions: ['draw'] },
   { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.update', 'event.close', 'event.reopen'] },
   { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
-  { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item'] },
+  { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant'] },
   { key: 'perm', label: '權限', actions: ['event.setRoles', 'eventAdmin.save', 'defaultAdmin.save', 'sessionAdmin.save', 'roles.forget', 'eventCreator.save'] },
   { key: 'session', label: '登入憑證', actions: ['session.revoke', 'session.revokeUser'] },
 ];
@@ -60,7 +62,13 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
   const drawText = (x: any) => (x ? `${x.name} 抽到的 ${x.tier} ${x.prizeName}` : '');
   switch (l.action) {
     case 'draw':
-      return `抽到 ${d.tier || ''} ${d.prizeName || ''}`;
+      return `抽到 ${d.tier || ''} ${d.prizeName || ''}${d.quota > 1 ? `（第 ${d.nth}/${d.quota} 抽）` : ''}`;
+    case 'event.setDrawsPerUser':
+      return `每人 ${d.before} 抽 → ${d.after} 抽`;
+    case 'draws.grant': {
+      const s = (n: number) => (n > 0 ? `+${n}` : n < 0 ? String(n) : '不加抽');
+      return `給 ${who()} ${s(d.before)} → ${s(d.after)}`;
+    }
     case 'event.create':
       return `「${d.name || ''}」${fmtTime(d.startAt)} ～ ${fmtTime(d.endAt)}`;
     case 'event.migrate':
@@ -146,6 +154,8 @@ export function logLevel(l: LogItem): LogLevel {
   switch (l.action) {
     case 'draw.delete':
     case 'draw.redo':
+    case 'draws.grant':
+    case 'event.setDrawsPerUser':
     case 'draws.reset':
     case 'draws.reset.item':
     case 'prize.delete':

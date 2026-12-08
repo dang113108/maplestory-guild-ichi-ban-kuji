@@ -18,8 +18,8 @@ var EVENT_PAGE_SIZE = 12;
  */
 function listEvents_(user, page) {
   var now = Date.now();
-  var myDraws = {};
-  readRows_(SHEETS.DRAWS).forEach(function (d) { if (d.discordId === user.id) myDraws[d.eventId] = d; });
+  var myDraws = {}; // eventId → 我在這個活動抽到的籤（依時間）
+  readRows_(SHEETS.DRAWS).forEach(function (d) { if (d.discordId === user.id) (myDraws[d.eventId] = myDraws[d.eventId] || []).push(d); });
 
   var visible = readRows_(SHEETS.EVENTS)
     .map(function (ev, i) {
@@ -39,7 +39,8 @@ function listEvents_(user, page) {
   var items = slice.map(function (x) {
     var ev = x.ev;
     var status = eventStatus_(ev, now);
-    var d = myDraws[ev.id];
+    var mine = myDraws[ev.id] || [];
+    var d = mine[0];
     return {
       id: ev.id,
       no: x.no,
@@ -54,6 +55,8 @@ function listEvents_(user, page) {
       isAdmin: x.perms.any,
       admins: listEventAdmins_(ev.id),
       myDraw: d ? { tier: d.tier, prizeName: d.prizeName } : null,
+      myDrawCount: mine.length,
+      drawsLeft: Math.max(0, drawQuota_(ev, user.id) - mine.length),
     };
   });
   return paged ? { items: items, total: visible.length, page: pageNo, pageSize: size } : items;
@@ -68,13 +71,18 @@ function getEvent_(user, eventId) {
   // 尚未開始：管理員以外不能進入。已結束／已關閉：可唯讀查看結果與公開紀錄（不能抽，抽獎另有檢查）
   if (!perms.any && status === 'upcoming') throw apiError_('EVENT_CLOSED', statusMessage_(status));
   var pub = eventPublicData_(ev.id);
-  var myDraw = pub.byUser[user.id] || null;
+  var myDraws = pub.byUser[user.id] || [];
+  var quota = drawQuota_(ev, user.id);
+  var drawsLeft = Math.max(0, quota - myDraws.length);
   return {
     event: publicEvent_(ev, status),
     prizes: pub.prizes,
     admins: pub.admins,
-    myDraw: myDraw,
-    canDraw: status === 'open' && hasRole && !myDraw,
+    myDraw: myDraws.length ? myDraws[myDraws.length - 1] : null, // 最新一張（相容舊版前端）
+    myDraws: myDraws.slice().reverse(), // 新的在前
+    drawQuota: quota,
+    drawsLeft: drawsLeft,
+    canDraw: status === 'open' && hasRole && drawsLeft > 0,
     hasRole: hasRole,
     // 沒資格時告訴他需要哪些身分組（只給名稱）
     requiredRoles: hasRole ? [] : parseRoles_(ev.allowedRoles).map(function (r) { return r.label; }),
@@ -92,7 +100,7 @@ function getEvent_(user, eventId) {
 var EVENT_PUB_TTL = 30;
 
 function eventPubKey_(eventId) {
-  return 'evpub:' + eventId;
+  return 'evpub2:' + eventId; // 2：byUser 改成陣列（多抽）
 }
 
 function eventPublicData_(eventId) {
@@ -105,7 +113,7 @@ function eventPublicData_(eventId) {
   var publicDraws = [];
   readRows_(SHEETS.DRAWS).forEach(function (d) {
     if (d.eventId !== eventId) return;
-    byUser[d.discordId] = serializeDraw_(d);
+    (byUser[d.discordId] = byUser[d.discordId] || []).push(serializeDraw_(d));
     publicDraws.push({ time: iso_(d.time), name: d.name, tier: d.tier, prizeName: d.prizeName });
   });
   var data = {
@@ -160,15 +168,22 @@ function sanitizePublicDetail_(json) {
   return JSON.stringify(strip(d));
 }
 
-function drawEvent_(user, eventId) {
+/**
+ * 抽一張。reqId：前端每按一次抽獎產生一個編號，自動重送時沿用同一個。
+ * 同一個編號已經抽過 → 直接回傳那一次的結果，不會再扣一抽（人多時回應沒收到、自動重送也不會吃虧）。
+ */
+function drawEvent_(user, eventId, reqId) {
+  reqId = /^[A-Za-z0-9-]{8,64}$/.test(String(reqId || '')) ? String(reqId) : '';
   var ev = requireEvent_(eventId);
+  var replay = findDrawByReq_(ev.id, user.id, reqId);
+  if (replay) return drawResult_(replay, ev.id);
+
   if (eventStatus_(ev, Date.now()) !== 'open') throw apiError_('EVENT_CLOSED', statusMessage_(eventStatus_(ev, Date.now())));
   if (!hasEventRoleLive_(user, ev)) throw apiError_('FORBIDDEN', '你沒有參加這個活動的資格');
 
   // 不需要鎖的便宜檢查先做，避免無效請求去打 Discord 或搶鎖
-  if (findRow_(SHEETS.DRAWS, function (d) { return d.eventId === ev.id && d.discordId === user.id; })) {
-    throw apiError_('ALREADY_DRAWN', '你已經抽過這個活動了');
-  }
+  var used = countMyDraws_(readRows_(SHEETS.DRAWS), ev.id, user.id);
+  if (used >= drawQuota_(ev, user.id)) throw noDrawsLeft_(ev, user.id);
   var left = 0;
   readRows_(SHEETS.PRIZES).forEach(function (p) { if (p.eventId === ev.id) left += Math.max(0, Number(p.remaining) || 0); });
   if (left <= 0) throw apiError_('SOLD_OUT', '獎品已全部抽完');
@@ -182,15 +197,17 @@ function drawEvent_(user, eventId) {
   var deletes = countDrawDeletes_(ev.id, user.id);
 
   return withLock_(function () {
-    // 取得鎖之後重新讀取，確保活動狀態與庫存是最新的
+    // 取得鎖之後重新讀取，確保活動狀態、抽數與庫存是最新的
     invalidateCache_();
     var fresh = requireEvent_(eventId);
+    var dup = findDrawByReq_(fresh.id, user.id, reqId); // 同一個編號同時送了兩次
+    if (dup) return drawResult_(dup, fresh.id);
     var status = eventStatus_(fresh, Date.now());
     if (status !== 'open') throw apiError_('EVENT_CLOSED', statusMessage_(status));
     var drawRows = readRows_(SHEETS.DRAWS);
-    if (drawRows.some(function (d) { return d.eventId === fresh.id && d.discordId === user.id; })) {
-      throw apiError_('ALREADY_DRAWN', '你已經抽過這個活動了');
-    }
+    var usedNow = countMyDraws_(drawRows, fresh.id, user.id);
+    var quota = drawQuota_(fresh, user.id);
+    if (usedNow >= quota) throw noDrawsLeft_(fresh, user.id);
 
     var prizes = readRows_(SHEETS.PRIZES).filter(function (p) { return p.eventId === fresh.id; });
     var pool = 0;
@@ -216,10 +233,14 @@ function drawEvent_(user, eventId) {
       prizeId: picked.id,
       tier: picked.tier,
       prizeName: picked.name,
+      reqId: reqId,
     };
     appendObject_(SHEETS.DRAWS, record);
-    log_(user, fresh.id, 'draw', { drawId: record.id, prizeId: picked.id, tier: picked.tier, prizeName: picked.name, poolBefore: pool });
-    if (deletes > 0) log_(user, fresh.id, 'draw.redo', { name: user.name, tier: picked.tier, prizeName: picked.name, times: deletes });
+    log_(user, fresh.id, 'draw', { drawId: record.id, prizeId: picked.id, tier: picked.tier, prizeName: picked.name, poolBefore: pool, nth: usedNow + 1, quota: quota });
+    // 重抽：這一抽用的是「被刪掉的紀錄退回來的次數」（已抽 + 被刪 ≥ 可抽次數）
+    if (deletes > 0 && usedNow + deletes >= quota) {
+      log_(user, fresh.id, 'draw.redo', { name: user.name, tier: picked.tier, prizeName: picked.name, times: deletes });
+    }
 
     // 用鎖內已讀到的資料算回傳值（剛寫入的這一筆自己加上，不再重讀整張表）
     var drawn = {};
@@ -228,12 +249,41 @@ function drawEvent_(user, eventId) {
     return {
       draw: serializeDraw_(record),
       imageUrl: picked.imageUrl || '',
+      drawsLeft: Math.max(0, quota - usedNow - 1),
       prizes: prizes.map(function (p) {
         var rem = p === picked ? newRemaining : Math.max(0, Number(p.remaining) || 0);
         return { id: p.id, tier: p.tier, name: p.name, remaining: rem, total: rem + (drawn[p.id] || 0), imageUrl: p.imageUrl || '' };
       }),
     };
   }, '抽獎人數眾多，排隊中');
+}
+
+function countMyDraws_(drawRows, eventId, discordId) {
+  var n = 0;
+  drawRows.forEach(function (d) { if (d.eventId === eventId && d.discordId === discordId) n++; });
+  return n;
+}
+
+function findDrawByReq_(eventId, discordId, reqId) {
+  if (!reqId) return null;
+  return findRow_(SHEETS.DRAWS, function (d) { return d.eventId === eventId && d.discordId === discordId && d.reqId === reqId; });
+}
+
+function noDrawsLeft_(ev, discordId) {
+  return apiError_('ALREADY_DRAWN', drawQuota_(ev, discordId) <= 1 ? '你已經抽過這個活動了' : '你的抽獎次數已經用完了');
+}
+
+/** 已經抽過的那一次，組成和剛抽完一樣的回傳格式 */
+function drawResult_(row, eventId) {
+  var ev = requireEvent_(eventId);
+  var prizes = prizeSummary_(eventId);
+  var p = prizes.filter(function (x) { return x.id === row.prizeId; })[0];
+  return {
+    draw: serializeDraw_(row),
+    imageUrl: p ? p.imageUrl : '',
+    drawsLeft: Math.max(0, drawQuota_(ev, row.discordId) - countMyDraws_(readRows_(SHEETS.DRAWS), eventId, row.discordId)),
+    prizes: prizes,
+  };
 }
 
 function statusMessage_(status) {

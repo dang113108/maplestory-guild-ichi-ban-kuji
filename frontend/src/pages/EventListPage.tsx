@@ -78,7 +78,21 @@ export function EventListPage({ me }: { me: Me }) {
 function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
   const style = { '--i': i } as React.CSSProperties; // 進場依序貼上
   const cover = safeImg(ev.coverUrl);
-  const cta = !ev.canEnter ? (ev.status === 'open' ? '沒有參加資格' : STATUS_LABEL[ev.status]) : !ev.hasRole && !ev.isAdmin ? '限定身分組' : ev.status === 'open' && !ev.myDraw ? '去抽獎' : ev.isAdmin && ev.status !== 'open' ? '管理' : '看結果';
+  const left = ev.drawsLeft ?? (ev.myDraw ? 0 : 1);
+  const count = ev.myDrawCount ?? (ev.myDraw ? 1 : 0);
+  const cta = !ev.canEnter
+    ? ev.status === 'open'
+      ? '沒有參加資格'
+      : STATUS_LABEL[ev.status]
+    : !ev.hasRole && !ev.isAdmin
+      ? '限定身分組'
+      : ev.status === 'open' && left > 0 && ev.hasRole
+        ? count
+          ? `再抽 ${left} 次`
+          : '去抽獎'
+        : ev.isAdmin && ev.status !== 'open'
+          ? '管理'
+          : '看結果';
   const body = (
     <>
       <div className="pcard__poster">
@@ -97,7 +111,7 @@ function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
         {ev.myDraw && (
           <span className="pcard__mine">
             <small>你抽到</small>
-            {ev.myDraw.tier}
+            {count > 1 ? `${count} 張` : ev.myDraw.tier}
           </span>
         )}
       </div>

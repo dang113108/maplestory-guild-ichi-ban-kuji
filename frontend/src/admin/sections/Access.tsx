@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import type { SectionProps } from '../ManagePage';
 import type { Role } from '../../types';
-import { Panel, SaveBar, useDraft } from '../kit';
+import { Field, Panel, SaveBar, useDraft } from '../kit';
 import { RolePicker } from '../RolePicker';
 import { AsyncButton, StatusStamp, useBusy } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
@@ -32,7 +33,118 @@ export function AccessSection({ data, call }: SectionProps) {
         </div>
       </Panel>
       <RolesPanel {...{ data, call }} />
+      <DrawsPanel {...{ data, call }} />
     </>
+  );
+}
+
+/** 抽數：全體每人幾抽 ＋ 個人加抽。都會寫進公開紀錄 */
+function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
+  const { ask } = useUI();
+  const ev = data.event;
+  const base = ev.drawsPerUser ?? 1;
+  const [n, setN] = useState(String(base));
+  const [who, setWho] = useState('');
+  const [rawId, setRawId] = useState('');
+  const [extra, setExtra] = useState('1');
+  const [busy, run] = useBusy();
+  const list = data.extraDraws || [];
+  const users = (data.users || []).filter((u) => !list.some((x) => x.discordId === u.discordId));
+  const target = who || rawId.trim();
+
+  const saveBase = async () => {
+    const v = Number(n);
+    if (v === base) return;
+    const ok = await ask(`每人可抽次數改成 ${v} 次？\n這項變更會公開顯示在活動頁的變更紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
+    if (ok) await call('event.setDrawsPerUser', { n: v }, '已更新抽數');
+  };
+  const grant = async (discordId: string, name: string, v: number) => {
+    const before = list.find((x) => x.discordId === discordId)?.extra ?? 0;
+    const s = (k: number) => (k > 0 ? `+${k}` : String(k));
+    const msg = v === 0 ? `取消「${name}」的加抽？` : `「${name}」加抽 ${before ? `${s(before)} → ` : ''}${s(v)}（共 ${Math.max(0, base + v)} 抽）？`;
+    const ok = await ask(`${msg}\n這項變更會公開顯示在活動頁的變更紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
+    if (ok) await call('draws.grant', { discordId, n: v, name }, '已更新加抽');
+    return ok;
+  };
+
+  return (
+    <Panel title="抽數" desc="每人可抽幾次；個別成員可以另外加抽。變更會公開。">
+      <div className="draws-base">
+        <Field label="每人可抽次數">
+          <input type="number" min={0} max={100} value={n} onChange={(e) => setN(e.target.value)} />
+        </Field>
+        <AsyncButton tone="primary" disabled={String(base) === n || n === ''} onClick={saveBase}>
+          儲存
+        </AsyncButton>
+      </div>
+
+      <h3 className="draws-sub">個人加抽</h3>
+      {list.length ? (
+        <ul className="role-list">
+          {list.map((x) => (
+            <li key={x.discordId}>
+              <span>
+                {x.name || x.discordId} <b className="draws-extra">{x.extra > 0 ? `+${x.extra}` : x.extra}</b>
+                <span className="muted small">
+                  已抽 {x.used} / {x.quota}
+                </span>
+              </span>
+              <span className="draws-actions">
+                <AsyncButton small onClick={() => grant(x.discordId, x.name || x.discordId, x.extra + 1)}>
+                  +1
+                </AsyncButton>
+                <AsyncButton small disabled={base + x.extra <= 0} onClick={() => grant(x.discordId, x.name || x.discordId, x.extra - 1)}>
+                  −1
+                </AsyncButton>
+                <AsyncButton small tone="danger" onClick={() => grant(x.discordId, x.name || x.discordId, 0)}>
+                  取消
+                </AsyncButton>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted small">目前沒有人加抽。</p>
+      )}
+      <form
+        className="add-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const v = Number(extra);
+          if (!target || !v) return;
+          const name = users.find((u) => u.discordId === target)?.name || target;
+          run(async () => {
+            if (await grant(target, name, v)) {
+              setWho('');
+              setRawId('');
+              setExtra('1');
+            }
+          });
+        }}
+      >
+        <Field label="成員">
+          <select value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="">{users.length ? '— 選擇成員 —' : '沒有可選的成員'}</option>
+            {users.map((u) => (
+              <option key={u.discordId} value={u.discordId}>
+                {u.name} (@{u.username})
+              </option>
+            ))}
+          </select>
+        </Field>
+        {!who && (
+          <Field label="或貼 Discord ID">
+            <input value={rawId} inputMode="numeric" placeholder="還沒登入過的成員" onChange={(e) => setRawId(e.target.value.replace(/\D/g, ''))} />
+          </Field>
+        )}
+        <Field label="加幾抽">
+          <input type="number" min={-100} max={100} value={extra} onChange={(e) => setExtra(e.target.value)} />
+        </Field>
+        <button type="submit" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy || !target || !Number(extra)}>
+          加抽
+        </button>
+      </form>
+    </Panel>
   );
 }
 

@@ -12,7 +12,7 @@ export function DrawsSection({ data, me, call }: SectionProps) {
   return (
     <Panel
       title="抽獎紀錄"
-      desc={canEdit ? '刪除後可重抽，原因與結果會公開。' : '刪除紀錄需要獎項權限。'}
+      desc={canEdit ? '刪除後退回一次抽獎機會，原因與結果會公開。' : '刪除紀錄需要獎項權限。'}
       aside={
         canEdit &&
         data.draws.length > 0 && (

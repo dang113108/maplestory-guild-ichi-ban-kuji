@@ -34,6 +34,8 @@ export interface EventInfo {
   endAt: string;
   status: Status;
   theme?: Theme;
+  /** 每人可抽次數（全體） */
+  drawsPerUser?: number;
 }
 
 export interface EventSummary extends EventInfo {
@@ -43,7 +45,10 @@ export interface EventSummary extends EventInfo {
   hasRole: boolean;
   isAdmin: boolean;
   admins: AdminEntry[];
+  /** 我抽到的第一張 */
   myDraw: { tier: string; prizeName: string } | null;
+  myDrawCount?: number;
+  drawsLeft?: number;
 }
 
 export interface Prize {
@@ -91,7 +96,12 @@ export interface EventDetail {
   event: EventInfo;
   prizes: Prize[];
   admins: AdminEntry[];
+  /** 最新一張 */
   myDraw: Draw | null;
+  /** 我抽到的全部（新的在前） */
+  myDraws?: Draw[];
+  drawQuota?: number;
+  drawsLeft?: number;
   canDraw: boolean;
   hasRole: boolean;
   /** 沒資格時：需要的身分組名稱 */
@@ -105,6 +115,7 @@ export interface DrawResult {
   draw: Draw;
   imageUrl: string;
   prizes: Prize[];
+  drawsLeft?: number;
 }
 
 export interface Role {
@@ -134,6 +145,16 @@ export interface AdminData {
   logs?: LogPage;
   guildRoles?: GuildRole[] | null;
   savedRoles?: Role[];
+  extraDraws?: ExtraDraw[];
+}
+
+export interface ExtraDraw {
+  discordId: string;
+  name: string;
+  /** 比全體多幾抽（可為負） */
+  extra: number;
+  used: number;
+  quota: number;
 }
 
 export interface OwnerData {

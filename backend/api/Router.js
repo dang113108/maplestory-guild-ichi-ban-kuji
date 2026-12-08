@@ -71,7 +71,7 @@ function route_(action, p, user) {
     case 'sessions.revokeUser': return revokeUserSessions_(user, p.discordId);
     case 'events.list': return listEvents_(user, p.page);
     case 'event.get': return getEvent_(user, p.eventId);
-    case 'event.draw': return drawEvent_(user, p.eventId);
+    case 'event.draw': return drawEvent_(user, p.eventId, p.reqId);
     case 'event.publicLog': return getPublicLogPage_(user, p.eventId, p.offset);
 
     // 活動管理（權限在各函式內檢查）
@@ -84,6 +84,8 @@ function route_(action, p, user) {
     case 'draws.reset': return resetDraws_(user, p.eventId, p.restock === true);
     case 'event.setClosed': return setEventClosed_(user, p.eventId, p.closed === true);
     case 'event.setRoles': return setEventRoles_(user, p.eventId, p.roles, p.showToAll);
+    case 'event.setDrawsPerUser': return setDrawsPerUser_(user, p.eventId, p.n);
+    case 'draws.grant': return grantDraws_(user, p.eventId, p.discordId, p.n, p.name);
     case 'guild.roles': requireCreator_(user); return { roles: guildRoles_(), saved: savedRoles_() };
     case 'roles.forget': return forgetRole_(user, p.id, p.eventId);
     case 'event.setTheme': return setEventTheme_(user, p.eventId, p.theme);

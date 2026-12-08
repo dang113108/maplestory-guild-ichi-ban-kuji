@@ -277,6 +277,69 @@
   border: 2px solid var(--ink);
 }
 
+/* 多抽：剩幾次、抽到的全部 */
+.draws-left {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 10px 14px;
+  background: var(--mustard);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-weight: 800;
+}
+.draws-left b {
+  font-family: var(--mark);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--vermilion);
+}
+.draws-left small {
+  margin-left: auto;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.draws-left.is-empty {
+  background: var(--paper);
+  color: var(--ink-2);
+}
+.my-ticket__all {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 8px 0 0;
+  width: 100%;
+  border-top: 2px dashed var(--line, rgba(0, 0, 0, 0.25));
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.my-ticket__all li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.my-ticket__no {
+  width: 2.2em;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.my-ticket__chip {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  color: #fff8ec;
+  font-family: var(--mark);
+  font-size: 13px;
+}
+
 /* ---------------- 獎品海報 ---------------- */
 
 .poster {

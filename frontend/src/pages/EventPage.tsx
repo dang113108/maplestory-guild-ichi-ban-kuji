@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { api, ApiError } from '../api/client';
-import type { DrawResult, EventDetail, Me } from '../types';
+import type { Draw, DrawResult, EventDetail, Me } from '../types';
 import { fmtTime, safeImg, STATUS_LABEL, tierColor, tierMark } from '../lib/format';
 import { useUI } from '../ui/AppUI';
 import { PermTag, StatusStamp } from '../ui/controls';
@@ -55,8 +55,9 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       toast('預覽中無法抽獎');
       return false;
     }
-    if (d.myDraw) {
-      toast('你已經抽過這個活動了');
+    const quota = quotaOf(d);
+    if (drawsLeftOf(d) <= 0) {
+      toast(quota > 1 ? '你的抽獎次數已經用完了' : '你已經抽過這個活動了');
       return false;
     }
     if (d.event.status !== 'open') {
@@ -67,22 +68,15 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       toast(needRoles(d.requiredRoles), true);
       return false;
     }
-    const ok = await ask('每個活動每人只能抽一次，就抽這張嗎？', [{ label: '就這張！', value: true, tone: 'primary' }], '再挑一下');
+    const question = quota > 1 ? `你還可以抽 ${drawsLeftOf(d)} 次，就抽這張嗎？` : '每個活動每人只能抽一次，就抽這張嗎？';
+    const ok = await ask(question, [{ label: '就這張！', value: true, tone: 'primary' }], '再挑一下');
     if (!ok) return false;
     setDrawing(true);
     try {
-      pending.current = await api<DrawResult>('event.draw', { eventId });
+      // 這次抽獎的編號：人多自動重送時沿用，後端看到同一個編號只會回傳同一張，不會多扣一抽
+      pending.current = await api<DrawResult>('event.draw', { eventId, reqId: newReqId() });
       return true;
     } catch (e) {
-      // 人多時：第一次其實抽成功了、只是回應沒收到，自動重送後才拿到 ALREADY_DRAWN → 把那張籤拿回來照常開
-      if (e instanceof ApiError && e.code === 'ALREADY_DRAWN') {
-        const g = await api<EventDetail>('event.get', { eventId }).catch(() => null);
-        if (g?.myDraw) {
-          const prize = g.prizes.find((p) => p.id === g.myDraw!.prizeId);
-          pending.current = { draw: g.myDraw, imageUrl: prize?.imageUrl || '', prizes: g.prizes };
-          return true;
-        }
-      }
       showError(e);
       if (e instanceof ApiError && ['ALREADY_DRAWN', 'SOLD_OUT', 'EVENT_CLOSED', 'FORBIDDEN'].includes(e.code)) load();
       return false;
@@ -102,7 +96,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     setReveal(null);
     if (!r || !d) return;
     setFresh(r.draw.time);
-    setD({ ...d, myDraw: r.draw, prizes: r.prizes, canDraw: false, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName }, ...d.publicDraws] });
+    const drawsLeft = r.drawsLeft ?? 0;
+    setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws:[{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName }, ...d.publicDraws] });
     setTimeout(() => document.querySelector('.board')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
     api<EventDetail>('event.get', { eventId })
       .then((g) => setD((cur) => (cur ? { ...cur, publicLog: g.publicLog, publicDraws: g.publicDraws } : g)))
@@ -115,22 +110,29 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   const theme = ev.theme || {};
   const left = d.prizes.reduce((s, p) => s + p.remaining, 0);
   const total = d.prizes.reduce((s, p) => s + p.total, 0);
-  const myDraw = asMember ? null : d.myDraw;
+  const myDraws = asMember ? [] : myDrawsOf(d);
+  const myDraw = myDraws[0] || null; // 最新一張
   const myIdx = myDraw ? d.prizes.findIndex((p) => p.id === myDraw.prizeId) : -1;
   const myImg = myIdx >= 0 ? d.prizes[myIdx].imageUrl : '';
   const cover = safeImg(ev.coverUrl);
+  const quota = asMember ? ev.drawsPerUser ?? 1 : quotaOf(d);
+  const drawsLeft = asMember ? quota : drawsLeftOf(d);
 
   const hint = asMember
     ? '預覽中：點籤不會抽獎'
-    : myDraw
-      ? '你已經抽過了，可以轉轉看箱子'
+    : myDraws.length && drawsLeft <= 0
+      ? quota > 1
+        ? '抽獎次數用完了，可以轉轉看箱子'
+        : '你已經抽過了，可以轉轉看箱子'
       : ev.status !== 'open'
         ? `${STATUS_LABEL[ev.status]}・目前不開放抽獎`
         : !d.hasRole
           ? needRoles(d.requiredRoles)
-          : left
-            ? '拖曳轉動籤箱・點一張籤抽出來'
-            : '籤已經全部抽完了';
+          : !left
+            ? '籤已經全部抽完了'
+            : myDraws.length
+              ? `還可以抽 ${drawsLeft} 次・再點一張籤`
+              : '拖曳轉動籤箱・點一張籤抽出來';
 
   return (
     <section className="page event">
@@ -193,9 +195,21 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             <FlipNum n={left} />
             <span className="counter__total">/ {total} 張</span>
           </div>
+          {quota > 1 && ev.status === 'open' && (
+            <div className={`draws-left ${drawsLeft ? '' : 'is-empty'}`}>
+              {drawsLeft ? (
+                <>
+                  還可以抽 <b>{drawsLeft}</b> 次
+                </>
+              ) : (
+                '抽獎次數已用完'
+              )}
+              <small>共 {quota} 次</small>
+            </div>
+          )}
           {myDraw ? (
             <div className="my-ticket">
-              <span className="my-ticket__label">你的籤</span>
+              <span className="my-ticket__label">{myDraws.length > 1 ? '最新一張' : '你的籤'}</span>
               <span className="my-ticket__tier" style={{ backgroundColor: tierColor(myIdx) }}>
                 {tierMark(myDraw.tier)}
               </span>
@@ -204,6 +218,24 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
               </span>
               {safeImg(myImg) && <img src={safeImg(myImg)} alt="" />}
               <span className="sub">{fmtTime(myDraw.time)}</span>
+              {myDraws.length > 1 && (
+                <ol className="my-ticket__all" aria-label="你抽到的全部">
+                  {myDraws.map((m, i) => {
+                    const idx = d.prizes.findIndex((p) => p.id === m.prizeId);
+                    return (
+                      <li key={m.id || m.time}>
+                        <span className="my-ticket__no">#{myDraws.length - i}</span>
+                        <span className="my-ticket__chip" style={{ backgroundColor: tierColor(idx) }}>
+                          {tierMark(m.tier)}
+                        </span>
+                        <span>
+                          <b>{m.tier}</b> {m.prizeName}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
             </div>
           ) : (
             <div className="how">
@@ -217,7 +249,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
         </aside>
       </div>
 
-      <PrizePoster prizes={d.prizes} eventName={ev.name} myPrizeId={myDraw?.prizeId} headImage={safeImg(theme.posterHead)} />
+      <PrizePoster prizes={d.prizes} eventName={ev.name} myPrizeIds={myDraws.map((m) => m.prizeId || '')} headImage={safeImg(theme.posterHead)} />
       <WinnerBoard draws={d.publicDraws} prizes={d.prizes} myName={me.user.name} highlightTime={fresh} bgImage={safeImg(theme.boardBg)} />
       <PublicLog eventId={ev.id} page={d.publicLog} onPage={(p) => setD({ ...d, publicLog: p })} />
 
@@ -283,6 +315,25 @@ function FlatBox({ left, hint, onDraw }: { left: number; hint: string; onDraw: (
       </div>
     </div>
   );
+}
+
+/* 多抽：舊版後端沒有這些欄位時，當成每人一抽 */
+function myDrawsOf(d: EventDetail): Draw[] {
+  return d.myDraws ?? (d.myDraw ? [d.myDraw] : []);
+}
+function quotaOf(d: EventDetail): number {
+  return d.drawQuota ?? 1;
+}
+function drawsLeftOf(d: EventDetail): number {
+  return d.drawsLeft ?? (d.myDraw ? 0 : 1);
+}
+
+function newReqId(): string {
+  // randomUUID 只在 https 下有；本機區網測試（http）退回 getRandomValues
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const a = new Uint8Array(16);
+  crypto.getRandomValues(a);
+  return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function needRoles(roles?: string[]) {

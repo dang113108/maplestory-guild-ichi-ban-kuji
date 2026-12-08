@@ -370,6 +370,30 @@
 .role-list li > span:first-child {
   flex: 1;
 }
+/* 抽數 */
+.draws-base {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.draws-base .field {
+  width: 160px;
+}
+.draws-sub {
+  margin: 22px 0 6px;
+  font-size: 15px;
+}
+.draws-extra {
+  margin: 0 8px 0 4px;
+  color: var(--vermilion);
+}
+.draws-actions {
+  display: flex;
+  gap: 6px;
+}
+.add-row .field:has(input[type='number']) {
+  flex: 0 0 110px;
+}
 .role-list .role-label {
   max-width: 220px;
 }
