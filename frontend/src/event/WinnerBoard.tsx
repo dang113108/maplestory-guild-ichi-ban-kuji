@@ -57,8 +57,9 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
                     </div>
                     <div className="wticket__tear">
                       <span className="wticket__no">No.{String(draws.length - i).padStart(3, '0')}</span>
-                      <b className="wticket__tier" style={{ color }}>
-                        {d.tier}
+                      {/* 直書：去掉空白，超過兩個字縮小，避免折成兩行（折行會跑到左邊，看起來像「賞 A」） */}
+                      <b className={`wticket__tier ${d.tier.replace(/\s+/g, '').length > 2 ? 'is-long' : ''}`} style={{ color }} title={d.tier}>
+                        {d.tier.replace(/\s+/g, '')}
                       </b>
                     </div>
                   </div>

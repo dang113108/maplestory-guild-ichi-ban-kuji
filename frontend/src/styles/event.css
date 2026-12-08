@@ -670,8 +670,13 @@
   font-weight: 900;
   font-size: 14px;
   letter-spacing: 0.1em;
+  white-space: nowrap;
   max-height: 44px;
   overflow: hidden;
+}
+.wticket__tier.is-long {
+  font-size: 11px;
+  letter-spacing: 0;
 }
 
 /* ---------------- 公開變更紀錄 ---------------- */
