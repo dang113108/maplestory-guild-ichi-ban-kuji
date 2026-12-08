@@ -28,7 +28,7 @@ let myDraw: any = null;
 let closed = false;
 let roles = [{ id: '1579532622378303999', label: '公會成員' }];
 let showToAll = false;
-let savedRoles: { id: string; label: string }[] = [{ id: '111111111111111111', label: '公會成員' }, { id: '222222222222222222', label: '幹部' }];
+let savedRoles: { id: string; label: string }[] = [{ id: '111111111111111111', label: '公會成員' }, { id: '222222222222222222', label: '幹部' }, ...['會長', '副會長', '新手村居民', '超級無敵長的身分組名稱測試用一二三四五', '活動組', '美術組', '公會戰主力', '退休成員'].map((label, i) => ({ id: String(333333333333333333n + BigInt(i)), label }))];
 const remember = (rs: { id: string; label: string }[]) => rs.forEach((r) => { const h = savedRoles.find((x) => x.id === r.id); if (h) h.label = r.label; else savedRoles.push({ ...r }); });
 
 const event = () => ({

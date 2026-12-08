@@ -77,18 +77,21 @@ export function RolePicker({
   return (
     <>
       {list.length > 0 && (
-        <ul className="role-pick">
+        <ul className="role-saved">
           {list.map((r) => {
             const on = roles.some((x) => x.id === r.id);
             return (
-              <li key={r.id}>
-                <label className="check">
+              <li key={r.id} className={on ? 'is-on' : ''}>
+                <label>
                   <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked ? [...roles, r] : roles.filter((x) => x.id !== r.id))} />
-                  {r.label} <span className="muted small">{r.id}</span>
+                  <span className="role-saved__text">
+                    <b title={r.label}>{r.label}</b>
+                    <small>{r.id}</small>
+                  </span>
                 </label>
                 {!on && saved.some((s) => s.id === r.id) && (
-                  <button type="button" className="btn btn--small btn--ghost" title="從清單移除，不影響已設定的活動" onClick={() => forget(r)}>
-                    移除
+                  <button type="button" className="role-saved__x" aria-label={`從清單移除 ${r.label}`} title="從清單移除（不影響已設定的活動）" onClick={() => forget(r)}>
+                    ×
                   </button>
                 )}
               </li>
