@@ -38,17 +38,28 @@ export function EventFields({
 }) {
   const { toast } = useUI();
   const style = usePromptStyle(eventId);
+  // 建立活動時還沒有獎品：提示詞等設好獎品後再複製
+  const isNew = eventId === 'new';
   const copyPrompt = () =>
     navigator.clipboard
       .writeText(coverPrompt({ eventName: v.name, prizes, combo: style.combo, period: periodText(v.startAt, v.endAt) }))
-      .then(() => toast('已複製封面的 AI 提示詞'))
+      .then(() => toast(prizes.length ? '已複製海報的 AI 提示詞' : '已複製，但還沒有獎品，海報裡不會列出獎品', !prizes.length))
       .catch(() => toast('無法複製，請手動選取', true));
   return (
     <div className="form-grid">
       <Field label="活動名稱">
         <input value={v.name} maxLength={60} required onChange={(e) => onChange({ name: e.target.value })} />
       </Field>
-      <Field label="活動海報" hint={`選填。活動的主視覺海報，${COVER_SPEC.note}`}>
+      <Field
+        label="活動海報"
+        hint={
+          isNew
+            ? `選填。活動的主視覺海報，${COVER_SPEC.note}。建立活動、設好獎品後，再到「活動資訊」複製海報提示詞，海報才會列出獎品。`
+            : prizes.length
+              ? `選填。活動的主視覺海報，${COVER_SPEC.note}`
+              : `選填。活動的主視覺海報，${COVER_SPEC.note}。建議先到「獎品」設好獎項再複製提示詞，海報才會列出獎品。`
+        }
+      >
         <input type="url" value={v.coverUrl} maxLength={500} placeholder="上傳後自動填入" onChange={(e) => onChange({ coverUrl: e.target.value })} />
         <span className="url-tools">
           <ImageToolButton
@@ -56,9 +67,11 @@ export function EventFields({
             currentUrl={v.coverUrl}
             onUrl={(u) => onChange({ coverUrl: u })}
           />
-          <button type="button" className="btn btn--small btn--ghost" onClick={copyPrompt}>
-            複製海報提示詞
-          </button>
+          {!isNew && (
+            <button type="button" className="btn btn--small btn--ghost" onClick={copyPrompt}>
+              複製海報提示詞
+            </button>
+          )}
         </span>
       </Field>
       <Field label="開始時間">
