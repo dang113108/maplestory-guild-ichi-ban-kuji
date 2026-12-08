@@ -765,6 +765,86 @@
   letter-spacing: 0;
 }
 
+/* ---- 一獎（金）、二獎（銀） ---- */
+.wticket.is-first,
+.wticket.is-second {
+  z-index: 1;
+}
+.wticket.is-first {
+  filter: drop-shadow(3px 3px 0 var(--ink)) drop-shadow(0 0 14px rgba(255, 196, 40, 0.75)) drop-shadow(0 8px 8px rgba(40, 20, 5, 0.35));
+}
+.wticket.is-first .wticket__paper {
+  background:
+    linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.75) 48%, transparent 60%) no-repeat,
+    linear-gradient(135deg, #fff1b8 0%, #f3c64a 38%, #fbe39a 55%, #d9a521 100%);
+  background-size: 250% 100%, auto;
+  background-position: 160% 0, 0 0;
+  animation: wticket-shine 3.6s ease-in-out infinite;
+}
+.wticket.is-second .wticket__paper {
+  background:
+    linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.8) 48%, transparent 60%) no-repeat,
+    linear-gradient(135deg, #fbfbfd 0%, #cfd3db 40%, #eef0f4 58%, #a9afba 100%);
+  background-size: 250% 100%, auto;
+  background-position: 160% 0, 0 0;
+  animation: wticket-shine 5s ease-in-out infinite 1.2s;
+}
+.wticket.is-first .wticket__tear,
+.wticket.is-second .wticket__tear {
+  background: rgba(255, 255, 255, 0.25);
+}
+.wticket.is-first .wticket__prize,
+.wticket.is-second .wticket__prize,
+.wticket.is-first .wticket__date,
+.wticket.is-second .wticket__date,
+.wticket.is-first .wticket__no,
+.wticket.is-second .wticket__no {
+  color: var(--ink);
+}
+.wticket.is-first .wticket__pin {
+  background: radial-gradient(circle at 35% 35%, #fff6c9, #d9a521 60%, #8a6410);
+}
+.wticket.is-second .wticket__pin {
+  background: radial-gradient(circle at 35% 35%, #ffffff, #b9bec8 60%, #6b717c);
+}
+/* 左上角的斜緞帶 */
+.wticket__ribbon {
+  position: absolute;
+  z-index: 3;
+  top: -8px;
+  left: -8px;
+  padding: 2px 8px;
+  rotate: -8deg;
+  border: 2px solid var(--ink);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: #fff8ec;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.wticket.is-first .wticket__ribbon {
+  background: var(--vermilion);
+}
+.wticket.is-second .wticket__ribbon {
+  background: #4b5563;
+}
+@keyframes wticket-shine {
+  0%,
+  55% {
+    background-position: 160% 0, 0 0;
+  }
+  100% {
+    background-position: -60% 0, 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wticket.is-first .wticket__paper,
+  .wticket.is-second .wticket__paper {
+    animation: none;
+  }
+}
+
 /* ---------------- 公開變更紀錄 ---------------- */
 
 .ledger__list {

@@ -33,16 +33,19 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
               const mine = d.name === myName;
               const fresh = highlightTime === d.time && mine;
               const tilt = (h - 0.5) * 4;
+              // 一獎（獎品清單第一項）金色、二獎銀色；獎品種類太少時不分（只有一種＝沒有大小，只有兩種＝第二種就是最小獎）
+              const rank = idx === 0 && prizes.length > 1 ? 'is-first' : idx === 1 && prizes.length > 2 ? 'is-second' : '';
               return (
                 <motion.li
                   key={key}
-                  className={`wticket ${mine ? 'is-mine' : ''}`}
+                  className={`wticket ${mine ? 'is-mine' : ''} ${rank}`}
                   style={{ rotate: tilt }}
                   initial={fresh ? { scale: 1.5, y: -80, opacity: 0, rotate: -12 } : false}
                   animate={{ scale: 1, y: 0, opacity: 1, rotate: tilt }}
                   transition={{ type: 'spring', stiffness: 260, damping: 16, delay: fresh ? 0.2 : 0 }}
                 >
-                  <span className="wticket__pin" style={{ backgroundColor: ['#c8372d', '#23395b', '#d9a521'][Math.floor(h * 3)] }} />
+                  <span className="wticket__pin" style={rank ? undefined : { backgroundColor: ['#c8372d', '#23395b', '#d9a521'][Math.floor(h * 3)] }} />
+                  {rank && <span className="wticket__ribbon">{rank === 'is-first' ? '頭獎' : '二獎'}</span>}
                   <div className="wticket__paper">
                     <div className="wticket__main">
                       <span className="wticket__badge" style={{ backgroundColor: color }}>
