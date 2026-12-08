@@ -89,7 +89,10 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
   const idx = prizes.findIndex((p) => p.tier === m.tier && p.name === m.prizeName);
   const rank = idx === 0 && prizes.length > 1 ? 'is-first' : idx === 1 && prizes.length > 2 ? 'is-second' : '';
   const img = bgNow;
-  const info = img ? infos[img] : undefined;
+  const got = img ? infos[img] : undefined;
+  // 有背景圖但還沒載入好：先不顯示（不要閃出預設樣式）；讀不到的圖才退回預設樣式
+  if (img && !got) return null;
+  const info = got && got !== 'fail' ? got : undefined;
   const lines = wrapMsg(m.message || '').slice(0, 3);
   const prizeImg = idx >= 0 ? safeImg(prizes[idx].imageUrl) : '';
   const close = (
@@ -130,7 +133,7 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
       {/* 背景圖常駐（隱藏），切換時不用重新解碼 GIF，避免閃一下空白 */}
       <span className="bcast__preload" aria-hidden="true">
         {Object.keys(infos).map((u) => (
-          <img key={u} src={u} alt="" referrerPolicy="no-referrer" />
+          <img key={u} src={u} alt="" referrerPolicy="no-referrer" crossOrigin="anonymous" />
         ))}
       </span>
       <AnimatePresence mode="wait">
@@ -142,7 +145,7 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
             style={{ width: `min(${Math.round(info.w * SCALE)}px, 100vw)`, aspectRatio: `${info.w} / ${info.h}`, ['--nw' as string]: info.w }}
             {...motionProps}
           >
-            <img className="bcast__bgimg" src={img} alt="" referrerPolicy="no-referrer" decoding="sync" />
+            <img className="bcast__bgimg" src={img} alt="" referrerPolicy="no-referrer" crossOrigin="anonymous" decoding="sync" />
             {/* 寫字格左邊（遊戲裡放角色的位置）：放抽到的獎品 */}
             {info.panel.x >= PRIZE + 4 && (
               <span
@@ -202,9 +205,13 @@ function randomFrom(list: string[], _prev: string): string {
   return list.length ? list[Math.floor(Math.random() * list.length)] : '';
 }
 
-/** 讀取背景圖的尺寸與寫字格位置；讀不到的圖不會出現在結果裡（就用預設樣式） */
-function useBgInfo(urls: (string | undefined)[]): Record<string, Bg> {
-  const [out, setOut] = useState<Record<string, Bg>>({});
+/**
+ * 讀取背景圖的尺寸與寫字格位置（解碼完成才算好）。
+ * 結果：還沒載入好 → 沒有這個鍵；載入好 → 尺寸與寫字格；讀不到 → 'fail'（用預設樣式）。
+ * 和畫面上的 <img> 一樣用 crossOrigin 讀取，共用同一份快取，顯示時不必再等下載。
+ */
+function useBgInfo(urls: (string | undefined)[]): Record<string, Bg | 'fail'> {
+  const [out, setOut] = useState<Record<string, Bg | 'fail'>>({});
   const key = urls.filter(Boolean).join('|');
   useEffect(() => {
     let alive = true;
@@ -213,8 +220,15 @@ function useBgInfo(urls: (string | undefined)[]): Record<string, Bg> {
       const im = new Image();
       im.crossOrigin = 'anonymous'; // 要讀像素找寫字格（圖床有開跨網域讀取）
       im.referrerPolicy = 'no-referrer';
-      im.onload = () => alive && im.naturalHeight && setOut((o) => ({ ...o, [u]: { w: im.naturalWidth, h: im.naturalHeight, panel: findPanel(im) } }));
       im.src = u;
+      im
+        .decode()
+        .then(() => {
+          if (!alive) return;
+          if (!im.naturalHeight) throw new Error('empty');
+          setOut((o) => ({ ...o, [u]: { w: im.naturalWidth, h: im.naturalHeight, panel: findPanel(im) } }));
+        })
+        .catch(() => alive && setOut((o) => ({ ...o, [u]: 'fail' })));
     });
     return () => {
       alive = false;
