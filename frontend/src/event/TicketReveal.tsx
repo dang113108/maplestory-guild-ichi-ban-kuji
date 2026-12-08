@@ -8,11 +8,12 @@ import { fmtTime, tierColor, tierMark } from '../lib/format';
 /* ------------------------------------------------------------------ */
 
 // 開籤時不顯示獎品圖片（只顯示賞別與名稱）；imageUrl 保留在型別中以便日後恢復
-/** big：抽到最高賞，撕開後特效加強（撕開前不會有任何差別，避免提前洩漏） */
+/** big：抽到 1 獎、second：抽到 2 獎，撕開後才有特效（撕開前不會有任何差別，避免提前洩漏） */
 export function TicketReveal({
   draw,
   tierIndex,
   big = false,
+  second = false,
   sealImage,
   onClose,
   drawsLeft = 0,
@@ -22,6 +23,7 @@ export function TicketReveal({
   imageUrl?: string;
   tierIndex: number;
   big?: boolean;
+  second?: boolean;
   sealImage?: string;
   onClose: () => void;
   /** 多抽：還剩幾次；> 0 時多一個「再抽一張」 */
@@ -68,13 +70,19 @@ export function TicketReveal({
   return (
     <motion.div className="reveal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <div className="reveal__inner">
-        <p className={`reveal__kicker ${peeled && big ? 'is-big' : ''}`}>{peeled ? (big ? '大獎！！' : '恭喜！') : '往左撕開封條'}</p>
+        <p className={`reveal__kicker ${peeled && big ? 'is-big' : peeled && second ? 'is-second' : ''}`}>{peeled ? (big ? '大獎！！' : second ? '二獎！' : '恭喜！') : '往左撕開封條'}</p>
 
         {peeled && big && <motion.div className="reveal__rays" aria-hidden="true" initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6, ease: 'easeOut' }} />}
+        {/* 2 獎：小一級的銀色光芒 */}
+        {peeled && second && <motion.div className="reveal__rays reveal__rays--silver" aria-hidden="true" initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5, ease: 'easeOut' }} />}
 
         <motion.div className="reveal__ticket" initial={{ scale: 0.6, rotate: -8, y: 60 }} animate={{ scale: 1, rotate: -2, y: 0 }} transition={{ type: 'spring', stiffness: 220, damping: 18 }}>
           {/* 底層：結果 */}
-          <motion.div className="reveal__result" animate={peeled && big ? { scale: [1, 1.1, 0.97, 1.04, 1] } : undefined} transition={{ duration: 0.7, delay: 0.25 }}>
+          <motion.div
+            className={`reveal__result ${peeled && second ? 'is-second' : ''}`}
+            animate={peeled && big ? { scale: [1, 1.1, 0.97, 1.04, 1] } : peeled && second ? { scale: [1, 1.05, 0.99, 1] } : undefined}
+            transition={{ duration: 0.6, delay: 0.25 }}
+          >
             <div className="reveal__tier" style={{ backgroundColor: color }}>
               {tierMark(draw.tier)}
             </div>
@@ -128,7 +136,7 @@ export function TicketReveal({
           </AnimatePresence>
         </motion.div>
 
-        {peeled && <Confetti big={big} />}
+        {peeled && <Confetti level={big ? 2 : second ? 1 : 0} />}
 
         <div className="reveal__actions">
           {peeled ? (
@@ -155,21 +163,24 @@ export function TicketReveal({
 }
 
 const CONFETTI_COLORS = ['#c8372d', '#23395b', '#d9a521', '#2f6b4f', '#f6ecd6'];
+const SILVER_COLORS = ['#e5e7eb', '#ffffff', '#a9afba', '#23395b', '#cfd3db'];
 
-function Confetti({ big }: { big: boolean }) {
+/** level：0 一般、1 二獎（銀色、多一點）、2 一獎（滿天、兩波） */
+function Confetti({ level }: { level: 0 | 1 | 2 }) {
+  const big = level === 2;
   const pieces = useMemo(
     () =>
-      Array.from({ length: big ? 120 : 36 }, (_, i) => ({
+      Array.from({ length: [36, 72, 120][level] }, (_, i) => ({
         id: i,
-        x: (Math.random() - 0.5) * (big ? 1100 : 700),
-        y: 260 + Math.random() * (big ? 420 : 280),
+        x: (Math.random() - 0.5) * [700, 900, 1100][level],
+        y: 260 + Math.random() * [280, 350, 420][level],
         r: (Math.random() - 0.5) * 720,
         d: 1.1 + Math.random() * 0.9,
         delay: Math.random() * 0.15 + (big && i % 2 ? 0.45 : 0), // 大獎：分兩波
-        c: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        c: (level === 1 ? SILVER_COLORS : CONFETTI_COLORS)[i % CONFETTI_COLORS.length],
         w: 6 + Math.random() * 8,
       })),
-    [big],
+    [level, big],
   );
   return (
     <div className="confetti" aria-hidden="true">

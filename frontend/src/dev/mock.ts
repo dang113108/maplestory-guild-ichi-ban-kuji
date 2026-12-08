@@ -102,7 +102,9 @@ export async function mockApi(action: string, p: any): Promise<any> {
     case 'event.draw': {
       await new Promise((r) => setTimeout(r, 700));
       const pool = prizes.flatMap((x) => Array(x.remaining).fill(x));
-      const picked = pool[Math.floor(Math.random() * pool.length)];
+      // ?pick=B：固定抽到某個賞別（預覽開籤畫面用）
+      const want = new URLSearchParams(location.search).get('pick');
+      const picked = (want && prizes.find((x) => x.tier.startsWith(want))) || pool[Math.floor(Math.random() * pool.length)];
       const seen = myDraws.find((x) => x.reqId && x.reqId === p.reqId);
       if (seen) return { draw: seen, imageUrl: '', prizes, drawsLeft: myLeft() };
       if (!myLeft()) throw Object.assign(new Error('你的抽獎次數已經用完了'), { code: 'ALREADY_DRAWN' });

@@ -263,6 +263,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             tierIndex={reveal.prizes.findIndex((p) => p.id === reveal.draw.prizeId)}
             // 最高賞：獎品清單的第一項（只有一種獎品時不算）
             big={reveal.prizes.length > 1 && reveal.prizes[0]?.id === reveal.draw.prizeId}
+            // 2 獎：獎品清單第二項（只有兩種獎品時第二項就是最小獎，不算）
+            second={reveal.prizes.length > 2 && reveal.prizes[1]?.id === reveal.draw.prizeId}
             sealImage={safeImg(theme.seal)}
             onClose={() => finishReveal(false)}
             drawsLeft={reveal.drawsLeft ?? 0}
