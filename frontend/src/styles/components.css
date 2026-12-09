@@ -17,19 +17,25 @@
   text-decoration: none;
   cursor: pointer;
   box-shadow: 2px 2px 0 var(--ink);
+  /* 滑過的位移用 top/left（不用 transform）：transform 會讓瀏覽器重新分圖層，旁邊斜放的海報縮圖會跟著抖、變糊 */
   transition:
-    transform 0.08s,
+    top 0.08s,
+    left 0.08s,
     box-shadow 0.08s,
     background-color 0.15s;
   white-space: nowrap;
   position: relative;
+  top: 0;
+  left: 0;
 }
 .btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
+  top: -1px;
+  left: -1px;
   box-shadow: 3px 3px 0 var(--ink);
 }
 .btn:active:not(:disabled) {
-  transform: translate(2px, 2px);
+  top: 2px;
+  left: 2px;
   box-shadow: 0 0 0 var(--ink);
 }
 .btn:disabled {
@@ -58,7 +64,8 @@
 }
 .btn--ghost:hover:not(:disabled) {
   box-shadow: none;
-  transform: none;
+  top: 0;
+  left: 0;
   background: rgba(33, 26, 20, 0.06);
 }
 .btn--small {
