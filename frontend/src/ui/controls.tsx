@@ -25,7 +25,11 @@ export function AsyncButton({
   const { showError } = useUI();
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  // 同 useBusy：StrictMode 重新掛載時要設回 true
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
   return (
     <button
       type="button"

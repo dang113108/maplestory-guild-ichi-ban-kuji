@@ -352,6 +352,28 @@
   margin-left: 12px;
   font-weight: 700;
 }
+/* 手動關閉中的醒目提示 */
+.closed-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 2px solid var(--vermilion-deep);
+  border-left-width: 8px;
+  border-radius: var(--radius);
+  background: repeating-linear-gradient(-45deg, rgba(200, 55, 45, 0.08) 0 10px, rgba(200, 55, 45, 0.02) 10px 20px), #fff6ee;
+  color: var(--vermilion-deep);
+}
+.closed-alert b {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 15px;
+}
+.closed-alert span {
+  color: var(--ink);
+  font-size: 13px;
+}
 
 /* 身分組 */
 .role-list,

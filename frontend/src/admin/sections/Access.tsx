@@ -6,30 +6,49 @@ import { RolePicker } from '../RolePicker';
 import { AsyncButton, StatusStamp, useBusy } from '../../ui/controls';
 import { MemberPicker } from '../../ui/MemberPicker';
 import { useUI } from '../../ui/AppUI';
+import { fmtTime } from '../../lib/format';
 
 export function AccessSection({ data, call }: SectionProps) {
   const { ask } = useUI();
   const ev = data.event;
   const closing = !ev.closed;
+  // 改成依時間開放後會怎樣（看現在在活動時間的哪一段）
+  const now = Date.now();
+  const start = new Date(ev.startAt).getTime();
+  const end = new Date(ev.endAt).getTime();
+  const phase = now < start ? 'before' : now < end ? 'during' : 'after';
+  const openText = {
+    before: `改成依時間開放後，${fmtTime(ev.startAt)} 自動開始。`,
+    during: '現在在活動時間內，改成依時間開放後會立刻開抽。',
+    after: '活動時間已過，改成依時間開放也不能抽，要先延後結束時間。',
+  }[phase];
 
   return (
     <>
       <Panel title="活動開關" desc="關閉後可查看、不能抽。">
+        {ev.closed && (
+          <div className="closed-alert" role="alert">
+            <b>手動關閉中：時間到了也不會自動開放</b>
+            <span>{openText}</span>
+          </div>
+        )}
         <div className="toggle-card">
           <div>
             <StatusStamp status={ev.status} />
-            <span className="toggle-card__text">{ev.closed ? '手動關閉中' : '依活動時間自動開放'}</span>
+            <span className="toggle-card__text">
+              {ev.closed ? '手動關閉中' : `依活動時間開放：${fmtTime(ev.startAt)} ～ ${fmtTime(ev.endAt)}`}
+            </span>
           </div>
           <AsyncButton
             tone={closing ? 'danger' : 'primary'}
             onClick={async () => {
-              const ok = await ask(closing ? '關閉後只能看結果、不能抽獎，確定關閉？' : '開放後依活動時間開抽，確定開放？', [
-                { label: closing ? '關閉活動' : '重新開放', value: true, tone: closing ? 'danger' : 'primary' },
+              const ok = await ask(closing ? '關閉後只能看結果、不能抽獎，時間到了也不會自動開放。確定關閉？' : `${openText}確定？`, [
+                { label: closing ? '關閉活動' : '依時間開放', value: true, tone: closing ? 'danger' : 'primary' },
               ]);
-              if (ok) await call('event.setClosed', { closed: closing }, closing ? '已關閉活動' : '已重新開放');
+              if (ok) await call('event.setClosed', { closed: closing }, closing ? '已關閉活動' : phase === 'during' ? '已開放' : '已改成依時間開放');
             }}
           >
-            {closing ? '手動關閉活動' : '重新開放'}
+            {closing ? '手動關閉活動' : '改成依時間開放'}
           </AsyncButton>
         </div>
       </Panel>

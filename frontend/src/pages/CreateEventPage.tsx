@@ -83,7 +83,7 @@ export function CreateEventPage() {
             <input type="checkbox" checked={draft.openNow} onChange={(e) => patch({ openNow: e.target.checked })} />
             <span>
               建立後直接開放
-              <small className="muted">{draft.openNow ? '依活動時間自動開始' : '先關閉，設定好獎品再到「開放與資格」開啟'}</small>
+              <small className="muted">{draft.openNow ? '依活動時間自動開始' : '先手動關閉，時間到了也不會開放；設定好獎品再到「開放與資格」改成依時間開放'}</small>
             </span>
           </label>
           <p className="muted small">預設管理員會自動加入。</p>
