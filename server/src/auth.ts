@@ -3,6 +3,7 @@ import type { Ctx, SessionUser } from './context.ts';
 import { decryptToken, encryptToken, signJson, verifyJson } from './crypto.ts';
 import { avatarUrl, displayName, exchangeCode, fetchMe, fetchMember } from './discord.ts';
 import { noteBusy } from './log.ts';
+import { LIMITS_RL, allow } from './ratelimit.ts';
 import { err, parseJson, randomHex } from './util.ts';
 
 export const SESSION_COOKIE = '__Host-kuji';
@@ -188,6 +189,8 @@ export async function finishLogin(ctx: Ctx, req: Request): Promise<Response> {
   }
   const code = q.get('code') || '';
   if (!code || code.length > 200) return fail('缺少授權碼');
+  // 全空間每分鐘上限：避免被灌爆或讓 Discord 限流
+  if (!(await allow(ctx, 'login', 'login'))) return fail(LIMITS_RL.login.message);
   // trim：從剪貼簿用管線設定 secret 時可能帶到換行
   const secret = String(ctx.env['DISCORD_SECRET_' + ctx.space.code.toUpperCase()] || '').trim();
   if (!secret) return fail('伺服器尚未設定 Discord 登入');

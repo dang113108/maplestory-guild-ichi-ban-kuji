@@ -6,6 +6,7 @@ import * as E from './events.ts';
 import { noteBusy } from './log.ts';
 import { guildChoices, guildTagOf } from './models.ts';
 import { ApiError, err } from './util.ts';
+import { rateLimit } from './ratelimit.ts';
 
 type P = Record<string, unknown>;
 
@@ -118,6 +119,7 @@ export async function handleApi(ctx: Ctx, req: Request): Promise<Response> {
     const user = await currentUser(ctx, req);
     // AUTH_ 開頭：前端會登出並在登入頁顯示訊息
     if (blockedByMaintenance(ctx, user.id)) throw err('AUTH_MAINTENANCE', MAINTENANCE_MSG);
+    await rateLimit(ctx, 'user', user.id);
     const data = await route(ctx, user, String(body.action || ''), p);
     return json({ ok: true, data });
   } catch (e) {

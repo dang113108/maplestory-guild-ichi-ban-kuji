@@ -9,6 +9,7 @@ import {
 import { type Actor } from './log.ts';
 import { VARIANT_PENDING, drawVariantIds, drawVariantImgs, isDistinct, parseVariants, perDraw, pickVariants, variantCapacity, variantNames } from './variants.ts';
 import { type ApiError, REQ_ID_RE, err, iso, random52, uuid } from './util.ts';
+import { rateLimit } from './ratelimit.ts';
 
 export const EVENT_PAGE_SIZE = 12;
 export const MESSAGE_WINDOW_MIN = 30;
@@ -285,6 +286,8 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   if (!(await hasEventRoleLive(ctx, user, ev))) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
   const used = (usedRes.results[0] as { n: number }).n;
   if (used >= drawQuota(ev, user.id)) throw noDrawsLeft(ev, user.id);
+  // 抽太快（同一個 reqId 重送在上面就回放了，不算次數）
+  await rateLimit(ctx, 'draw', user.id);
 
   // 身分組：10 分鐘內確認過就直接用；Discord 限流時最多沿用 20 分鐘
   const roles = await liveRoles(ctx, user, 'draw');
