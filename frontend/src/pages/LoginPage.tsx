@@ -1,4 +1,5 @@
 import { startLogin } from '../api/client';
+import { CONFIG } from '../config';
 import { SPACE } from '../space';
 
 export function LoginPage({ message }: { message?: string }) {
@@ -14,7 +15,7 @@ export function LoginPage({ message }: { message?: string }) {
         <button className="btn btn--discord btn--big" onClick={() => startLogin(false)}>
           使用 Discord 登入
         </button>
-        {message && <p className="login__msg">{message}</p>}
+        {(message || CONFIG.MAINTENANCE) && <p className="login__msg">{message || CONFIG.MAINTENANCE}</p>}
         <div className="login__stub" aria-hidden="true">
           <span>No.</span>
           <span className="login__stub-num">0001</span>

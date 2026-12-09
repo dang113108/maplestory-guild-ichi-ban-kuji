@@ -257,3 +257,18 @@ test('登出', async () => {
   const rows = await w.q<{ token_enc: string | null }>('SELECT token_enc FROM sessions WHERE discord_id = ?', ALICE);
   assert.equal(rows[0].token_enc, null);
 });
+
+test('維護模式：只有擁有者能登入、使用', async () => {
+  const w = await standardWorld();
+  const c = await w.login(P_HOST, ALICE);
+  w.env.MAINTENANCE = '1';
+  fails(await w.raw(P_HOST, c, 'me'), 'AUTH_MAINTENANCE', /維護中/);
+  const r = await w.oauth(P_HOST, ALICE);
+  assert.equal(r.cookie, null);
+  assert.match(decodeURIComponent(r.location), /維護中/);
+  const o = await w.oauth(P_HOST, OWNER);
+  assert.ok(o.cookie);
+  ok(await w.raw(P_HOST, o.cookie, 'me'));
+  w.env.MAINTENANCE = '0';
+  ok(await w.raw(P_HOST, c, 'me'));
+});

@@ -2,6 +2,10 @@
 /* 共用常數：資料表、限流、各類動作清單、輸入長度上限
 /* ------------------------------------------------------------------ */
 
+/** 維護模式：true 時只有擁有者能登入、使用網站，其他人一律看到 MAINTENANCE_MSG */
+var MAINTENANCE = true;
+var MAINTENANCE_MSG = '網站維護中，暫時無法登入';
+
 var SHEETS = {
   USERS: { name: 'Users', headers: ['discordId', 'name', 'username', 'avatar', 'lastLogin'] },
   EVENTS: { name: 'Events', headers: ['id', 'name', 'description', 'coverUrl', 'startAt', 'endAt', 'closed', 'allowedRoles', 'createdBy', 'createdAt', 'theme', 'showToAll', 'drawsPerUser', 'extraDraws'] },

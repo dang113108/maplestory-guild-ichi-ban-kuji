@@ -27,6 +27,8 @@ migrations_dir = "migrations"
 [vars]
 UPLOAD_URL = "https://img.common-cats-tail.fyi"
 SESSION_DAYS = "7"
+# 維護模式："1" 只有擁有者能登入；"0" 正常開放
+MAINTENANCE = "1"
 
 # 壓測環境（--env test）：獨立的 Worker、資料庫、網址；只放假帳號，用完可整個刪掉
 [env.test]

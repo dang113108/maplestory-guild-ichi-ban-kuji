@@ -1,7 +1,7 @@
 /* API 動作分派。身分一律由 cookie 驗證，不相信前端傳來的身分或權限 */
 import type { Ctx, SessionUser } from './context.ts';
 import * as A from './admin.ts';
-import { canCreateEvents, canManageSessions, currentUser, isOwner, liveRoles, logout, requireCreator } from './auth.ts';
+import { blockedByMaintenance, canCreateEvents, canManageSessions, currentUser, isOwner, liveRoles, logout, MAINTENANCE_MSG, requireCreator } from './auth.ts';
 import * as E from './events.ts';
 import { noteBusy } from './log.ts';
 import { guildChoices, guildTagOf } from './models.ts';
@@ -115,6 +115,8 @@ export async function handleApi(ctx: Ctx, req: Request): Promise<Response> {
     if (!body || typeof body !== 'object') throw err('BAD_REQUEST', '格式錯誤');
     const p = (body.payload && typeof body.payload === 'object' ? body.payload : {}) as P;
     const user = await currentUser(ctx, req);
+    // AUTH_ 開頭：前端會登出並在登入頁顯示訊息
+    if (blockedByMaintenance(ctx, user.id)) throw err('AUTH_MAINTENANCE', MAINTENANCE_MSG);
     const data = await route(ctx, user, String(body.action || ''), p);
     return json({ ok: true, data });
   } catch (e) {

@@ -32,6 +32,7 @@ function login_(p) {
   var meRes = discordFetch_(DISCORD_API + '/users/@me', bearer_(accessToken));
   if (meRes.status !== 200 || !DISCORD_ID_RE.test(String(meRes.body.id))) throw apiError_('AUTH_INVALID', '無法取得 Discord 帳號資料');
   var du = meRes.body;
+  if (MAINTENANCE && String(du.id) !== String(CONFIG.OWNER_DISCORD_ID)) throw apiError_('MAINTENANCE', MAINTENANCE_MSG);
 
   // 3. 必須是伺服器成員
   var member = fetchMember_(accessToken);

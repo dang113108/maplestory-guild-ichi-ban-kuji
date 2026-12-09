@@ -1,5 +1,7 @@
 /** 可公開的前端設定（不是機密） */
 export const CONFIG = {
+  // 維護公告：登入頁顯示（空字串＝不顯示）。真正擋人的是後端的維護模式
+  MAINTENANCE: '網站維護中，暫時無法登入',
   DISCORD_CLIENT_ID: '1579533166417420308',
   // Google Apps Script Web App 的 /exec 網址
   API_URL:

@@ -1,6 +1,6 @@
 /* Worker 入口：依 Host 找空間 → /auth、/api、HTML（注入空間設定）、favicon */
 import { type Ctx, type Env, type Space, loadSpace } from './context.ts';
-import { finishLogin, startLogin } from './auth.ts';
+import { finishLogin, inMaintenance, MAINTENANCE_MSG, readCookie, SESSION_COOKIE, startLogin } from './auth.ts';
 import { handleApi } from './router.ts';
 
 /* 空間設定幾乎不會變：放在 Worker 記憶體 60 秒，不必每個請求都查資料庫 */
@@ -81,6 +81,10 @@ export default {
     const icon = iconPath(space, u.pathname);
     if (icon) return env.ASSETS!.fetch(new Request(new URL(icon, u.origin)));
     if (ICON_PATHS.includes(u.pathname)) return new Response('Not found', { status: 404 });
+    // 維護中、還沒登入：帶 login_error 讓登入頁直接顯示公告（舊版前端也看得到）
+    if (inMaintenance(ctx) && req.method === 'GET' && !u.searchParams.has('login_error') && !readCookie(req, SESSION_COOKIE)) {
+      return new Response(null, { status: 302, headers: { Location: '/?login_error=' + encodeURIComponent(MAINTENANCE_MSG), 'Cache-Control': 'no-store' } });
+    }
     return renderHtml(env, space, u);
   },
 } satisfies ExportedHandler<Env>;

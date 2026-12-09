@@ -197,6 +197,7 @@ export async function finishLogin(ctx: Ctx, req: Request): Promise<Response> {
   if (!tok.scopes.includes('guilds.members.read')) return fail('請允許讀取伺服器成員資訊');
   const me = await fetchMe(ctx, tok.accessToken);
   if (!me) return fail('無法取得 Discord 帳號資料');
+  if (blockedByMaintenance(ctx, String(me.id))) return fail(MAINTENANCE_MSG);
   const m = await fetchMember(ctx, tok.accessToken);
   if (m.status === 'not_member') return fail('你不是這個 Discord 伺服器的成員');
   if (m.status !== 'ok') {
@@ -248,6 +249,11 @@ export interface Perms {
 }
 
 export const isOwner = (ctx: Ctx, user: { id: string }) => user.id === ctx.space.ownerId;
+
+/** 維護模式（wrangler vars MAINTENANCE = "1"）：只有擁有者能登入、使用 */
+export const MAINTENANCE_MSG = '網站維護中，暫時無法登入';
+export const inMaintenance = (ctx: Ctx) => ctx.env.MAINTENANCE === '1';
+export const blockedByMaintenance = (ctx: Ctx, id: string) => inMaintenance(ctx) && id !== ctx.space.ownerId;
 
 async function spaceRole(ctx: Ctx, kind: 'creator' | 'session', discordId: string) {
   return !!(await ctx.db.prepare('SELECT 1 AS x FROM space_admins WHERE space_id = ? AND kind = ? AND discord_id = ?').bind(ctx.space.id, kind, discordId).first());

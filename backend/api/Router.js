@@ -37,6 +37,8 @@ function doPost(e) {
       data = login_(p);
     } else {
       var user = verifySession_(req.token);
+      // AUTH_ 開頭：前端會登出並在登入頁顯示訊息
+      if (MAINTENANCE && !isOwner_(user)) throw apiError_('AUTH_MAINTENANCE', MAINTENANCE_MSG);
       rateLimit_('u:' + user.id, RATE.userPerMinute, 60, '操作太頻繁，請稍後再試', 'user-limit');
       var action = String(req.action || '');
       if (ADMIN_MUTATIONS.indexOf(action) >= 0 || ADMIN_READS.indexOf(action) >= 0) ensureStillMember_(user);
