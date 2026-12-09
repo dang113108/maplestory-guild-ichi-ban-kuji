@@ -2020,6 +2020,26 @@
   object-fit: contain;
   filter: drop-shadow(0 0 calc(var(--px) * 1.5) #fff) drop-shadow(0 calc(var(--px) * 2) calc(var(--px) * 3) rgba(0, 0, 0, 0.5));
 }
+/* 賞別印章：押在獎品圖右下角，獎品色、白邊、半透明 */
+.bcast__stamp {
+  position: absolute;
+  right: calc(var(--px) * -6);
+  bottom: calc(var(--px) * -8);
+  font-family: var(--mark);
+  font-style: normal;
+  font-size: calc(var(--px) * 40);
+  line-height: 1;
+  opacity: 0.72;
+  rotate: 12deg;
+  -webkit-text-stroke: calc(var(--px) * 2.5) #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 calc(var(--px) * 1.5) calc(var(--px) * 3) rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+/* SP 這類兩個字以上：縮小一點 */
+.bcast__stamp.is-long {
+  font-size: calc(var(--px) * 26);
+}
 /* 沒有獎品圖：賞別色塊 */
 .bcast__prizeimg b {
   border: calc(var(--px) * 2) solid #fff;

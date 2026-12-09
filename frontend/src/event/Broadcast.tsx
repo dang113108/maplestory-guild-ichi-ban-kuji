@@ -111,11 +111,15 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
       ✕
     </button>
   );
+  // 有背景圖、左邊放得下獎品圖：賞別押在獎品圖上，名字前面就不再放圓章
+  const prizeSlot = !!info && info.panel.x >= PRIZE + 4;
   const nameRow = (
     <span className="bcast__who">
-      <span className="bcast__tier" style={{ backgroundColor: prizeColor(prizes, idx) }} title={`${m.tier} ${m.prizeName}`}>
-        {tierMark(m.tier)}
-      </span>
+      {!prizeSlot && (
+        <span className="bcast__tier" style={{ backgroundColor: prizeColor(prizes, idx) }} title={`${m.tier} ${m.prizeName}`}>
+          {tierMark(m.tier)}
+        </span>
+      )}
       {guildOf(m.guild) && <img className="bcast__guild" src={guildOf(m.guild)!.icon} alt={guildOf(m.guild)!.label} />}
       <b>
         <BcastLine text={fitName(m.name)} />
@@ -148,7 +152,7 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
           >
             <img className="bcast__bgimg" src={img} alt="" referrerPolicy="no-referrer" crossOrigin="anonymous" decoding="sync" />
             {/* 寫字格左邊（遊戲裡放角色的位置）：放抽到的獎品 */}
-            {info.panel.x >= PRIZE + 4 && (
+            {prizeSlot && (
               <span
                 className="bcast__prizeimg"
                 style={{
@@ -157,7 +161,17 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
                   width: `${(PRIZE / info.w) * 100}%`,
                 }}
               >
-                {prizeImg ? <img src={prizeImg} alt={m.prizeName} referrerPolicy="no-referrer" /> : <b style={{ backgroundColor: prizeColor(prizes, idx) }}>{tierMark(m.tier)}</b>}
+                {prizeImg ? (
+                  <>
+                    <img src={prizeImg} alt={m.prizeName} referrerPolicy="no-referrer" />
+                    {/* 賞別像印章一樣押在獎品右下角，半透明不擋住獎品 */}
+                    <i className={`bcast__stamp ${tierMark(m.tier).length > 1 ? 'is-long' : ''}`} style={{ color: prizeColor(prizes, idx) }} title={`${m.tier} ${m.prizeName}`}>
+                      {tierMark(m.tier)}
+                    </i>
+                  </>
+                ) : (
+                  <b style={{ backgroundColor: prizeColor(prizes, idx) }}>{tierMark(m.tier)}</b>
+                )}
               </span>
             )}
             <span
