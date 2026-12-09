@@ -11,12 +11,12 @@ test('開籤後才公開', async (t) => {
   const get = (who: string) => w.as(P_HOST, who, 'event.get', { eventId: ev }).then(ok);
   let a: { draw: { id: string; held?: boolean } };
 
-  await t.test('just drawn: hidden from others (wall and pool), drawer sees it as held', async () => {
+  await t.test('just drawn: not on the wall yet but pool already counts it; drawer sees it as held', async () => {
     a = ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
     assert.equal(a.draw.held, true);
     const other = await get(BOB);
     assert.equal(other.publicDraws.length, 0);
-    assert.equal(total(other.prizes), 6, 'pool looks untouched');
+    assert.equal(total(other.prizes), 5, 'pool updates right away');
     const mine = await get(ALICE);
     assert.equal(mine.myDraw.held, true);
     assert.equal(mine.publicDraws.length, 0);
@@ -40,7 +40,7 @@ test('開籤後才公開', async (t) => {
     ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
     const g = await get(BOB);
     assert.equal(g.publicDraws.length, 2, 'second shown, third still held');
-    assert.equal(total(g.prizes), 4);
+    assert.equal(total(g.prizes), 3);
   });
 
   await t.test('leaving a message counts as opened', async () => {
@@ -65,13 +65,3 @@ test('開籤後才公開', async (t) => {
   });
 });
 
-test('開籤後才公開：款式數量也先藏起來', async () => {
-  const w = await standardWorld();
-  const ev = await openEvent(w, P_HOST, []);
-  const img = (k: string) => `https://img.test/${k}.png`;
-  ok(await w.as(P_HOST, OWNER, 'prize.save', { eventId: ev, tier: 'A', name: 'A賞', variants: [{ imageUrl: img('x'), remaining: 1 }, { imageUrl: img('y'), remaining: 1 }] }));
-  ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
-  const g = ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev }));
-  assert.equal(g.prizes[0].remaining, 2);
-  assert.deepEqual(g.prizes[0].variants.map((v: { remaining: number; total: number }) => [v.remaining, v.total]), [[1, 1], [1, 1]]);
-});

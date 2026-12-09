@@ -21,19 +21,22 @@ function fakeRooms() {
 const tick = () => new Promise((r) => setTimeout(r, 30));
 
 test('即時更新', async (t) => {
-  await t.test('draw pushes nothing until the drawer opens it; reveal pushes public data', async () => {
+  await t.test('draw pushes the pool right away; the wall entry comes when the drawer opens it', async () => {
     const w = await standardWorld();
     const ev = await openEvent(w, P_HOST);
     const rooms = fakeRooms();
     w.env.ROOMS = rooms;
     const d = ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
     await tick();
-    assert.equal(rooms.calls.length, 0);
+    assert.equal(rooms.calls.length, 1);
+    const first = JSON.parse(rooms.calls[0].body);
+    assert.equal(first.pub.publicDraws.length, 0);
+    assert.equal(first.pub.prizes.reduce((s: number, p: { remaining: number }) => s + p.remaining, 0), 5);
     ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
     await tick();
-    assert.equal(rooms.calls.length, 1);
-    assert.ok(rooms.calls[0].room.endsWith(':' + ev));
-    const msg = JSON.parse(rooms.calls[0].body);
+    assert.equal(rooms.calls.length, 2);
+    assert.ok(rooms.calls[1].room.endsWith(':' + ev));
+    const msg = JSON.parse(rooms.calls[1].body);
     assert.equal(msg.refetch, false);
     assert.equal(msg.pub.publicDraws.length, 1);
     assert.equal(msg.pub.publicDraws[0].discordId, undefined, 'no discord id in push');

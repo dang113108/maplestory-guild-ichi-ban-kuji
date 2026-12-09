@@ -3,7 +3,7 @@ import type { Ctx, SessionUser } from './context.ts';
 import { liveRoles } from './auth.ts';
 import { bumpStmt, logStmtIf, mapPublicLog, publicLog, publicLogStmts } from './log.ts';
 import {
-  type DrawRow, type EventRow, type PrizeRow, type PrizeSumRow, adminsStmt, attachChoices, canSeeEvent, drawQuota, eventStatus, guildChoices, guildTagOf, hasEventRole, hasEventRoleLive,
+  type DrawRow, type EventRow, type PrizeRow, adminsStmt, attachChoices, canSeeEvent, drawQuota, eventStatus, guildChoices, guildTagOf, hasEventRole, hasEventRoleLive,
   listEventAdmins, mapAdmins, mapPrizes, parseRoles, prizeSummary, prizeSummaryStmt, publicEvent, serializeDraw, statusMessage, variantDrawsStmt,
 } from './models.ts';
 import { type Actor } from './log.ts';
@@ -87,20 +87,6 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
 /** 抽到的人一直沒開籤（關掉分頁等）：抽完這麼久後自動公開 */
 export const REVEAL_HOLD_MS = 3 * 60_000;
 
-/**
- * 公開資料裡把「還沒公開的籤」當作還沒抽：張數、款式數量加回去，別人看不出剛剛有人抽到什麼。
- * 待挑款式的籤款式還沒扣，只加回獎項張數。
- */
-export function unrevealPrizes(prizes: PrizeSumRow[], held: { prize_id: string; variant_id: string }[]): PrizeSumRow[] {
-  if (!held.length) return prizes;
-  return prizes.map((p) => {
-    const mine = held.filter((d) => d.prize_id === p.id);
-    if (!mine.length) return p;
-    const vs = parseVariants(p.variants);
-    for (const d of mine) for (const id of drawVariantIds(d)) { const v = vs.find((x) => x.id === id); if (v) v.remaining += 1; }
-    return { ...p, remaining: p.remaining + mine.length, drawn: p.drawn - mine.length, variants: JSON.stringify(vs) };
-  });
-}
 
 /**
  * 公開符合條件的籤（where 是程式內寫死的條件，?1 = 活動、?2 = 現在，其餘參數接在後面）。
@@ -184,7 +170,8 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
   const data: PublicData = {
     version,
     names,
-    prizes: mapPrizes(unrevealPrizes(prizesRes.results as PrizeSumRow[], rows.filter((d) => d.revealed_at === null)), shown),
+    // 剩餘張數即時扣（抽到還沒開也算抽走了）；中獎牆等開籤才公開
+    prizes: mapPrizes(prizesRes.results, rows),
     admins: mapAdmins(adminsRes.results),
     publicLog: mapPublicLog(logRes, 0),
     publicDraws,

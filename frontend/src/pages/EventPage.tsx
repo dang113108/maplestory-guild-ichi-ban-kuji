@@ -63,6 +63,9 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   // 只在畫面開著、自己沒在抽或開籤時更新；切回這個分頁時馬上更新一次。失敗就安靜略過，下次再試。
   const busy = useRef(false);
   busy.current = drawing || !!reveal || !!pending.current;
+  // 同一個瀏覽器開了好幾個分頁：自己抽完、挑完款式就通知其他分頁重新讀（抽數、我的籤）
+  const tabs = useRef<BroadcastChannel | null>(null);
+  const tellTabs = useCallback(() => tabs.current?.postMessage('mine'), []);
   // 即時更新：別人抽完一兩秒內就推過來（Cloudflare 版才有）；定時更新留著當備援
   useEffect(() => {
     let alive = true;
@@ -96,16 +99,29 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
           : cur,
       );
     });
+    const ch = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(`kuji-event-${eventId}`) : null;
+    tabs.current = ch;
+    if (ch)
+      ch.onmessage = () => {
+        if (document.hidden || busy.current) dirty = true;
+        else {
+          version.current = undefined; // 個人狀態變了，版本號不一定變：強制重讀
+          refresh();
+        }
+      };
     const t = window.setInterval(refresh, POLL_MS);
     const onVis = () => {
       if (document.hidden) return;
       live.wake();
+      if (dirty) version.current = undefined;
       if (dirty || Date.now() - last > 5000) refresh();
     };
     document.addEventListener('visibilitychange', onVis);
     return () => {
       alive = false;
       live.close();
+      ch?.close();
+      tabs.current = null;
       clearInterval(t);
       document.removeEventListener('visibilitychange', onVis);
     };
@@ -141,6 +157,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     try {
       // 這次抽獎的編號：人多自動重送時沿用，後端看到同一個編號只會回傳同一張，不會多扣一抽
       pending.current = await api<DrawResult>('event.draw', { eventId, reqId: newReqId() });
+      tellTabs();
       return true;
     } catch (e) {
       showError(e);
@@ -149,18 +166,19 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     } finally {
       setDrawing(false);
     }
-  }, [d, asMember, ask, toast, showError, eventId, load]);
+  }, [d, asMember, ask, toast, showError, eventId, load, tellTabs]);
 
   /** 自己挑款式：送出後更新我的籤、獎品數量；中獎牆另外重新讀取 */
   const chooseVariant = useCallback(
     async (drawId: string, variantIds: string[] | 'random'): Promise<Draw> => {
       const r = await api<{ draw: Draw; prizes: Prize[] }>('draw.chooseVariant', { eventId, drawId, variantIds });
+      tellTabs();
       if (pending.current?.draw.id === drawId) pending.current = { ...pending.current, draw: { ...pending.current.draw, ...r.draw, choices: undefined }, prizes: r.prizes };
       setD((cur) => (cur ? { ...cur, prizes: r.prizes, myDraws: myDrawsOf(cur).map((x) => (x.id === drawId ? { ...x, ...r.draw, choices: undefined } : x)), myDraw: cur.myDraw?.id === drawId ? { ...cur.myDraw, ...r.draw } : cur.myDraw } : cur));
       if (!pending.current) api<EventDetail>('event.get', { eventId }).then((g) => setD(accept(g))).catch(() => {});
       return r.draw;
     },
-    [eventId, accept],
+    [eventId, accept, tellTabs],
   );
 
   // 開籤畫面外還有沒挑款式的籤（例如開籤時關掉分頁）：一律隨機給，不能之後再挑
