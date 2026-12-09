@@ -48,6 +48,25 @@ function clip(s: string, n: number) {
 
 /* ---------------- 預設：籤箱展開圖 ---------------- */
 
+/** 各空間的預設籤箱插畫（public/stage，1640×1020＝展開圖 0.5 倍；正面窗戶是綠幕，載入後去背） */
+const DEFAULT_NET_URL = `/stage/net-${SPACE.theme}.jpg`;
+
+/** 預設插畫：正面最下方留白的那條印上活動名稱 */
+function stampTitle(src: HTMLCanvasElement | HTMLImageElement, title: string): HTMLCanvasElement {
+  const L = netLayout(0.5);
+  const [c, ctx] = makeCanvas(L.width, L.height);
+  ctx.drawImage(src, 0, 0, L.width, L.height);
+  const fr = L.faces.front;
+  const u = 0.5 * 400;
+  const stripTop = L.win.y + L.win.h; // 窗戶下緣到正面底部
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${0.1 * u}px ${SERIF}`;
+  ctx.fillStyle = INK;
+  ctx.fillText(clip(title, 18), fr.x + fr.w / 2, (stripTop + fr.y + fr.h) / 2, fr.w - 0.2 * u);
+  return c;
+}
+
 /** 依規格畫出預設的籤箱展開圖（scale 0.5 給 3D 用，1 給下載） */
 export function drawDefaultNet(title: string, scale = 0.5): HTMLCanvasElement {
   const L = netLayout(scale);
@@ -399,11 +418,20 @@ export async function makeStageTextures(title: string, theme: Theme = {}): Promi
         : Promise.resolve(null),
     ),
   );
-  // 要畫預設展開圖時才等字型，最多 2.5 秒：網路慢時寧可先用系統字，也不要籤箱一直出不來
+  // 沒有自訂展開圖：用這個空間的預設插畫（載不到就用程式畫的）
+  const defaultImg = netImg ? null : await loadImage(DEFAULT_NET_URL, IMAGE_TIMEOUT_MS).catch(() => null);
+  // 要印活動名稱（預設插畫或程式畫的）時才等字型，最多 2.5 秒：網路慢時寧可先用系統字，也不要籤箱一直出不來
   if (!netImg) await Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]);
   let netSrc: HTMLCanvasElement | HTMLImageElement;
   try {
-    netSrc = netImg ? keyOutWindow(netImg) : drawDefaultNet(title);
+    if (netImg) netSrc = keyOutWindow(netImg);
+    else if (defaultImg) {
+      try {
+        netSrc = stampTitle(keyOutWindow(defaultImg), title);
+      } catch {
+        netSrc = drawDefaultNet(title);
+      }
+    } else netSrc = drawDefaultNet(title);
   } catch {
     // 圖讀進來但處理失敗（解碼、記憶體不足等）：改用預設展開圖
     if (netImg) failed.push('boxNet');
