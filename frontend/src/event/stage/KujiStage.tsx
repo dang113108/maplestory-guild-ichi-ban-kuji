@@ -46,6 +46,8 @@ interface Control {
 
 export default function KujiStage({ count, title, onPick, onArrived, theme, hint, onTextureFail }: KujiStageProps) {
   const [tex, setTex] = useState<StageTextures | null>(null);
+  // 貼好圖的籤箱真的畫出第一個畫面了（材質好了之後，上傳到顯示卡可能還要一段時間）
+  const [shown, setShown] = useState(false);
   const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: performance.now() / 1000 - 4, touched: false });
   const drag = useRef<{ x: number; y: number; id: number; moved: boolean } | null>(null);
   const boxNet = safeImg(theme?.boxNet);
@@ -80,7 +82,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
       <div
         className="stage__canvas"
         onPointerDown={(e) => {
-          if (!tex) return; // 還在準備：不能轉
+          if (!shown) return; // 還在準備：不能轉
           control.current.touched = true;
           drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
         }}
@@ -114,14 +116,14 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
         }}
       >
         <Canvas dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
-          <Scene count={count} tex={tex} control={control} onPick={onPick} onArrived={onArrived} />
+          <Scene count={count} tex={tex} control={control} onPick={onPick} onArrived={onArrived} onShown={() => setShown(true)} />
         </Canvas>
         {/* 字型、自訂圖還在載：先告訴大家在準備，不要留一片空白 */}
-        {!tex && <div className="stage__wait">籤箱準備中…</div>}
+        {!shown && <div className="stage__wait">籤箱準備中…</div>}
       </div>
       <div className="stage__bar">
         <span className="stage__hint">{hint || '拖曳轉動籤箱・點一張籤抽出來'}</span>
-        <button className="btn btn--small" onClick={shake} disabled={!tex}>
+        <button className="btn btn--small" onClick={shake} disabled={!shown}>
           搖一搖
         </button>
       </div>
@@ -150,13 +152,21 @@ function Scene({
   control,
   onPick,
   onArrived,
+  onShown,
 }: {
   count: number;
   tex: StageTextures | null;
   control: React.MutableRefObject<Control>;
   onPick: () => Promise<boolean>;
   onArrived: () => void;
+  onShown: () => void;
 }) {
+  // 材質到了之後，畫完第一個畫面（這一幀包含把圖上傳到顯示卡）才通知外面拿掉「準備中」
+  const shownFrames = useRef(0);
+  useFrame(() => {
+    if (!tex || sim.settleLeft > 0 || shownFrames.current > 1) return;
+    if (++shownFrames.current === 2) onShown();
+  });
   const { camera, size, clock } = useThree();
   const group = useRef<THREE.Group>(null!);
   const inst = useRef<THREE.InstancedMesh>(null!);
@@ -259,7 +269,9 @@ function Scene({
     const alpha = s.omega.clone().sub(s.prevOmega).divideScalar(dt).clampLength(0, 60);
     const gravity = UP_G.clone().applyQuaternion(inv);
 
-    sim.step(dt, gravity, acc, s.omega, alpha);
+    // 開場：先分幀把籤落定（每幀最多算 10 毫秒），之後才照使用者的操作模擬
+    if (sim.settleLeft > 0) sim.settleSome(10);
+    else sim.step(dt, gravity, acc, s.omega, alpha);
 
     s.prevQ.copy(s.q);
     s.prevPos.copy(s.pos);

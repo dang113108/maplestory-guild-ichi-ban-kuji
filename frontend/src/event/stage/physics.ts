@@ -45,8 +45,22 @@ export class KujiSim {
     this.world.addBody(walls);
 
     this.setCount(count);
-    // 先快轉讓籤落到底，一開場就是堆好的樣子
-    for (let i = 0; i < 160; i++) this.world.step(1 / 60);
+  }
+
+  /**
+   * 開場前要先快轉幾步讓籤落定（一開場就是堆好的樣子）。籤一開始就平放成一層層的格子，所以只要少少幾步。
+   * 用 settleSome 分幀做，不要一次算完卡住整頁（以前一次 160 步，籤多、電腦慢時要好幾秒）
+   */
+  settleLeft = 36;
+
+  /** 在 budgetMs 毫秒內盡量往前算；回傳是否已經落定 */
+  settleSome(budgetMs: number): boolean {
+    const t0 = performance.now();
+    while (this.settleLeft > 0 && performance.now() - t0 < budgetMs) {
+      this.world.step(1 / 60);
+      this.settleLeft--;
+    }
+    return this.settleLeft === 0;
   }
 
   private rnd() {
@@ -64,12 +78,19 @@ export class KujiSim {
       sleepSpeedLimit: 0.12,
       sleepTimeLimit: 0.5,
     });
-    // 由下往上分層擺放
-    const perLayer = Math.max(1, Math.floor(((2 * x) / (TICKET.w * 1.15)) * ((2 * z) / (TICKET.d * 1.15))));
+    // 由下往上一層層平放成格子（彼此不重疊，落定很快）；每層錯開半格、略微轉一下，看起來不會太整齊
+    const cols = Math.max(1, Math.floor((2 * x) / (TICKET.w * 1.12)));
+    const rows = Math.max(1, Math.floor((2 * z) / (TICKET.d * 1.12)));
+    const perLayer = cols * rows;
     const layer = Math.floor(i / perLayer);
-    const yPos = Math.min(-y + 0.06 + layer * (TICKET.h * 2.2), y - 0.08);
-    b.position.set((this.rnd() * 2 - 1) * (x - 0.2), yPos, (this.rnd() * 2 - 1) * (z - 0.15));
-    b.quaternion.setFromEuler((this.rnd() - 0.5) * 0.6, this.rnd() * Math.PI * 2, (this.rnd() - 0.5) * 0.6);
+    const cell = i % perLayer;
+    const shift = layer % 2 ? 0.5 : 0;
+    const cx = -x + ((((cell % cols) + shift) % cols) + 0.5) * ((2 * x) / cols);
+    const cz = -z + ((Math.floor(cell / cols) + 0.5) * (2 * z)) / rows;
+    const yPos = Math.min(-y + TICKET.h * 1.5 + layer * (TICKET.h * 2.2), y - 0.08);
+    b.position.set(cx + (this.rnd() - 0.5) * 0.08, yPos + this.rnd() * 0.03, cz + (this.rnd() - 0.5) * 0.06);
+    // 傾斜、轉角都給大一點，落下後才會亂亂地疊著（像真的籤箱），不會一層層排得整整齊齊
+    b.quaternion.setFromEuler((this.rnd() - 0.5) * 0.7, this.rnd() * Math.PI * 2, (this.rnd() - 0.5) * 0.7);
     this.world.addBody(b);
     this.bodies.push(b);
   }
