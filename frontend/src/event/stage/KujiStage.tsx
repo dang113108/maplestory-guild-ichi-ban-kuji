@@ -65,10 +65,8 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
     let n = 0;
     const id = window.setInterval(() => {
       if (created.current || ++n > 120) return clearInterval(id);
-      if (n > 1) {
-        mark('kick'); // 最後一次補發的時間
-        window.dispatchEvent(new Event('resize'));
-      }
+      mark('kick'); // 最後一次補發的時間
+      window.dispatchEvent(new Event('resize'));
     }, 250);
     return () => clearInterval(id);
   }, []);
