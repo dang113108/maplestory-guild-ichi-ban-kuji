@@ -2793,3 +2793,10 @@
   font-weight: 900;
   font-size: 16px;
 }
+
+/* 別的分頁抽了、還沒開的籤 */
+.unopened-btn {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+}

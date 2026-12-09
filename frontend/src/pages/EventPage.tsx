@@ -181,33 +181,31 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     [eventId, accept, tellTabs],
   );
 
-  // 開籤畫面外還有沒挑款式的籤（例如開籤時關掉分頁）：一律隨機給，不能之後再挑
-  const autoPicked = useRef(new Set<string>());
-  useEffect(() => {
-    if (!d || reveal || pending.current) return;
-    const left = (d.myDraws || []).filter((x) => x.variantPending && x.id && !autoPicked.current.has(x.id));
-    if (!left.length) return;
-    left.forEach((x) => autoPicked.current.add(x.id!));
-    Promise.all(left.map((x) => chooseVariant(x.id!, 'random')))
-      .then(() => toast(`沒挑款式的籤已隨機給 ${left.length} 張`))
-      .catch(showError);
-  }, [d, reveal, chooseVariant, toast, showError]);
   // 開籤後才上中獎牆：撕開封條時通知伺服器（失敗再試一次；真的沒送到，伺服器 3 分鐘後也會自動公開）
   const opened = useRef(new Set<string>());
   const openDraw = useCallback(
     (x: Draw) => {
       if (!x.held || !x.id || opened.current.has(x.id)) return;
       opened.current.add(x.id);
-      const send = () => api('draw.reveal', { eventId, drawId: x.id });
+      const send = () => api('draw.reveal', { eventId, drawId: x.id }).then(tellTabs);
       send().catch(() => window.setTimeout(() => send().catch(() => {}), 3000));
     },
-    [eventId],
+    [eventId, tellTabs],
   );
-  // 開籤畫面外還有沒公開的籤（例如開籤時關掉分頁、重新整理）：已經在海報上看到了，直接公開
+  /** 這個分頁可以顯示結果的籤：已公開的，或在這個分頁開過的（別的分頁抽了還沒開的先不顯示結果） */
+  const seen = (x: Draw) => !x.held || (!!x.id && opened.current.has(x.id));
+
+  // 開籤畫面外還有沒挑款式的籤（例如開籤時關掉分頁）：一律隨機給，不能之後再挑
+  const autoPicked = useRef(new Set<string>());
   useEffect(() => {
     if (!d || reveal || pending.current) return;
-    for (const x of myDrawsOf(d)) openDraw(x);
-  }, [d, reveal, openDraw]);
+    const left = (d.myDraws || []).filter((x) => x.variantPending && x.id && !autoPicked.current.has(x.id) && (!x.held || opened.current.has(x.id)));
+    if (!left.length) return;
+    left.forEach((x) => autoPicked.current.add(x.id!));
+    Promise.all(left.map((x) => chooseVariant(x.id!, 'random')))
+      .then(() => toast(`沒挑款式的籤已隨機給 ${left.length} 張`))
+      .catch(showError);
+  }, [d, reveal, chooseVariant, toast, showError]);
   const onArrived = useCallback(() => {
     if (pending.current) setReveal(pending.current);
   }, []);
@@ -234,7 +232,16 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   const theme = ev.theme || {};
   const left = d.prizes.reduce((s, p) => s + p.remaining, 0);
   const total = d.prizes.reduce((s, p) => s + p.total, 0);
-  const myDraws = asMember ? [] : myDrawsOf(d);
+  const myDraws = asMember ? [] : myDrawsOf(d).filter(seen);
+  // 還沒開的籤（別的分頁抽的、開籤時重新整理）：按一下走開籤流程
+  const unopened = asMember || reveal ? [] : myDrawsOf(d).filter((x) => !seen(x));
+  const openUnopened = () => {
+    const x = unopened[unopened.length - 1]; // 最早的一張
+    if (!x || pending.current) return;
+    const p = d.prizes.find((q) => q.id === x.prizeId);
+    pending.current = { draw: x, imageUrl: x.imageUrl || (p && !x.variantPending ? prizeCover(p) : ''), prizes: d.prizes, drawsLeft: drawsLeftOf(d) };
+    setReveal(pending.current);
+  };
   const myDraw = myDraws[0] || null; // 最新一張
   const myIdx = myDraw ? d.prizes.findIndex((p) => p.id === myDraw.prizeId) : -1;
   // 有款式：顯示抽到的那一款；否則顯示獎項圖
@@ -248,7 +255,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
 
   const hint = asMember
     ? '預覽中：點籤不會抽獎'
-    : myDraws.length && drawsLeft <= 0
+    : myDrawsOf(d).length && drawsLeft <= 0
       ? quota > 1
         ? '抽獎次數用完了，可以轉轉看箱子'
         : '你已經抽過了，可以轉轉看箱子'
@@ -334,6 +341,11 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
               )}
               <small>共 {quota} 次</small>
             </div>
+          )}
+          {unopened.length > 0 && (
+            <button className="btn btn--primary unopened-btn" onClick={openUnopened}>
+              你有 {unopened.length} 張籤還沒開・開籤
+            </button>
           )}
           {myDraw ? (
             <div className="my-ticket">
