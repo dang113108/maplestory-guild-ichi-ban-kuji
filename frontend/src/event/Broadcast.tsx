@@ -127,6 +127,16 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
       </b>
     </span>
   );
+  // 前兩名與 SP 賞：光暈、進場光環、星星
+  const fx = rank ? (
+    <span className="bcast__fx" aria-hidden="true">
+      {SPARKS.map((s, k) => (
+        <i key={k} style={{ left: s[0], top: s[1], animationDelay: `${s[2]}s`, fontSize: s[3] }}>
+          ✦
+        </i>
+      ))}
+    </span>
+  ) : null;
   const motionProps = {
     initial: reduce ? { opacity: 0 } : { opacity: 0, x: 120, scale: 0.9 },
     animate: reduce ? { opacity: 1 } : { opacity: 1, x: 0, scale: 1 },
@@ -147,10 +157,13 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
           // 自訂背景：圖照原比例放大，四行字放進圖上的寫字格
           <motion.div
             key={m.time + m.name}
-            className="bcast__card has-bg"
+            className={`bcast__card has-bg ${rank}`}
             style={{ width: `min(${Math.round(info.w * SCALE)}px, 100vw)`, aspectRatio: `${info.w} / ${info.h}`, ['--nw' as string]: info.w }}
             {...motionProps}
           >
+            {fx}
+            {/* 亮光沿著背景圖的形狀掃過（用圖當遮罩） */}
+            {rank && <span className="bcast__shine" aria-hidden="true" style={{ maskImage: `url("${img}")`, WebkitMaskImage: `url("${img}")` }} />}
             <img className="bcast__bgimg" src={img} alt="" referrerPolicy="no-referrer" crossOrigin="anonymous" decoding="sync" />
             {/* 寫字格左邊（遊戲裡放角色的位置）：放抽到的獎品 */}
             {prizeSlot && (
@@ -195,6 +208,7 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
           </motion.div>
         ) : (
           <motion.div key={m.time + m.name} className={`bcast__card ${rank}`} {...motionProps}>
+            {fx}
             <span className="bcast__glow" aria-hidden="true" />
             <span className="bcast__horn" aria-hidden="true">
               <Horn />
@@ -214,6 +228,19 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
     </div>
   );
 }
+
+/** 星星位置（left, top, 延遲秒, 大小），繞著卡片邊緣 */
+// 廣播貼齊畫面右上角，星星放左邊和下面（上、右會被畫面切掉）
+const SPARKS: [string, string, number, string][] = [
+  ['2%', '14%', 0, '24px'],
+  ['-3%', '52%', 0.9, '18px'],
+  ['6%', '90%', 0.5, '22px'],
+  ['30%', '100%', 1.4, '16px'],
+  ['55%', '96%', 0.2, '24px'],
+  ['80%', '100%', 1.1, '18px'],
+  ['24%', '8%', 1.7, '14px'],
+  ['46%', '60%', 0.7, '14px'],
+];
 
 /** 從清單完全隨機挑一個（不排順序、不避開上一張） */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
