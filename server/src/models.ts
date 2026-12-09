@@ -163,12 +163,25 @@ export async function userName(ctx: Ctx, id: string) {
 }
 
 /* 管理員清單（擁有者排第一）。查詢與組裝分開，方便放進同一個 batch */
-type AdminRow = { discord_id: string; name: string; can_prize: number; can_access: number; avatar: string | null; temp_until: number | null };
+type AdminRow = GuildCols & { discord_id: string; name: string; can_prize: number; can_access: number; avatar: string | null; temp_until: number | null };
+
+/**
+ * 查某人代表的公會要用的欄位（SQL 片段；who＝discord_id 欄位，sp＝space_id 欄位，查詢裡要有 LEFT JOIN users u）。
+ * 沒有公會標示的空間不查
+ */
+const guildCols = (ctx: Ctx, who: string, sp: string) =>
+  !ctx.space.config.guildTags?.length
+    ? `'' AS guild_pref, NULL AS roles, NULL AS draw_guild`
+    : `COALESCE(u.guild_pref, '') AS guild_pref,
+         (SELECT s.roles FROM sessions s WHERE s.space_id = ${sp} AND s.discord_id = ${who} ORDER BY s.roles_checked_at DESC, s.created_at DESC LIMIT 1) AS roles,
+         (SELECT d.guild_tag FROM draws d WHERE d.space_id = ${sp} AND d.discord_id = ${who} AND d.guild_tag <> '' ORDER BY d.time DESC LIMIT 1) AS draw_guild`;
 
 export function adminsStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
   return ctx.db
     .prepare(
-      `SELECT a.discord_id, COALESCE(u.name, a.name) AS name, a.can_prize, a.can_access, u.avatar, a.temp_until FROM event_admins a
+      `SELECT a.discord_id, COALESCE(u.name, a.name) AS name, a.can_prize, a.can_access, u.avatar, a.temp_until,
+         ${guildCols(ctx, 'a.discord_id', '?1')}
+       FROM event_admins a
        LEFT JOIN users u ON u.space_id = ?1 AND u.discord_id = a.discord_id
        WHERE a.event_id = ?2 AND ${ACTIVE_ADMIN(3, 'a.')} ORDER BY a.added_at, a.discord_id`,
     )
@@ -176,18 +189,23 @@ export function adminsStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
 }
 
 /** 管理員名單（擁有者只有真的被加進名單才會出現；isOwner 只是標記這個人是擁有者） */
-export function mapAdmins(rows: unknown[], ownerId: string) {
-  return (rows as AdminRow[]).map((r) => ({
-    discordId: r.discord_id, name: r.name, canPrize: !!r.can_prize, canAccess: !!r.can_access, isOwner: r.discord_id === ownerId, avatar: r.avatar || '',
-    ...(r.temp_until ? { tempUntil: iso(r.temp_until) } : {}),
-  }));
+export function mapAdmins(ctx: Ctx, rows: unknown[]) {
+  return (rows as AdminRow[]).map((r) => {
+    const guild = guildOfRow(ctx, r);
+    return {
+      discordId: r.discord_id, name: r.name, canPrize: !!r.can_prize, canAccess: !!r.can_access, isOwner: r.discord_id === ctx.space.ownerId, avatar: r.avatar || '',
+      ...(r.temp_until ? { tempUntil: iso(r.temp_until) } : {}),
+      ...(guild ? { guild } : {}),
+    };
+  });
 }
 
 /** 主辦者（建立活動的人）：名字、頭像從登入資料拿，沒登入過就用管理員名單上的名字 */
 export function organizerStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
   return ctx.db
     .prepare(
-      `SELECT e.created_by AS discord_id, COALESCE(u.name, a.name, CASE WHEN e.created_by = ?3 THEN '擁有者' END, '') AS name, COALESCE(u.avatar, '') AS avatar
+      `SELECT e.created_by AS discord_id, COALESCE(u.name, a.name, CASE WHEN e.created_by = ?3 THEN '擁有者' END, '') AS name, COALESCE(u.avatar, '') AS avatar,
+         ${guildCols(ctx, 'e.created_by', 'e.space_id')}
        FROM events e
        LEFT JOIN users u ON u.space_id = e.space_id AND u.discord_id = e.created_by
        LEFT JOIN event_admins a ON a.event_id = e.id AND a.discord_id = e.created_by
@@ -196,21 +214,49 @@ export function organizerStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
     .bind(ctx.space.id, eventId, ctx.space.ownerId);
 }
 
-export type Organizer = { discordId: string; name: string; avatar: string } | null;
+export type Organizer = { discordId: string; name: string; avatar: string; guild?: string } | null;
 
-export function mapOrganizer(rows: unknown[]): Organizer {
-  const r = rows[0] as { discord_id: string; name: string; avatar: string } | undefined;
+type GuildCols = { guild_pref: string; roles: string | null; draw_guild: string | null };
+type OrganizerRow = GuildCols & { discord_id: string; name: string; avatar: string };
+
+/**
+ * 主辦者／管理員代表的公會（聯盟空間才有），跟抽獎時的規則一樣：
+ * 自己選的公會（要在可代表的範圍內）→ 身分組對應的第一個公會 → 都不知道時用他最近一次抽獎記下的公會
+ */
+function guildOfRow(ctx: Ctx, r: GuildCols): string {
+  const keys = (ctx.space.config.guildTags || []).map((g) => g.key);
+  if (!keys.length) return '';
+  let roles: string[] | null = null;
+  try {
+    const v = r.roles ? JSON.parse(r.roles) : null;
+    if (Array.isArray(v)) roles = v.filter((x) => typeof x === 'string');
+  } catch {
+    /* 壞掉的身分組快取當作不知道 */
+  }
+  if (roles) {
+    if (r.guild_pref && guildAllowed(ctx, roles).includes(r.guild_pref)) return r.guild_pref;
+    const g = guildTagOf(ctx, roles);
+    if (g) return g;
+  }
+  if (r.draw_guild && keys.includes(r.draw_guild)) return r.draw_guild;
+  // 不知道身分組、也沒抽過：才用他自己選的（沒辦法確認還有沒有那個身分組）
+  return !roles && r.guild_pref && keys.includes(r.guild_pref) ? r.guild_pref : '';
+}
+
+export function mapOrganizer(ctx: Ctx, rows: unknown[]): Organizer {
+  const r = rows[0] as OrganizerRow | undefined;
   // 匯入的舊活動可能沒有建立者
   if (!r || !r.discord_id) return null;
-  return { discordId: r.discord_id, name: r.name || '（未知）', avatar: r.avatar || '' };
+  const guild = guildOfRow(ctx, r);
+  return { discordId: r.discord_id, name: r.name || '（未知）', avatar: r.avatar || '', ...(guild ? { guild } : {}) };
 }
 
 export async function eventOrganizer(ctx: Ctx, eventId: string): Promise<Organizer> {
-  return mapOrganizer((await organizerStmt(ctx, eventId).all()).results);
+  return mapOrganizer(ctx, (await organizerStmt(ctx, eventId).all()).results);
 }
 
 export async function listEventAdmins(ctx: Ctx, eventId: string) {
-  return mapAdmins((await adminsStmt(ctx, eventId).all()).results, ctx.space.ownerId);
+  return mapAdmins(ctx, (await adminsStmt(ctx, eventId).all()).results);
 }
 
 export type PrizeSumRow = PrizeRow & { drawn: number; pending: number };

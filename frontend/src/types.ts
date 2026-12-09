@@ -41,10 +41,12 @@ export interface AdminEntry {
   avatar?: string;
   /** 擁有者開的臨時管理員：到這個時間自動失效 */
   tempUntil?: string;
+  /** 代表的公會（聯盟空間） */
+  guild?: string;
 }
 
 /** 主辦者（建立活動的人）；匯入的舊活動可能沒有 */
-export type Organizer = { discordId: string; name: string; avatar?: string } | null;
+export type Organizer = { discordId: string; name: string; avatar?: string; guild?: string } | null;
 
 export interface EventInfo {
   id: string;

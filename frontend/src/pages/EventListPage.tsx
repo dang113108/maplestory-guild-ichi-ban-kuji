@@ -4,7 +4,7 @@ import type { EventSummary, Me } from '../types';
 import { fmtDate, safeImg, STATUS_LABEL } from '../lib/format';
 import { useUI } from '../ui/AppUI';
 import { StatusStamp } from '../ui/controls';
-import { Avatar } from '../ui/Crew';
+import { Avatar, GuildIcon } from '../ui/Crew';
 import { Loading } from '../App';
 import { SPACE } from '../space';
 
@@ -130,6 +130,7 @@ function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
           <span className="pcard__host" title={`主辦：${ev.organizer.name}`}>
             <span className="pcard__hostlabel">主辦</span>
             <Avatar p={ev.organizer} />
+            <GuildIcon guild={ev.organizer.guild} />
             <span className="pcard__hostname">{ev.organizer.name}</span>
           </span>
         )}

@@ -136,7 +136,7 @@ type PublicData = {
 
 function cacheKey(ctx: Ctx, eventId: string, version: number) {
   // 合成的 GET 網址當快取鍵；只在這個 Worker 內使用，不會真的對外請求
-  return new Request(`https://${ctx.space.host}/__cache/ev4/${eventId}/v${version}`);
+  return new Request(`https://${ctx.space.host}/__cache/ev5/${eventId}/v${version}`);
 }
 
 /**
@@ -179,8 +179,8 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
     names,
     // 剩餘張數即時扣（抽到還沒開也算抽走了）；中獎牆等開籤才公開
     prizes: mapPrizes(prizesRes.results, rows),
-    admins: mapAdmins(adminsRes.results, ctx.space.ownerId),
-    organizer: mapOrganizer(orgRes.results),
+    admins: mapAdmins(ctx, adminsRes.results),
+    organizer: mapOrganizer(ctx, orgRes.results),
     publicLog: mapPublicLog(logRes, 0),
     publicDraws,
   };

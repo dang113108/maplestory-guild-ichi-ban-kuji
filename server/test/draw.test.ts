@@ -210,6 +210,21 @@ test('多個公會的人自己選代表哪個', async (t) => {
     const d3 = ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
     assert.equal(d3.draw.guild, 'tavern');
   });
+  await t.test('organizer / admins show the guild they represent', async () => {
+    ok(await w.as(P_HOST, OWNER, 'eventAdmin.save', { eventId: ev, discordId: ALICE, canAccess: true }));
+    ok(await w.as(P_HOST, OWNER, 'eventAdmin.save', { eventId: ev, discordId: BOB, canAccess: true }));
+    const g = ok(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev }));
+    const by = (id: string) => g.admins.find((a: { discordId: string }) => a.discordId === id);
+    assert.equal(by(ALICE).guild, 'tavern', 'role-based');
+    assert.equal(by(BOB).guild, 'tavern', 'picked penguin but lost the role');
+    assert.equal(by(OWNER).guild, undefined, 'no guild role, never drew');
+    assert.equal(g.organizer.guild, undefined);
+    // 主辦者：自己選的公會
+    ok(await w.as(P_HOST, OWNER, 'eventCreator.save', { discordId: CAROL, enabled: true }));
+    const e2 = ok(await w.as(P_HOST, CAROL, 'event.create', { name: 'c', startAt: new Date(w.now - 1000).toISOString(), endAt: new Date(w.now + 9e6).toISOString() })).eventId;
+    const list = ok(await w.as(P_HOST, CAROL, 'events.list', {}));
+    assert.equal(list.find((x: { id: string }) => x.id === e2).organizer.guild, 'tavern');
+  });
 });
 
 test('同時抽獎：不超抽、不多抽、沒有幽靈紀錄', async (t) => {
