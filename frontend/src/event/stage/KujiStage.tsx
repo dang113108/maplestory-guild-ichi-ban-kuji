@@ -59,11 +59,15 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
   useEffect(() => {
     // 換圖時保留舊的籤箱，新的好了再換（後台外觀預覽打字時才不會一直閃）
     let alive = true;
-    makeStageTextures(title, { boxNet, ticket: ticketUrl }).then((t) => {
-      if (!alive) return;
-      setTex(t);
-      failRef.current?.(t.failed);
-    });
+    makeStageTextures(title, { boxNet, ticket: ticketUrl })
+      // 自訂圖出任何錯都退回預設籤箱，不要一直停在「準備中」
+      .catch(() => makeStageTextures(title, {}).then((t) => ({ ...t, failed: [boxNet && 'boxNet', ticketUrl && 'ticket'].filter(Boolean) as StageTextures['failed'] })))
+      .then((t) => {
+        if (!alive) return;
+        setTex(t);
+        failRef.current?.(t.failed);
+      })
+      .catch((e) => console.error('[stage] textures', e));
     return () => {
       alive = false;
     };

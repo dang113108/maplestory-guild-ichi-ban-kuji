@@ -280,14 +280,24 @@ function toTexture(src: HTMLCanvasElement | HTMLImageElement) {
   return t;
 }
 
+/** 自訂圖最多等這麼久，載不完就用預設圖（不讓籤箱一直停在「準備中」） */
+const IMAGE_TIMEOUT_MS = 8000;
+
 /** 載入自訂圖：必須允許跨網域（CORS），否則 WebGL 不能使用 */
-function loadImage(url: string): Promise<HTMLImageElement> {
+function loadImage(url: string, timeoutMs = 0): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const t = timeoutMs ? window.setTimeout(() => reject(new Error('load timeout')), timeoutMs) : 0;
     img.crossOrigin = 'anonymous';
     img.referrerPolicy = 'no-referrer';
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('load failed'));
+    img.onload = () => {
+      clearTimeout(t);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(t);
+      reject(new Error('load failed'));
+    };
     img.src = url;
   });
 }
@@ -372,7 +382,7 @@ export async function makeStageTextures(title: string, theme: Theme = {}): Promi
   const [netImg, ticketImg] = await Promise.all(
     (['boxNet', 'ticket'] as const).map((k) =>
       theme[k]
-        ? loadImage(theme[k]!).catch(() => {
+        ? loadImage(theme[k]!, IMAGE_TIMEOUT_MS).catch(() => {
             failed.push(k);
             return null;
           })
@@ -381,7 +391,15 @@ export async function makeStageTextures(title: string, theme: Theme = {}): Promi
   );
   // 要畫預設展開圖時才等字型，最多 2.5 秒：網路慢時寧可先用系統字，也不要籤箱一直出不來
   if (!netImg) await Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]);
-  const net = toTexture(netImg ? keyOutWindow(netImg) : drawDefaultNet(title));
+  let netSrc: HTMLCanvasElement | HTMLImageElement;
+  try {
+    netSrc = netImg ? keyOutWindow(netImg) : drawDefaultNet(title);
+  } catch {
+    // 圖讀進來但處理失敗（解碼、記憶體不足等）：改用預設展開圖
+    if (netImg) failed.push('boxNet');
+    netSrc = drawDefaultNet(title);
+  }
+  const net = toTexture(netSrc);
   const ticket = toTexture(ticketImg || drawDefaultTicket());
   return { faces: sliceNet(net), ticket, failed };
 }
