@@ -116,13 +116,13 @@ function PeoplePanel({
         {list.map((a) => (
           <li key={a.discordId}>
             <span>
-              {a.name || a.discordId} <span className="muted small">{a.discordId}</span>
+              {a.name || <span className="muted">（尚未登入，登入後顯示名字）</span>} <span className="muted small">{a.discordId}</span>
             </span>
             <AsyncButton
               small
               tone="danger"
               onClick={async () => {
-                if (await ask(`確定把「${a.name}」從${title}移除？`, [{ label: '移除', value: true, tone: 'danger' }])) await save(a.discordId, false);
+                if (await ask(`確定把「${a.name || a.discordId}」從${title}移除？`, [{ label: '移除', value: true, tone: 'danger' }])) await save(a.discordId, false);
               }}
             >
               移除
@@ -134,18 +134,31 @@ function PeoplePanel({
         className="add-row"
         onSubmit={(e) => {
           e.preventDefault();
-          if (pick) run(() => save(pick, true).then(() => setPick('')));
+          const id = pick.trim();
+          if (!/^\d{17,20}$/.test(id)) return toast('請選擇成員，或輸入 17～20 位數字的 Discord ID');
+          if (id === me.user.id) return toast('擁有者本來就在名單裡');
+          if (listed.has(id)) return toast('已經在名單裡了');
+          run(() => save(id, true).then(() => setPick('')));
         }}
       >
-        <Field label="新增成員（須先登入過）">
-          <select value={pick} onChange={(e) => setPick(e.target.value)} required>
-            <option value="">{cands.length ? '— 選擇成員 —' : '沒有可新增的成員'}</option>
+        {/* 可以從登入過的成員挑，也可以直接貼 Discord ID（還沒登入過的人：先顯示 ID，登入後自動換成名字） */}
+        <Field label="新增成員（選擇或貼上 Discord ID）">
+          <input
+            list={`cands-${action}`}
+            value={pick}
+            onChange={(e) => setPick(e.target.value)}
+            placeholder={cands.length ? '選擇成員，或貼上 Discord ID' : '貼上 Discord ID'}
+            inputMode="numeric"
+            autoComplete="off"
+            required
+          />
+          <datalist id={`cands-${action}`}>
             {cands.map((u) => (
               <option key={u.discordId} value={u.discordId}>
                 {u.name} (@{u.username})
               </option>
             ))}
-          </select>
+          </datalist>
         </Field>
         <button type="submit" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy}>
           新增

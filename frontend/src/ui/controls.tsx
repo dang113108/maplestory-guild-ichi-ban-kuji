@@ -54,7 +54,11 @@ export function useBusy(): [boolean, (fn: () => Promise<unknown>) => Promise<voi
   const { showError } = useUI();
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  // 掛載時要設回 true：開發模式（StrictMode）會先卸載再掛載一次，只在卸載時設 false 會一直卡在「處理中」
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
   const run = useCallback(
     async (fn: () => Promise<unknown>) => {
       setBusy(true);

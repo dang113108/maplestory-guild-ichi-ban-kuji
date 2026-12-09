@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { assert, fails, ok } from './assert.ts';
-import { ALICE, BOB, OWNER, P_HOST, standardWorld } from './world.ts';
+import { ALICE, BOB, GUILD, OWNER, P_HOST, standardWorld } from './world.ts';
 
 type Admin = { discordId: string; tempUntil?: string };
 type Log = { action: string };
@@ -87,6 +87,16 @@ test('擁有者：所有活動唯讀檢視、臨時管理員', async (t) => {
     // 被移除就不是
     ok(await w.as(P_HOST, BOB, 'eventAdmin.save', { eventId: ev, discordId: OWNER }));
     fails(await w.as(P_HOST, OWNER, 'prize.save', { eventId: ev, tier: 'D 賞', name: 'd', remaining: 1 }), 'FORBIDDEN');
+  });
+
+  await t.test('event creator added before first login works after login', async () => {
+    const NEW = '100000000000000077';
+    const d = ok(await w.as(P_HOST, OWNER, 'eventCreator.save', { discordId: NEW, enabled: true }));
+    assert.deepEqual(d.eventCreators.find((c: { discordId: string }) => c.discordId === NEW), { discordId: NEW, name: '' });
+    w.setMember(GUILD, NEW, { roles: [], name: '新人' });
+    ok(await w.as(P_HOST, NEW, 'event.create', { name: '新人的活動', startAt: new Date(w.now).toISOString(), endAt: new Date(w.now + 9e6).toISOString() }));
+    const d2 = ok(await w.as(P_HOST, OWNER, 'owner.data'));
+    assert.ok(d2.eventCreators.find((c: { discordId: string }) => c.discordId === NEW).name, '登入後有名字');
   });
 
   await t.test('events the owner creates: owner is a normal admin of them', async () => {
