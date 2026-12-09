@@ -21,6 +21,8 @@ export interface DrawRow {
   id: string; space_id: string; event_id: string; time: number; discord_id: string; name: string; prize_id: string;
   tier: string; prize_name: string; req_id: string; guild_tag: string; message: string; message_at: number | null;
   variant_id: string; variant_img: string;
+  /** 公開時間；null = 還沒公開（本人還沒開籤） */
+  revealed_at?: number | null; redo_times?: number;
 }
 
 export type Role = { id: string; label: string };
@@ -269,6 +271,8 @@ export function serializeDraw(d: DrawRow, names?: Record<string, string>) {
     imageUrls: imgs,
     variantNames: names ? ids.map((id) => names[id] || '') : undefined,
     variantPending: d.variant_id === VARIANT_PENDING,
+    /** 還沒公開：本人開籤後要通知伺服器（draw.reveal） */
+    ...(d.revealed_at === null ? { held: true } : {}),
   };
 }
 

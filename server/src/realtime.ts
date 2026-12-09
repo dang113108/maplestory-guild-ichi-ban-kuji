@@ -6,7 +6,8 @@ import { requireEvent } from './models.ts';
 import { rateLimit } from './ratelimit.ts';
 
 /** 只影響公開資料（中獎牆、獎池、公開紀錄、管理員）：直接推資料，前端就地更新 */
-const PUSH_ACTIONS = new Set(['event.draw', 'draw.message', 'draw.chooseVariant', 'draw.clearMessage', 'prize.save', 'prize.delete', 'prize.reorder', 'eventAdmin.save']);
+// 抽獎本身不推：抽到的籤要等本人開籤（draw.reveal）才公開
+const PUSH_ACTIONS = new Set(['draw.reveal', 'draw.message', 'draw.chooseVariant', 'draw.clearMessage', 'prize.save', 'prize.delete', 'prize.reorder', 'eventAdmin.save']);
 /** 可能影響每個人自己的狀態（抽數、能不能抽、活動時間、外觀）：叫前端重新讀一次 */
 const REFETCH_ACTIONS = new Set(['event.update', 'event.setClosed', 'event.setRoles', 'event.setDrawsPerUser', 'draws.grant', 'draw.delete', 'draws.reset', 'event.setTheme']);
 
@@ -40,7 +41,11 @@ export async function handleWs(ctx: Ctx, req: Request): Promise<Response> {
 export function notifyAfter(ctx: Ctx, action: string, eventId: unknown) {
   const refetch = REFETCH_ACTIONS.has(action);
   if (!refetch && !PUSH_ACTIONS.has(action)) return;
-  const id = String(eventId || '');
+  pushEvent(ctx, String(eventId || ''), refetch);
+}
+
+/** 把活動目前的公開資料推給房間（refetch = 請前端自己重新讀） */
+export function pushEvent(ctx: Ctx, id: string, refetch: boolean) {
   const stub = id ? room(ctx, id) : null;
   if (!stub) return;
   const job = (async () => {

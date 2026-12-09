@@ -174,6 +174,22 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       .then(() => toast(`沒挑款式的籤已隨機給 ${left.length} 張`))
       .catch(showError);
   }, [d, reveal, chooseVariant, toast, showError]);
+  // 開籤後才上中獎牆：撕開封條時通知伺服器（失敗再試一次；真的沒送到，伺服器 3 分鐘後也會自動公開）
+  const opened = useRef(new Set<string>());
+  const openDraw = useCallback(
+    (x: Draw) => {
+      if (!x.held || !x.id || opened.current.has(x.id)) return;
+      opened.current.add(x.id);
+      const send = () => api('draw.reveal', { eventId, drawId: x.id });
+      send().catch(() => window.setTimeout(() => send().catch(() => {}), 3000));
+    },
+    [eventId],
+  );
+  // 開籤畫面外還有沒公開的籤（例如開籤時關掉分頁、重新整理）：已經在海報上看到了，直接公開
+  useEffect(() => {
+    if (!d || reveal || pending.current) return;
+    for (const x of myDrawsOf(d)) openDraw(x);
+  }, [d, reveal, openDraw]);
   const onArrived = useCallback(() => {
     if (pending.current) setReveal(pending.current);
   }, []);
@@ -369,6 +385,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             sp={revealRank === 'sp'}
             single={(reveal.prizes.find((p) => p.id === reveal.draw.prizeId)?.variantCount ?? 0) <= 1}
             onChoose={(ids) => chooseVariant(reveal.draw.id || '', ids)}
+            onPeeled={() => openDraw(reveal.draw)}
             sealImage={safeImg(theme.seal)}
             onClose={() => finishReveal(false)}
             drawsLeft={reveal.drawsLeft ?? 0}

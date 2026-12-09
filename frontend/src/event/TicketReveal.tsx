@@ -26,6 +26,7 @@ export function TicketReveal({
   onAgain,
   onMessage,
   onChoose,
+  onPeeled,
 }: {
   draw: Draw;
   imageUrl?: string;
@@ -44,6 +45,8 @@ export function TicketReveal({
   onMessage?: (text: string) => Promise<string>;
   /** 自己挑款式：送出後回傳更新後的籤 */
   onChoose?: (variantIds: string[] | 'random') => Promise<Draw>;
+  /** 封條撕開了（看到結果）：通知伺服器公開這張籤 */
+  onPeeled?: () => void;
 }) {
   // 挑完款式後換成新的籤（有圖）
   const [got, setGot] = useState<Draw>(draw);
@@ -51,6 +54,11 @@ export function TicketReveal({
   const gotImgs = (got.imageUrls?.length ? got.imageUrls : [got.imageUrl || '']).map(safeImg).filter(Boolean);
   const gallery = gotImgs.map((u, k) => ({ src: u, caption: got.variantNames?.[k] }));
   const [peeled, setPeeled] = useState(false);
+  const peeledCb = useRef(onPeeled);
+  peeledCb.current = onPeeled;
+  useEffect(() => {
+    if (peeled) peeledCb.current?.();
+  }, [peeled]);
   const downX = useRef<number | null>(null);
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-260, 0], [-14, 0]);

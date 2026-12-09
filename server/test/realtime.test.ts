@@ -21,12 +21,15 @@ function fakeRooms() {
 const tick = () => new Promise((r) => setTimeout(r, 30));
 
 test('即時更新', async (t) => {
-  await t.test('draw pushes public data to the event room', async () => {
+  await t.test('draw pushes nothing until the drawer opens it; reveal pushes public data', async () => {
     const w = await standardWorld();
     const ev = await openEvent(w, P_HOST);
     const rooms = fakeRooms();
     w.env.ROOMS = rooms;
-    ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+    const d = ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+    await tick();
+    assert.equal(rooms.calls.length, 0);
+    ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
     await tick();
     assert.equal(rooms.calls.length, 1);
     assert.ok(rooms.calls[0].room.endsWith(':' + ev));

@@ -161,6 +161,11 @@ export class World {
     return injectSpace(template, this.spaces[host], `https://${host}`);
   }
 
+  /** 測試用：當作所有人都開過籤了 */
+  async openAll() {
+    await this.d1.prepare('UPDATE draws SET revealed_at = time WHERE revealed_at IS NULL').run();
+    await this.d1.prepare('UPDATE events SET version = version + 1').run();
+  }
   async q<T = Record<string, unknown>>(sql: string, ...params: unknown[]) {
     return (await this.d1.prepare(sql).bind(...params).all<T>()).results;
   }

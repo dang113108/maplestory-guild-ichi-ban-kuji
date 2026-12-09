@@ -32,6 +32,7 @@ test('基本抽獎', async (t) => {
   await t.test('unknown event', async () => fails(await w.as(P_HOST, BOB, 'event.draw', { eventId: 'nope', reqId: rid() }), 'NOT_FOUND'));
 
   await t.test('event.get shows my draw, public draws have no discord id', async () => {
+    await w.openAll();
     const g = ok(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev }));
     assert.equal(g.myDraw.id, first.draw.id);
     assert.equal(g.myDraws.length, 1);
@@ -149,6 +150,7 @@ test('公會標示', async () => {
   assert.equal(a.draw.guild, 'tavern');
   ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
   ok(await w.as(P_HOST, CAROL, 'event.draw', { eventId: ev, reqId: rid() }));
+  await w.openAll();
   const g = ok(await w.as(P_HOST, CAROL, 'event.get', { eventId: ev }));
   const tags = g.publicDraws.map((d: { guild?: string }) => d.guild || '').sort();
   assert.deepEqual(tags, ['', 'tavern', 'tavern']); // 設定裡小酒館排前面
@@ -180,6 +182,7 @@ test('多個公會的人自己選代表哪個', async (t) => {
     assert.deepEqual(r.guild, { choices: ['tavern', 'penguin'], current: 'penguin', chosen: true });
     const d2 = ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
     assert.equal(d2.draw.guild, 'penguin');
+    await w.openAll();
     const g = ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev }));
     assert.deepEqual(g.publicDraws.map((d: { guild?: string }) => d.guild).sort(), ['penguin', 'tavern']);
   });
@@ -308,7 +311,11 @@ test('多抽、加抽、刪除重抽', async (t) => {
     ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
     ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
     assert.equal((await w.q("SELECT * FROM audit_log WHERE action = 'draw.redo'")).length, 0);
-    ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+    const third = ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+    // 重抽結果等開籤後才公開
+    assert.equal((await w.q("SELECT * FROM audit_log WHERE action = 'draw.redo'")).length, 0);
+    assert.deepEqual(ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: third.draw.id })), { revealed: true });
+    assert.deepEqual(ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: third.draw.id })), { revealed: false });
     const redo = await w.q<{ detail: string; public: number }>("SELECT * FROM audit_log WHERE action = 'draw.redo'");
     assert.equal(redo.length, 1);
     assert.equal(redo[0].public, 1);
@@ -426,11 +433,12 @@ test('版本號與快取', async (t) => {
     assert.equal(store.size, 1);
     assert.equal(g.myDraw, null);
   });
-  await t.test('draw bumps version → new data for everyone', async () => {
-    ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+  await t.test('draw + reveal bump version → new data for everyone', async () => {
+    const d = ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+    ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
     const g = ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev, version: v }));
     assert.equal(g.unchanged, undefined);
-    assert.equal(g.version, v + 1);
+    assert.equal(g.version, v + 2);
     assert.equal(g.publicDraws.length, 1);
     assert.equal(total(g.prizes), 5);
   });

@@ -126,6 +126,8 @@ export interface Draw {
   variantNames?: string[];
   /** 可以自己挑款式、還沒挑 */
   variantPending?: boolean;
+  /** 還沒公開（Cloudflare 版）：開籤後通知伺服器 draw.reveal，才會上中獎牆 */
+  held?: boolean;
   /** 還沒挑款式時：可以挑的款式（只有本人拿得到） */
   choices?: { id: string; imageUrl: string; remaining: number; name?: string }[];
   /** 要挑幾個、能不能同款 */

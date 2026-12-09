@@ -46,6 +46,7 @@ test('款式：隨機給、數量加總、抽完不再出現', async () => {
   assert.equal(d.prizes[0].remaining, 0);
   assert.deepEqual(d.prizes[0].variants.map((x: { remaining: number; total: number }) => [x.remaining, x.total]), [[0, 2], [0, 1]]);
   // 中獎牆帶款式圖與名字
+  await w.openAll();
   const e = ok(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev }));
   assert.equal(e.publicDraws.length, 3);
   for (const pd of e.publicDraws) assert.ok(pd.imageUrl && pd.variantNames.length === 1);
