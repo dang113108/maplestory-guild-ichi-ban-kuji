@@ -2373,6 +2373,44 @@
   align-items: center;
   gap: 0.25em;
 }
+/* 可點的公會篩選：小貼紙按鈕，選中時用公會顏色填滿 */
+.glegend.is-filter {
+  align-self: center;
+  gap: 6px;
+}
+.glegend.is-filter .glegend__item {
+  position: relative;
+  top: 0;
+  left: 0;
+  padding: 3px 8px 3px 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  background: #fffaf0;
+  box-shadow: 1.5px 1.5px 0 currentColor;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  transition: top 0.08s, left 0.08s, box-shadow 0.08s, background-color 0.15s;
+}
+.glegend.is-filter .glegend__item:hover {
+  top: -1px;
+  left: -1px;
+  box-shadow: 2.5px 2.5px 0 currentColor;
+}
+.glegend.is-filter .glegend__item small {
+  margin-left: 2px;
+  font-size: 0.85em;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+.glegend.is-filter .glegend__item.is-on {
+  background: var(--gc);
+  color: #fff !important;
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+}
+.glegend.is-filter .glegend__item.is-on .gname__icon {
+  filter: drop-shadow(0 0 1px #fff);
+}
 .bcast__guild {
   width: 18px;
   height: 18px;

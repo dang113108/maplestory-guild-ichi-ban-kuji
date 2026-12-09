@@ -18,8 +18,12 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
   const [limits, setLimits] = useState<Record<string, number>>({});
   // 篩選：q 是搜尋字；exact = 從清單點選的人（名字完全相同才算），否則名字包含 q 就算
   const [filter, setFilter] = useState({ q: '', exact: false });
+  // 公會篩選（聯盟空間）：空字串＝全部
+  const [guild, setGuild] = useState('');
   const needle = filter.q.trim().toLowerCase();
-  const match = (name: string) => !needle || (filter.exact ? name === filter.q : name.toLowerCase().includes(needle));
+  const filtering = !!needle || !!guild;
+  const match = (d: Draw) => (!guild || d.guild === guild) && (!needle || (filter.exact ? d.name === filter.q : d.name.toLowerCase().includes(needle)));
+  const guildCounts = draws.reduce<Record<string, number>>((m, d) => (d.guild ? ((m[d.guild] = (m[d.guild] || 0) + 1), m) : m), {});
   const tierIndex = (d: Draw) => {
     const i = prizes.findIndex((p) => p.tier === d.tier && p.name === d.prizeName);
     return i >= 0 ? i : prizes.findIndex((p) => p.tier === d.tier);
@@ -32,7 +36,7 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
   const people = [...draws.reduce((m, d) => m.set(d.name, (m.get(d.name) || 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
   let hits = 0;
   draws.forEach((d, i) => {
-    if (!match(d.name)) return;
+    if (!match(d)) return;
     hits++;
     const idx = tierIndex(d);
     (idx >= 0 ? groups[idx] : other).items.push({ d, no: draws.length - i });
@@ -44,18 +48,18 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
       <header className="section-head">
         <h2 className="section-title">中獎牆</h2>
         <span className="section-sub">已抽出 {draws.length} 張</span>
-        <GuildLegend />
-        {people.length > 1 && <PeopleSearch people={people} myName={myName} filter={filter} onChange={setFilter} />}
+        <GuildLegend value={guild} onPick={draws.length ? setGuild : undefined} counts={draws.length ? guildCounts : undefined} />
+        {people.length > 0 && <PeopleSearch people={people} myName={myName} filter={filter} onChange={setFilter} />}
       </header>
       <div className={`cork ${bgImage ? 'cork--custom' : ''}`} style={bgImage ? { backgroundImage: `url("${bgImage}")` } : undefined}>
         {!draws.length ? (
           <p className="cork__empty">還沒有人抽獎，第一張籤等你來貼</p>
-        ) : needle && !hits ? (
-          <p className="cork__empty">找不到「{filter.q.trim()}」的籤</p>
+        ) : filtering && !hits ? (
+          <p className="cork__empty">{needle ? `找不到「${filter.q.trim()}」的籤` : '這個公會還沒有人抽到'}</p>
         ) : (
           // 篩選時只列出這個人有抽到的賞
           groups
-            .filter((g) => !needle || g.items.length)
+            .filter((g) => !filtering || g.items.length)
             .map((g) => {
             const color = prizeColor(prizes, g.idx);
             // 一獎金色、二獎銀色、SP 賞銅色（規則見 prizeRanks；SP 賞排在獎品清單最後，所以在中獎牆也是最後一區）
