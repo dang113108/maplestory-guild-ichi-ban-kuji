@@ -2,6 +2,8 @@
  * 貓尾草一番賞：圖片上傳與讀取（Cloudflare Worker + R2）
  *
  * POST /upload   Authorization: Bearer <後端簽的上傳票>，body 為圖片本體
+ * POST /fetch    Authorization 同上，body {"url":"https://…"}：代抓別站的圖（瀏覽器不能跨網域讀像素），
+ *                回傳圖片本體給瀏覽器裁切、壓縮後再走 /upload。不存任何東西。
  * GET  /<key>    讀圖（帶 CORS，3D 貼圖需要；邊緣快取一年）
  *
  * R2 超過免費額度會自動計費、Cloudflare 沒有 R2 的花費上限，
@@ -26,6 +28,19 @@ export default {
     const cors = allowed.includes(origin)
       ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' }
       : {};
+
+    if (url.pathname === '/fetch') {
+      if (req.method === 'OPTIONS') return new Response(null, { status: allowed.includes(origin) ? 204 : 403, headers: cors });
+      if (req.method !== 'POST') return json({ error: '方法不支援' }, 405, cors);
+      if (!allowed.includes(origin)) return json({ error: '來源不允許' }, 403, cors);
+      try {
+        return await fetchRemote(req, env, cors);
+      } catch (e) {
+        if (e instanceof HttpError) return json({ error: e.message }, e.status, cors);
+        console.error(e);
+        return json({ error: '讀不到這張圖' }, 502, cors);
+      }
+    }
 
     if (url.pathname === '/upload') {
       if (req.method === 'OPTIONS') return new Response(null, { status: allowed.includes(origin) ? 204 : 403, headers: cors });
@@ -91,6 +106,73 @@ async function upload(req, env) {
   });
   const base = (env.PUBLIC_BASE || new URL(req.url).origin).replace(/\/+$/, '');
   return { url: `${base}/${key}`, bytes: bytes.length };
+}
+
+/* ---------------- 代抓別站圖片 ---------------- */
+
+const FETCH_MAX_BYTES = 15 * 1024 * 1024;
+const FETCH_TIMEOUT_MS = 15_000;
+const FETCH_TYPES = new Set(['image/webp', 'image/png', 'image/jpeg', 'image/gif']);
+
+async function fetchRemote(req, env, cors) {
+  const ticket = await verifyTicket((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), String(env.UPLOAD_SECRET || '').trim());
+  let target;
+  try {
+    target = new URL(String((await req.json()).url || ''));
+  } catch {
+    throw new HttpError(400, '網址格式不正確');
+  }
+  if (target.protocol !== 'https:' || target.username || target.password) throw new HttpError(400, '只接受 https 開頭的圖片網址');
+  if (target.hostname === new URL(req.url).hostname) throw new HttpError(400, '這已經是本站的圖片了');
+
+  // 每人每天的代抓次數（同一個額度計數器，不佔上傳次數）
+  const quota = env.QUOTA.get(env.QUOTA.idFromName('global'));
+  const r = await quota.reserveFetch({ user: String(ticket.u), max: Number(env.MAX_FETCH_PER_USER_DAY || 60) });
+  if (!r.ok) throw new HttpError(r.status, r.error);
+
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(target.toString(), { headers: { Accept: 'image/webp,image/png,image/jpeg,image/gif;q=0.9', 'User-Agent': 'Mozilla/5.0 (compatible; kuji-img/1.0)' }, redirect: 'follow', signal: ac.signal }).catch(() => {
+      throw new HttpError(502, '連不上那個網站');
+    });
+    if (!res.ok) throw new HttpError(502, `那個網站回應 ${res.status}`);
+    if (Number(res.headers.get('Content-Length') || 0) > FETCH_MAX_BYTES) throw new HttpError(413, '圖片太大（上限 15 MB）');
+    // 邊讀邊算大小，超過就停
+    const reader = res.body.getReader();
+    const parts = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > FETCH_MAX_BYTES) {
+        await reader.cancel();
+        throw new HttpError(413, '圖片太大（上限 15 MB）');
+      }
+      parts.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let o = 0;
+    for (const p of parts) {
+      bytes.set(p, o);
+      o += p.length;
+    }
+    // 看檔頭，不信任對方宣告的格式
+    const type = sniff(bytes) || sniffGif(bytes);
+    if (!FETCH_TYPES.has(type)) throw new HttpError(415, '這個網址不是圖片（或格式不支援）');
+    return new Response(bytes, { headers: { ...cors, 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    if (e && e.name === 'AbortError') throw new HttpError(504, '那個網站太慢了，請下載後用「選擇檔案」開啟');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function sniffGif(b) {
+  return b.length > 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 ? 'image/gif' : '';
 }
 
 function safeSeg(s) {
@@ -221,6 +303,19 @@ export class Quota extends DurableObject {
     s.totalCount += 1;
     s.todayCount += 1;
     s.users[user] = (s.users[user] || 0) + 1;
+    await this.ctx.storage.put('s', s);
+    return { ok: true };
+  }
+
+  async reserveFetch({ user, max }) {
+    const s = this.s;
+    const today = new Date().toISOString().slice(0, 10);
+    if (s.fetchDay !== today) {
+      s.fetchDay = today;
+      s.fetches = {};
+    }
+    if ((s.fetches[user] || 0) >= max) return { ok: false, status: 429, error: '你今天代抓圖片的次數已達上限，請下載後用「選擇檔案」開啟' };
+    s.fetches[user] = (s.fetches[user] || 0) + 1;
     await this.ctx.storage.put('s', s);
     return { ok: true };
   }

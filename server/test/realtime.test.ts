@@ -2,16 +2,22 @@ import { test } from 'node:test';
 import { assert, fails, ok } from './assert.ts';
 import { ALICE, BOB, OWNER, P_HOST, openEvent, rid, standardWorld } from './world.ts';
 import { handleWs } from '../src/realtime.ts';
+import { PushGate } from '../src/room.ts';
 
-/** 假的 Durable Object namespace：記下每個房間收到的請求 */
-function fakeRooms() {
+/** 假的 Durable Object namespace：記下每個房間收到的請求（節流閘的詢問另外記，gap=0 等於不節流） */
+function fakeRooms(gap = 0) {
   const calls: { room: string; url: string; body: string; upgrade: string | null; due: number }[] = [];
+  const gates = new Map<string, PushGate>();
   return {
     calls,
     idFromName: (n: string) => n,
     get: (room: string) => ({
       fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
         const req = input instanceof Request ? input : new Request(String(input), init);
+        if (req.url.endsWith('/gate')) {
+          if (!gates.has(room)) gates.set(room, new PushGate(gap));
+          return Response.json(gates.get(room)!.ask(Date.now(), req.headers.get('X-Gate') === 'trailing'));
+        }
         calls.push({ room, url: req.url, body: req.method === 'POST' ? await req.text() : '', upgrade: req.headers.get('Upgrade'), due: Number((req.headers.get('X-Reveal-Due') || '0').split('@')[0]) });
         return new Response('ok');
       },
@@ -115,6 +121,29 @@ test('即時更新', async (t) => {
     assert.equal(rooms.calls.length, 0);
   });
 
+
+  await t.test('burst of draws is merged: one push now, one trailing push with everything', async () => {
+    const w = await standardWorld();
+    const ev = await openEvent(w, P_HOST);
+    const rooms = fakeRooms(150);
+    w.env.ROOMS = rooms;
+    for (const u of [ALICE, BOB, OWNER]) ok(await w.as(P_HOST, u, 'event.draw', { eventId: ev, reqId: rid() }));
+    await tick();
+    assert.equal(rooms.calls.length, 1, 'first push goes out right away');
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(rooms.calls.length, 2, 'the rest merged into one trailing push');
+    const last = JSON.parse(rooms.calls[1].body);
+    assert.equal(last.pub.prizes.reduce((s: number, p: { remaining: number }) => s + p.remaining, 0), 3, 'trailing push has all three draws');
+  });
+
+  await t.test('push gate: stale pending does not block forever', () => {
+    const g = new PushGate(1000);
+    assert.deepEqual(g.ask(0, false), { go: true });
+    assert.deepEqual(g.ask(10, false), { go: false, later: true, wait: 990 });
+    assert.deepEqual(g.ask(20, false), { go: false });
+    // 補推的人沒回來：10 秒後的變動自己推
+    assert.equal(g.ask(20_000, false).go, true);
+  });
 
   await t.test('websocket: needs same origin, login and event access', async () => {
     const w = await standardWorld();

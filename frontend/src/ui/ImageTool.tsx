@@ -25,6 +25,16 @@ type Rgb = [number, number, number];
 const GREEN: Rgb = [0, 255, 0];
 const MAX_UPLOAD = 4.5 * 1024 * 1024;
 const PREVIEW_MAX = 560;
+/** 輸出長邊上限：再大肉眼看不出差別，只是檔案變大、手機載入變慢（3D 貼圖也吃顯示卡記憶體） */
+const OUT_MAX = 2560;
+/** 目標檔案大小：每像素約 0.07 byte，介於 150～450 KB（畫質從高往下試，壓得下就停） */
+const sizeBudget = (w: number, h: number) => Math.min(450, Math.max(150, (w * h * 0.07) / 1024)) * 1024;
+
+/** 實際輸出尺寸：等比縮到長邊不超過 OUT_MAX */
+export function outSize(W: number, H: number) {
+  const k = Math.min(1, OUT_MAX / Math.max(W, H));
+  return { w: Math.round(W * k), h: Math.round(H * k) };
+}
 
 /** 「編輯／上傳」按鈕＋工具視窗；完成後回傳圖片網址（上傳）或下載檔案 */
 /** 開啟圖片工具的按鈕；children / className 可以換成自訂的樣子（例如整張縮圖可以點） */
@@ -113,14 +123,33 @@ function toBlob(c: HTMLCanvasElement, type: string, q?: number): Promise<Blob> {
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('encode'))), type, q));
 }
 
-/** 轉成 WebP，太大就降低品質；瀏覽器不支援 WebP 時改用 PNG */
+/** 轉成 WebP：畫質從高往下試，壓到目標大小以內就停；瀏覽器不支援 WebP 時改用 PNG */
 async function encode(c: HTMLCanvasElement): Promise<Blob> {
-  for (const q of [0.9, 0.82, 0.72, 0.6]) {
+  const budget = sizeBudget(c.width, c.height);
+  let last: Blob | null = null;
+  for (const q of [0.86, 0.8, 0.74, 0.68, 0.62]) {
     const b = await toBlob(c, 'image/webp', q);
     if (b.type !== 'image/webp') return toBlob(c, 'image/png');
-    if (b.size <= MAX_UPLOAD) return b;
+    if (b.size <= budget) return b;
+    last = b;
   }
+  // 壓不到目標（很花的圖）：用最後一版，仍不得超過上傳上限
+  if (last && last.size <= MAX_UPLOAD) return last;
   return toBlob(c, 'image/webp', 0.5);
+}
+
+/** 別站的圖不能直接讀像素：請圖片伺服器代抓（要有上傳權限） */
+async function fetchViaProxy(url: string, eventId: string, kind: string): Promise<Blob> {
+  const { ticket, uploadUrl } = await api<{ ticket: string; uploadUrl: string }>('upload.ticket', { eventId, kind });
+  const res = await fetch(uploadUrl.replace(/\/+$/, '') + '/fetch', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + ticket, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  }).catch(() => {
+    throw new Error('連不上圖片伺服器');
+  });
+  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || '讀不到這張圖');
+  return res.blob();
 }
 
 interface View {
@@ -200,12 +229,23 @@ function ImageTool({ target, initialUrl, onClose, onUrl }: { target: ImageTarget
     ctx.drawImage(out, 0, 0);
   }, [img, view, keys, tol, soft, pw, ph]);
 
-  const loadUrl = () => {
+  const [fetching, setFetching] = useState(false);
+  const loadUrl = async () => {
     const u = urlIn.trim();
     if (!/^https:\/\//.test(u)) return setLoadErr('請輸入 https 開頭的圖片網址');
-    loadFromUrl(u)
-      .then(take)
-      .catch(() => setLoadErr('讀不到這張圖，請下載後用「選擇檔案」開啟'));
+    setLoadErr('');
+    setFetching(true);
+    try {
+      // 對方允許跨網域就直接讀；不允許就請圖片伺服器代抓
+      take(await loadFromUrl(u).catch(async () => {
+        if (!uploadEnabled) throw new Error('讀不到這張圖，請下載後用「選擇檔案」開啟');
+        return loadFromFile(await fetchViaProxy(u, target.eventId, target.kind));
+      }));
+    } catch (e) {
+      setLoadErr((e as Error).message === 'decode' ? '讀不了這張圖' : (e as Error).message || '讀不到這張圖');
+    } finally {
+      setFetching(false);
+    }
   };
 
   const zoomTo = (factor: number) => {
@@ -249,7 +289,11 @@ function ImageTool({ target, initialUrl, onClose, onUrl }: { target: ImageTarget
     zoomTo(Math.min(6, Math.max(0.2, zoomFactor * (e.deltaY < 0 ? 1.08 : 1 / 1.08))));
   };
 
-  const finalBlob = async () => encode(render(img!, W, H, view!, keys, tol, soft));
+  // 輸出時等比縮到 OUT_MAX 以內（render 依 view.outW 自動換算）
+  const finalBlob = async () => {
+    const o = outSize(W, H);
+    return encode(render(img!, o.w, o.h, view!, keys, tol, soft));
+  };
 
   const download = async () => {
     setBusy('download');
@@ -257,7 +301,7 @@ function ImageTool({ target, initialUrl, onClose, onUrl }: { target: ImageTarget
       const b = await finalBlob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(b);
-      a.download = `${target.kind}-${W}x${H}.${b.type === 'image/webp' ? 'webp' : 'png'}`;
+      a.download = `${target.kind}-${outSize(W, H).w}x${outSize(W, H).h}.${b.type === 'image/webp' ? 'webp' : 'png'}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
     } finally {
@@ -328,8 +372,8 @@ function ImageTool({ target, initialUrl, onClose, onUrl }: { target: ImageTarget
             </button>
             <div className="imgtool__url">
               <input type="url" value={urlIn} placeholder="或貼上圖片網址 https://" onChange={(e) => setUrlIn(e.target.value)} />
-              <button type="button" className="btn btn--small" onClick={loadUrl}>
-                載入
+              <button type="button" className="btn btn--small" onClick={loadUrl} disabled={fetching}>
+                {fetching ? '載入中…' : '載入'}
               </button>
             </div>
             {loadErr && <p className="probe probe--bad">{loadErr}</p>}

@@ -30,6 +30,8 @@ export interface KujiStageProps {
 }
 
 interface Control {
+  /** 畫面只在有東西在動時才畫（frameloop="demand"）：操作時叫它要下一幀 */
+  invalidate?: () => void;
   yaw: number;
   pitch: number;
   yawV: number;
@@ -93,6 +95,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
   const shake = () => {
     control.current.touched = true;
     control.current.shakeAt = performance.now() / 1000;
+    control.current.invalidate?.();
   };
 
   return (
@@ -105,6 +108,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
         onPointerDown={(e) => {
           if (!shown) return; // 還在準備：不能轉
           control.current.touched = true;
+          control.current.invalidate?.();
           drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
         }}
         onPointerMove={(e) => {
@@ -123,6 +127,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
           c.tPitch = Math.max(-1.0, Math.min(1.0, c.tPitch + dy * 0.008));
           d.x = e.clientX;
           d.y = e.clientY;
+          c.invalidate?.();
         }}
         onPointerUp={() => {
           drag.current = null;
@@ -130,13 +135,14 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
           c.dragging = false;
           // 放開後停在原本的角度，閒置一下才慢慢回到正面（見 useFrame）
           c.releasedAt = performance.now() / 1000;
+          c.invalidate?.();
         }}
         onPointerCancel={() => {
           drag.current = null;
           control.current.dragging = false;
         }}
       >
-        <Canvas dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
+        <Canvas frameloop="demand" dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
           <Scene count={count} tex={tex} control={control} onPick={onPick} onArrived={onArrived} onShown={() => setShown(true)} />
         </Canvas>
         {/* 字型、自訂圖還在載：先告訴大家在準備，不要留一片空白 */}
@@ -182,7 +188,18 @@ function Scene({
   onArrived: () => void;
   onShown: () => void;
 }) {
-  const { camera, size, clock } = useThree();
+  const { camera, size, clock, invalidate } = useThree();
+  // 沒東西在動就不畫（省電、手機不發燙）；外面的操作透過 control.invalidate 叫醒
+  useEffect(() => {
+    control.current.invalidate = invalidate;
+    // 閒置提示每 7 秒晃一下（分頁看得到時叫醒一次）；晃 5 次還沒人碰就不再晃
+    let n = 0;
+    const id = window.setInterval(() => {
+      if (control.current.touched || ++n > 5) return clearInterval(id);
+      if (!document.hidden) invalidate();
+    }, 7200);
+    return () => clearInterval(id);
+  }, [invalidate, control]);
   const group = useRef<THREE.Group>(null!);
   const inst = useRef<THREE.InstancedMesh>(null!);
   const flyMesh = useRef<THREE.Mesh>(null!);
@@ -190,6 +207,7 @@ function Scene({
   const hovered = useRef<number>(-1);
   const busy = useRef(false);
   const flight = useRef<Flight | null>(null);
+  const quietSince = useRef(performance.now() / 1000);
 
   // 開場先把籤落定：用計時器分段算（每段最多 12 毫秒），不靠畫面幀數。
   // 瀏覽器在分頁沒有互動、被擋住或省電時會把畫面限速到每秒 1～2 幀，靠幀數的話要等好幾十秒
@@ -212,6 +230,7 @@ function Scene({
       done = true;
       onShown();
     };
+    invalidate();
     const raf = requestAnimationFrame(() => requestAnimationFrame(fire));
     const t = window.setTimeout(fire, 400);
     return () => {
@@ -224,7 +243,8 @@ function Scene({
   // 實際剩餘張數變動 → 增減籤
   useEffect(() => {
     if (!busy.current) sim.setCount(count);
-  }, [count, sim]);
+    invalidate();
+  }, [count, sim, invalidate]);
 
   // 窄螢幕把鏡頭拉遠
   useEffect(() => {
@@ -364,6 +384,21 @@ function Scene({
         sim.setCount(count);
       }
     }
+
+    // 還有東西在動就要下一幀，全部停下來就不畫了。
+    // 籤堆會一直有微小抖動、不一定睡得著：操作停下後給物理 1.5 秒落定，之後就停（全部睡著就提早停）
+    const acting =
+      c.dragging ||
+      c.releasedAt > 0 ||
+      Math.abs(c.yawV) + Math.abs(c.pitchV) > 1e-3 ||
+      Math.abs(c.tYaw - c.yaw) + Math.abs(c.tPitch - c.pitch) > 1e-3 ||
+      (c.shakeAt > 0 && ts < 1.0) ||
+      (!c.touched && !REDUCE_MOTION && now - c.nudgeAt < 0.8) ||
+      !!flight.current ||
+      busy.current ||
+      sim.settleLeft > 0;
+    if (acting) quietSince.current = now;
+    if (acting || (now - quietSince.current < 1.5 && sim.anyAwake())) state.invalidate();
   });
 
   const pick = async (e: ThreeEvent<MouseEvent>) => {
@@ -510,11 +545,13 @@ function Scene({
           onPointerMove={(e) => {
             if (busy.current) return;
             e.stopPropagation();
+            if (hovered.current !== (e.instanceId ?? -1)) invalidate();
             hovered.current = e.instanceId ?? -1;
             document.body.style.cursor = 'pointer';
           }}
           onPointerOut={() => {
             hovered.current = -1;
+            invalidate();
             document.body.style.cursor = '';
           }}
         >

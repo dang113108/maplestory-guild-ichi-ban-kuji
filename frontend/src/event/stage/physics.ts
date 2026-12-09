@@ -117,6 +117,11 @@ export class KujiSim {
     for (const b of this.bodies) b.wakeUp();
   }
 
+  /** 還有籤在動（沒睡著）：畫面要繼續畫 */
+  anyAwake() {
+    return this.bodies.some((b) => b.sleepState !== CANNON.Body.SLEEPING);
+  }
+
   /**
    * 推進一幀。gravity、linAcc、omega、alpha 都是箱子座標系的量。
    * 慣性力 F = -m (a + α×r + ω×(ω×r))

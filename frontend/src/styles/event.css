@@ -563,7 +563,8 @@
   background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.75) 48%, transparent 60%) no-repeat;
   background-size: 250% 100%;
   background-position: 160% 0;
-  animation: prize-sweep 5s ease-in-out infinite 1s;
+  /* 一直掃會讓整塊一直重繪：剛出現時掃 3 次，滑過再掃 */
+  animation: prize-sweep 5s ease-in-out 3 1s;
 }
 .prize--hero .prize__frame::after {
   background-image: linear-gradient(115deg, transparent 35%, rgba(255, 236, 170, 0.8) 48%, transparent 60%);
@@ -1324,7 +1325,7 @@
     linear-gradient(135deg, #fff1b8 0%, #f3c64a 38%, #fbe39a 55%, #d9a521 100%);
   background-size: 250% 100%, auto;
   background-position: 160% 0, 0 0;
-  animation: wticket-shine 3.6s ease-in-out infinite;
+  animation: wticket-shine 3.6s ease-in-out 3;
 }
 .wticket.is-second .wticket__paper {
   background:
@@ -1332,7 +1333,7 @@
     linear-gradient(135deg, #fbfbfd 0%, #cfd3db 40%, #eef0f4 58%, #a9afba 100%);
   background-size: 250% 100%, auto;
   background-position: 160% 0, 0 0;
-  animation: wticket-shine 5s ease-in-out infinite 1.2s;
+  animation: wticket-shine 5s ease-in-out 3 1.2s;
 }
 .wticket.is-first .wticket__tear,
 .wticket.is-second .wticket__tear {
@@ -1377,6 +1378,33 @@
 @keyframes wticket-shine {
   0%,
   55% {
+    background-position: 160% 0, 0 0;
+  }
+  100% {
+    background-position: -60% 0, 0 0;
+  }
+}
+/* 滑過時再掃（換一個同內容的 keyframes 名稱才會重播） */
+.prize--hero:hover .prize__frame::after,
+.prize--second:hover .prize__frame::after,
+.prize--sp:hover .prize__frame::after {
+  animation: prize-sweep-h 1.6s ease-in-out 1;
+}
+.wticket.is-first:hover .wticket__paper,
+.wticket.is-second:hover .wticket__paper,
+.wticket.is-sp:hover .wticket__paper {
+  animation: wticket-shine-h 1.4s ease-in-out 1;
+}
+@keyframes prize-sweep-h {
+  0% {
+    background-position: 160% 0;
+  }
+  100% {
+    background-position: -60% 0;
+  }
+}
+@keyframes wticket-shine-h {
+  0% {
     background-position: 160% 0, 0 0;
   }
   100% {
@@ -1939,7 +1967,7 @@
   background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.22) 48%, transparent 60%) no-repeat;
   background-size: 250% 100%;
   background-position: 160% 0;
-  animation: prize-sweep 3s ease-in-out infinite 0.4s;
+  animation: prize-sweep 3s ease-in-out 3 0.4s;
 }
 .bcast__horn {
   flex: none;

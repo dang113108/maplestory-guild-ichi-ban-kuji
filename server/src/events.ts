@@ -56,21 +56,33 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, fil
     await ctx.db.prepare('SELECT event_id, prize_id, tier, prize_name, revealed_at, time FROM draws WHERE space_id = ? AND discord_id = ? ORDER BY time').bind(ctx.space.id, user.id).all<{ event_id: string; prize_id: string; tier: string; prize_name: string; revealed_at: number | null; time: number }>()
   ).results;
 
+  // 這一頁要的管理員、主辦、獎品順序一次查完（不要每個活動各來回好幾趟）
+  const shownOf = (id: string) => mine.filter((d) => d.event_id === id && (d.revealed_at !== null || d.time < ctx.now - REVEAL_HOLD_MS));
+  const stmts: D1PreparedStatement[] = [];
+  for (const x of slice) {
+    stmts.push(adminsStmt(ctx, x.ev.id), organizerStmt(ctx, x.ev.id));
+    if (shownOf(x.ev.id).length) stmts.push(ctx.db.prepare('SELECT id, sp FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(x.ev.id));
+  }
+  const res = stmts.length ? await ctx.db.batch(stmts) : [];
+  let k = 0;
+
   const items = [];
   for (const x of slice) {
     const ev = x.ev;
     const status = eventStatus(ev, ctx.now);
     const my = mine.filter((d) => d.event_id === ev.id);
     // 還沒開的籤不顯示抽到什麼（別的分頁抽了還沒撕封條）
-    const shown = my.filter((d) => d.revealed_at !== null || d.time < ctx.now - REVEAL_HOLD_MS);
+    const shown = shownOf(ev.id);
+    const admins = mapAdmins(ctx, res[k++].results);
+    const organizer = mapOrganizer(ctx, res[k++].results);
     let best = null;
     if (shown.length) {
       // 抽到過的最大獎：獎品清單越前面越大；獎品已被刪掉的排最後
       // 1 獎、2 獎、SP 賞（和 2 獎同級，排在 2 獎後面）、其他
-      const ps = (await ctx.db.prepare('SELECT id, sp FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(ev.id).all<{ id: string; sp: number }>()).results;
+      const ps = res[k++].results as { id: string; sp: number }[];
       const order = new Map<string, number>();
-      let k = 0;
-      for (const p of ps) order.set(p.id, p.sp ? 1.5 : k++);
+      let n = 0;
+      for (const p of ps) order.set(p.id, p.sp ? 1.5 : n++);
       const rank = (d: { prize_id: string }) => order.get(d.prize_id) ?? 1e9;
       best = shown.reduce((b, d) => (rank(d) < rank(b) ? d : b));
     }
@@ -88,8 +100,8 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, fil
       canView: x.isAdmin || owner,
       hasRole: x.hasRole,
       isAdmin: x.isAdmin,
-      admins: await listEventAdmins(ctx, ev.id),
-      organizer: await eventOrganizer(ctx, ev.id),
+      admins,
+      organizer,
       myDraw: best ? { tier: best.tier, prizeName: best.prize_name } : null,
       myDrawCount: my.length,
       drawsLeft: Math.max(0, drawQuota(ev, user.id) - my.length),
@@ -162,7 +174,8 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
   const [verRes, drawsRes, prizesRes, adminsRes, orgRes, ...logRes] = await ctx.db.batch([
     ctx.db.prepare('SELECT version FROM events WHERE id = ? AND space_id = ?').bind(ev.id, ctx.space.id),
     ctx.db.prepare('SELECT time, name, tier, prize_name, prize_id, message, guild_tag, variant_id, variant_img, revealed_at FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
-    prizeSummaryStmt(ctx, ev.id),
+    // 已抽／待挑張數直接從上面讀到的抽籤紀錄算（不用每個獎品再 COUNT 一次 draws）
+    ctx.db.prepare('SELECT * FROM prizes WHERE event_id = ? ORDER BY sp, sort, id').bind(ev.id),
     adminsStmt(ctx, ev.id),
     organizerStmt(ctx, ev.id),
     ...publicLogStmts(ctx, ev.id, 0),
@@ -171,6 +184,13 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
   const names = variantNames(prizesRes.results as PrizeRow[]);
   type Row = { time: number; name: string; tier: string; prize_name: string; prize_id: string; message: string; guild_tag: string; variant_id: string; variant_img: string; revealed_at: number | null };
   const rows = drawsRes.results as Row[];
+  const drawn = new Map<string, number>();
+  const pending = new Map<string, number>();
+  for (const d of rows) {
+    drawn.set(d.prize_id, (drawn.get(d.prize_id) || 0) + 1);
+    if (d.variant_id === '?') pending.set(d.prize_id, (pending.get(d.prize_id) || 0) + 1);
+  }
+  const prizeRows = (prizesRes.results as PrizeRow[]).map((p) => ({ ...p, drawn: drawn.get(p.id) || 0, pending: pending.get(p.id) || 0 }));
   const shown = rows.filter((d) => d.revealed_at !== null);
   const publicDraws = shown.map((d) => {
     const pd: PublicData['publicDraws'][number] = { time: iso(d.time), name: d.name, tier: d.tier, prizeName: d.prize_name };
@@ -189,7 +209,7 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
     version,
     names,
     // 剩餘張數即時扣（抽到還沒開也算抽走了）；中獎牆等開籤才公開
-    prizes: mapPrizes(prizesRes.results, rows),
+    prizes: mapPrizes(prizeRows, rows),
     admins: mapAdmins(ctx, adminsRes.results),
     organizer: mapOrganizer(ctx, orgRes.results),
     publicLog: mapPublicLog(logRes, 0),

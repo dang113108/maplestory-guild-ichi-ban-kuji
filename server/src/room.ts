@@ -12,11 +12,48 @@ const TRIES = 'tries';
 const MAX_TRIES = 5;
 const RETRY_MS = 30_000;
 
+/** 同一個活動的公開資料最多每這麼久推一次（搶抽時把好幾抽合成一次推送） */
+export const PUSH_GAP_MS = 1000;
+/** 負責補推的請求這麼久沒回來（Worker 被中斷）就當作沒有，下一次變動自己推 */
+const PENDING_STALE_MS = 10_000;
+
+/**
+ * 推送節流閘：
+ * - 距離上次推送夠久 → 馬上推（go）
+ * - 太近 → 第一個來的負責等到時間到再推一次（later + wait），其他直接略過：
+ *   補推是等完才讀資料，所以這段期間所有變動都會包含在內
+ */
+export class PushGate {
+  nextAt = 0;
+  pendingSince = 0;
+  gap: number;
+  constructor(gap = PUSH_GAP_MS) {
+    this.gap = gap;
+  }
+  ask(now: number, trailing: boolean): { go: boolean; later?: boolean; wait?: number } {
+    if (trailing) {
+      // 補推的人開始讀資料：之後的變動要再排下一次
+      this.pendingSince = 0;
+      this.nextAt = now + this.gap;
+      return { go: true };
+    }
+    const pending = this.pendingSince > 0 && now - this.pendingSince < PENDING_STALE_MS;
+    if (pending) return { go: false };
+    if (now >= this.nextAt) {
+      this.nextAt = now + this.gap;
+      return { go: true };
+    }
+    this.pendingSince = now;
+    return { go: false, later: true, wait: this.nextAt - now };
+  }
+}
+
 export class EventRoom {
   state: DurableObjectState;
   /** 目前設的公開時間、那個值是什麼時候算的（只放記憶體） */
   due: number | undefined;
   dueAt = 0;
+  gate = new PushGate();
 
   constructor(state: DurableObjectState) {
     this.state = state;
@@ -28,6 +65,9 @@ export class EventRoom {
       const pair = new WebSocketPair();
       this.state.acceptWebSocket(pair[1]);
       return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    if (req.method === 'POST' && new URL(req.url).pathname === '/gate') {
+      return Response.json(this.gate.ask(Date.now(), req.headers.get('X-Gate') === 'trailing'));
     }
     if (req.method === 'POST') {
       const due = req.headers.get(REVEAL_DUE_HEADER);

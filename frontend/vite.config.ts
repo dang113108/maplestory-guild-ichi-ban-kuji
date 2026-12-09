@@ -118,6 +118,21 @@ function keepOldAssetsPlugin(app: boolean, outDir: string): Plugin {
   };
 }
 
+/**
+ * 字型 CSS 只留 woff2：fontsource 每個子集都附一份舊格式 .woff 備援（所有現代瀏覽器都用不到），
+ * 兩種字重 × 100 多個子集，光這些網址就佔 CSS 的一大塊
+ */
+function woff2OnlyPlugin(): Plugin {
+  return {
+    name: 'kuji-woff2-only',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!/@fontsource[\\/].*\.css$/.test(id)) return null;
+      return { code: code.replace(/,\s*url\([^)]*\.woff\)\s*format\(['"]woff['"]\)/g, ''), map: null };
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const app = mode === 'app';
   const outDir = app ? resolve(__dirname, 'dist-app') : resolve(__dirname, '../docs');
@@ -125,7 +140,7 @@ export default defineConfig(({ mode }) => {
     base: app ? '/' : './',
     // 前端版本（網頁最下方顯示）
     define: { __BUILD__: JSON.stringify(buildInfo()) },
-    plugins: [react(), cspPlugin(app), brandPlugin(app, outDir), keepOldAssetsPlugin(app, outDir)],
+    plugins: [woff2OnlyPlugin(), react(), cspPlugin(app), brandPlugin(app, outDir), keepOldAssetsPlugin(app, outDir)],
     server: {
       proxy: {
         // 開發用：把本機 wrangler dev 的圖片 Worker 掛在同一個來源（區網直接連 8787 會被防火牆擋）

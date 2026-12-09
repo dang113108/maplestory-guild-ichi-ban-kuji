@@ -61,6 +61,17 @@ export function pushEvent(ctx: Ctx, id: string, refetch: boolean) {
   const stub = id ? room(ctx, id) : null;
   if (!stub) return;
   const job = (async () => {
+    // 公開資料的推送要過節流閘（要重讀的通知很少見，不用等）
+    if (!refetch) {
+      const ask = async (trailing: boolean) =>
+        (await (await stub.fetch('https://room/gate', { method: 'POST', headers: { 'X-Gate': trailing ? 'trailing' : 'first' } })).json()) as { go: boolean; later?: boolean; wait?: number };
+      const g = await ask(false);
+      if (!g.go) {
+        if (!g.later) return; // 已經有人負責補推
+        await new Promise((r) => setTimeout(r, g.wait || 0));
+        await ask(true);
+      }
+    }
     const at = Date.now();
     const [ev, due] = await Promise.all([requireEvent(ctx, id), nextRevealDue(ctx, id)]);
     // 附上計算的時間：兩個推送先後顛倒時，房間不會被比較舊的蓋掉
