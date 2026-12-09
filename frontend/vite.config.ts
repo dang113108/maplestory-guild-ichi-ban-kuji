@@ -142,6 +142,25 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 1500,
       // 字型的小分割檔不要內嵌進 CSS（瀏覽器只會下載畫面上用到的字）
       assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),
+      rollupOptions: {
+        output: {
+          /*
+           * 套件拆成獨立檔案，檔名只跟套件版本有關：
+           * 不拆的話籤筒（three.js 等約 1 MB）會引用主程式檔，主程式每次部署檔名都變，
+           * 籤筒檔名跟著變 → 每次部署大家都要重新下載籤筒。
+           * vendor-react：React（主程式和籤筒都用）；vendor-3d：籤筒才用的 three.js、物理引擎等（點進活動才載入）
+           */
+          // React 先分（priority 高），否則會被 vendor-3d 連同依賴一起吸進去，主程式就得預先載入 vendor-3d
+          codeSplitting: app
+            ? {
+                groups: [
+                  { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
+                  { name: 'vendor-3d', test: /node_modules[\\/](three|three-stdlib|@react-three|cannon-es|camera-controls|maath|zustand|its-fine|suspend-react|react-use-measure|react-reconciler|@use-gesture|troika-[\w-]+|meshline|stats-gl|detect-gpu|tunnel-rat|hls\.js|@monogrid|@mediapipe|@dimforge|bidi-js|webgl-sdf-generator|webgl-constants|potpack|three-mesh-bvh|@pmndrs|use-sync-external-store)[\\/]/, priority: 1 },
+                ],
+              }
+            : undefined,
+        },
+      },
     },
   };
 });
