@@ -4,7 +4,7 @@ import { clip, iso } from './util.ts';
 
 /** 公開給所有參加者看的「公平性相關」變更 */
 export const PUBLIC_LOG_ACTIONS = [
-  'event.update', 'event.close', 'event.reopen', 'event.setRoles', 'event.setDrawsPerUser', 'draws.grant',
+  'event.update', 'event.close', 'event.reopen', 'event.openNow', 'event.setRoles', 'event.setDrawsPerUser', 'draws.grant',
   'prize.create', 'prize.update', 'prize.delete', 'prize.reorder', 'draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item',
   // 擁有者開／結束臨時管理員：一定公開，大家都看得到
   'eventAdmin.temp', 'eventAdmin.tempEnd',

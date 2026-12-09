@@ -10,7 +10,7 @@ import { REVEAL_DUE_HEADER } from './room.ts';
 // 抽獎：剩餘張數即時推；中獎牆那筆等本人開籤（draw.reveal）再推
 const PUSH_ACTIONS = new Set(['event.draw', 'draw.reveal', 'draw.message', 'draw.chooseVariant', 'draw.clearMessage', 'prize.save', 'prize.delete', 'prize.reorder']);
 /** 可能影響每個人自己的狀態（抽數、能不能抽、活動時間、外觀）：叫前端重新讀一次 */
-const REFETCH_ACTIONS = new Set(['event.update', 'event.setClosed', 'event.setRoles', 'event.setDrawsPerUser', 'draws.grant', 'draw.delete', 'draws.reset', 'event.setTheme', 'eventAdmin.save']);
+const REFETCH_ACTIONS = new Set(['event.update', 'event.setClosed', 'event.openNow', 'event.setRoles', 'event.setDrawsPerUser', 'draws.grant', 'draw.delete', 'draws.reset', 'event.setTheme', 'eventAdmin.save']);
 
 /** WebSocket 一則訊息的上限是 1 MiB：太大就只叫前端重新讀 */
 const MAX_PUSH = 900_000;

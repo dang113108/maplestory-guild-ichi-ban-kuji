@@ -202,6 +202,21 @@ export async function setEventClosed(ctx: Ctx, user: SessionUser, eventId: unkno
   return getEventAdminData(ctx, user, ev.id);
 }
 
+/** 立即開放：解除手動關閉，還沒到開始時間就把開始時間改成現在（已經開始的保留原本時間）。結束時間已過不行 */
+export async function openEventNow(ctx: Ctx, user: SessionUser, eventId: unknown) {
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  if (ev.end_at <= ctx.now) throw err('BAD_REQUEST', '活動時間已經結束，請先到「基本資料」延後結束時間');
+  if (!ev.closed && ev.start_at <= ctx.now) throw err('BAD_REQUEST', '活動已經開放了');
+  const startAt = Math.min(ev.start_at, ctx.now);
+  await ctx.db.batch([
+    // 寫入時再確認一次結束時間還沒到（同時有人改時間）
+    ctx.db.prepare('UPDATE events SET closed = 0, start_at = ? WHERE id = ? AND space_id = ? AND end_at > ?').bind(startAt, ev.id, ctx.space.id, ctx.now),
+    logStmtIf(ctx, user, ev.id, 'event.openNow', { before: { closed: !!ev.closed, startAt: iso(ev.start_at) }, after: { closed: false, startAt: iso(startAt) } }, 'changes() > 0', []),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
 export async function setEventRoles(ctx: Ctx, user: SessionUser, eventId: unknown, roles: unknown, showToAll: unknown) {
   const clean = await cleanRoles(ctx, roles);
   const { ev } = await requirePerm(ctx, user, eventId, 'access');

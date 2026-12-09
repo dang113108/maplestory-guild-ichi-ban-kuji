@@ -99,6 +99,7 @@ export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): 
     case 'prize.reorder': return A.reorderPrizes(ctx, user, p.eventId, p.order);
     case 'draws.reset': return A.resetDraws(ctx, user, p.eventId, p.restock === true);
     case 'event.setClosed': return A.setEventClosed(ctx, user, p.eventId, p.closed === true);
+    case 'event.openNow': return A.openEventNow(ctx, user, p.eventId);
     case 'event.setRoles': return A.setEventRoles(ctx, user, p.eventId, p.roles, p.showToAll);
     case 'event.setDrawsPerUser': return A.setDrawsPerUser(ctx, user, p.eventId, p.n);
     case 'draws.grant': return A.grantDraws(ctx, user, p.eventId, p.discordId, p.n, p.name);

@@ -352,6 +352,11 @@
   margin-left: 12px;
   font-weight: 700;
 }
+.toggle-card__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 /* 手動關閉中的醒目提示 */
 .closed-alert {
   display: flex;

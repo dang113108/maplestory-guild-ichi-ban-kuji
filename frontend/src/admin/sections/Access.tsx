@@ -22,6 +22,16 @@ export function AccessSection({ data, call }: SectionProps) {
     during: '現在在活動時間內，改成依時間開放後會立刻開抽。',
     after: '活動時間已過，改成依時間開放也不能抽，要先延後結束時間。',
   }[phase];
+  // 立即開放：手動關閉中、或還沒到開始時間（結束時間已過就不行）
+  const canOpenNow = phase !== 'after' && (ev.closed || phase === 'before');
+  const openNow = async () => {
+    const before = Date.now() < new Date(ev.startAt).getTime();
+    const msg = before
+      ? `立即開放後所有人馬上可以抽。\n開始時間會從 ${fmtTime(ev.startAt)} 改成現在。\n此變更會公開在活動頁紀錄。確定？`
+      : '解除手動關閉，所有人馬上可以抽（開始時間不變）。\n此變更會公開在活動頁紀錄。確定？';
+    const ok = await ask(msg, [{ label: '立即開放', value: true, tone: 'primary' }]);
+    if (ok) await call('event.openNow', {}, '已開放');
+  };
 
   return (
     <>
@@ -39,8 +49,14 @@ export function AccessSection({ data, call }: SectionProps) {
               {ev.closed ? '手動關閉中' : `依活動時間開放：${fmtTime(ev.startAt)} ～ ${fmtTime(ev.endAt)}`}
             </span>
           </div>
-          <AsyncButton
-            tone={closing ? 'danger' : 'primary'}
+          <span className="toggle-card__actions">
+            {canOpenNow && (
+              <AsyncButton tone="primary" onClick={openNow}>
+                立即開放
+              </AsyncButton>
+            )}
+            <AsyncButton
+            tone={closing ? 'danger' : canOpenNow ? undefined : 'primary'}
             onClick={async () => {
               const ok = await ask(closing ? '關閉後只能看結果、不能抽獎，時間到了也不會自動開放。確定關閉？' : `${openText}確定？`, [
                 { label: closing ? '關閉活動' : '依時間開放', value: true, tone: closing ? 'danger' : 'primary' },
@@ -50,6 +66,7 @@ export function AccessSection({ data, call }: SectionProps) {
           >
             {closing ? '手動關閉活動' : '改成依時間開放'}
           </AsyncButton>
+          </span>
         </div>
       </Panel>
       <RolesPanel {...{ data, call }} />

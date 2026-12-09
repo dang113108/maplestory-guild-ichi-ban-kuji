@@ -9,6 +9,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'event.update': '修改活動資訊',
   'event.close': '手動關閉活動',
   'event.reopen': '重新開放活動',
+  'event.openNow': '立即開放活動',
   'event.setRoles': '設定參加身分組',
   'eventAdmin.save': '設定活動管理員',
   'defaultAdmin.save': '設定預設管理員',
@@ -39,7 +40,7 @@ export const ACTION_LABELS: Record<string, string> = {
 /** 系統設定 Log 篩選用的分類 */
 export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
   { key: 'draw', label: '抽獎', actions: ['draw', 'draw.variant', 'draw.choose'] },
-  { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.migrate.fix', 'event.update', 'event.close', 'event.reopen'] },
+  { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.migrate.fix', 'event.update', 'event.close', 'event.reopen', 'event.openNow'] },
   { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
   { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant'] },
   { key: 'message', label: '留言', actions: ['draw.message', 'draw.clearMessage'] },
@@ -108,6 +109,11 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
       if (a.description !== b.description) parts.push('說明已修改');
       if (a.coverUrl !== b.coverUrl) parts.push('封面已修改');
       return parts.join('、');
+    }
+    case 'event.openNow': {
+      const a = d.before || {};
+      const b = d.after || {};
+      return fmtTime(a.startAt) !== fmtTime(b.startAt) ? `開始 ${fmtTime(a.startAt)} → ${fmtTime(b.startAt)}` : '';
     }
     case 'event.setRoles': {
       const lbl = (arr: any[]) => (arr || []).map((r) => r.label).join('、') || '不限身分組';
@@ -225,6 +231,7 @@ export function logLevel(l: LogItem): LogLevel {
     case 'event.update':
     case 'event.close':
     case 'event.reopen':
+    case 'event.openNow':
     case 'eventAdmin.save':
     case 'defaultAdmin.save':
     case 'sessionAdmin.save':
