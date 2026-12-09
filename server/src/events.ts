@@ -42,7 +42,7 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
   const slice = paged ? visible.slice(pageNo * EVENT_PAGE_SIZE, pageNo * EVENT_PAGE_SIZE + EVENT_PAGE_SIZE) : visible;
 
   const mine = (
-    await ctx.db.prepare('SELECT event_id, prize_id, tier, prize_name, revealed_at FROM draws WHERE space_id = ? AND discord_id = ? ORDER BY time').bind(ctx.space.id, user.id).all<{ event_id: string; prize_id: string; tier: string; prize_name: string; revealed_at: number | null }>()
+    await ctx.db.prepare('SELECT event_id, prize_id, tier, prize_name, revealed_at, time FROM draws WHERE space_id = ? AND discord_id = ? ORDER BY time').bind(ctx.space.id, user.id).all<{ event_id: string; prize_id: string; tier: string; prize_name: string; revealed_at: number | null; time: number }>()
   ).results;
 
   const items = [];
@@ -51,7 +51,7 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
     const status = eventStatus(ev, ctx.now);
     const my = mine.filter((d) => d.event_id === ev.id);
     // 還沒開的籤不顯示抽到什麼（別的分頁抽了還沒撕封條）
-    const shown = my.filter((d) => d.revealed_at !== null);
+    const shown = my.filter((d) => d.revealed_at !== null || d.time < ctx.now - REVEAL_HOLD_MS);
     let best = null;
     if (shown.length) {
       // 抽到過的最大獎：獎品清單越前面越大；獎品已被刪掉的排最後

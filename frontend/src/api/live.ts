@@ -7,6 +7,8 @@ export interface LiveMsg {
   refetch: boolean;
   /** 這個登入被撤銷了 */
   kick?: boolean;
+  /** 請讀一次活動（伺服器會順便公開超過時間沒開的籤） */
+  poke?: boolean;
   pub?: { prizes: Prize[]; publicDraws: Draw[]; publicLog: LogPage; admins: AdminEntry[] };
 }
 
@@ -14,6 +16,8 @@ export interface LiveConn {
   close(): void;
   /** 放棄重連之後（例如網路斷太久）再試一次 */
   wake(): void;
+  /** 現在連著（推送收得到） */
+  connected(): boolean;
 }
 
 const PING_MS = 30_000;
@@ -30,7 +34,7 @@ const WAKE_GAP_NEVER = 300_000;
  * 斷線自動重連（1 秒起倍增，最多 30 秒）；連續失敗太多次就先放棄，靠原本的定時更新，wake() 可以再試。
  */
 export function connectLive(eventId: string, onMsg: (m: LiveMsg) => void): LiveConn {
-  if (!IS_APP || typeof WebSocket === 'undefined') return { close() {}, wake() {} };
+  if (!IS_APP || typeof WebSocket === 'undefined') return { close() {}, wake() {}, connected: () => false };
   let ws: WebSocket | null = null;
   let closed = false;
   let delay = 1000;
@@ -84,6 +88,7 @@ export function connectLive(eventId: string, onMsg: (m: LiveMsg) => void): LiveC
       clearInterval(ping);
       ws?.close();
     },
+    connected: () => !!ws && ws.readyState === WebSocket.OPEN,
     wake() {
       if (closed || ws) return;
       if (gaveUp && Date.now() - gaveUp < (everOpened ? WAKE_GAP : WAKE_GAP_NEVER)) return;

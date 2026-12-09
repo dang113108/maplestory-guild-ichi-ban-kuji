@@ -17,6 +17,7 @@ import { BCAST_BGS } from '../event/bcastBgs';
 
 /** 活動頁自動更新的間隔 */
 const POLL_MS = 60_000;
+const POLL_LIVE_MS = 5 * 60_000;
 
 const KujiStage = lazy(() => import('../event/stage/KujiStage'));
 
@@ -110,6 +111,14 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       if (!alive) return;
       // 登入被撤銷：問一次伺服器，確認失效就照常登出（回登入頁並顯示原因）
       if (m?.kick) return void api('me').catch(() => {});
+      // 有人抽了沒開、時間到了：讀一次（就算在背景），伺服器公開後會推給大家。剛打開還在載入就不用（載入本身就會公開）
+      if (m?.poke) {
+        if (version.current === undefined) return;
+        if (!document.hidden && !busy.current) return refresh();
+        return void api('event.get', { eventId, version: version.current }).catch((e) => {
+          if (e instanceof ApiError && ['FORBIDDEN', 'NOT_FOUND'].includes(e.code)) live.close();
+        });
+      }
       if (typeof m?.v !== 'number') return;
       // 「請重讀」不看版本號（推送可能先後顛倒）；整個活動的人同時收到，錯開 0～1.5 秒，連續收到只讀一次
       if (m.refetch || !m.pub) {
@@ -140,7 +149,11 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
           refresh();
         }
       };
-    const t = window.setInterval(refresh, POLL_MS);
+    // 定時更新：即時連線正常時只當備援，5 分鐘一次；斷線時 1 分鐘一次
+    const t = window.setInterval(() => {
+      if (live.connected() && Date.now() - last < POLL_LIVE_MS) return;
+      refresh();
+    }, POLL_MS);
     const onVis = () => {
       if (document.hidden) return;
       live.wake();
@@ -177,6 +190,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     }
     if (d.event.status !== 'open') {
       toast(`${STATUS_LABEL[d.event.status]}，目前不開放抽獎`);
+      // 畫面還是「尚未開始」但時間已經到了：重讀一次就能抽
+      if (d.event.status === 'upcoming' && Date.now() >= Date.parse(d.event.startAt)) load();
       return false;
     }
     if (!d.hasRole) {

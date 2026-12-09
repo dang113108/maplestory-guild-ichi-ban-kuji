@@ -5,14 +5,14 @@ import { handleWs } from '../src/realtime.ts';
 
 /** 假的 Durable Object namespace：記下每個房間收到的請求 */
 function fakeRooms() {
-  const calls: { room: string; url: string; body: string; upgrade: string | null; session: string }[] = [];
+  const calls: { room: string; url: string; body: string; upgrade: string | null; session: string; due: number }[] = [];
   return {
     calls,
     idFromName: (n: string) => n,
     get: (room: string) => ({
       fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
         const req = input instanceof Request ? input : new Request(String(input), init);
-        calls.push({ room, url: req.url, body: req.method === 'POST' ? await req.text() : '', upgrade: req.headers.get('Upgrade'), session: req.headers.get('X-Kuji-Session') || '' });
+        calls.push({ room, url: req.url, body: req.method === 'POST' ? await req.text() : '', upgrade: req.headers.get('Upgrade'), session: req.headers.get('X-Kuji-Session') || '', due: Number(req.headers.get('X-Reveal-Due') || 0) });
         return new Response('ok');
       },
     }),
@@ -31,6 +31,7 @@ test('即時更新', async (t) => {
     assert.equal(rooms.calls.length, 1);
     const first = JSON.parse(rooms.calls[0].body);
     assert.equal(first.pub.publicDraws.length, 0);
+    assert.ok(rooms.calls[0].due > 0, 'asks the room to check back for the unopened draw');
     assert.equal(first.pub.prizes.reduce((s: number, p: { remaining: number }) => s + p.remaining, 0), 5);
     ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
     await tick();
@@ -42,6 +43,7 @@ test('即時更新', async (t) => {
     assert.equal(msg.pub.publicDraws[0].discordId, undefined, 'no discord id in push');
     assert.ok(msg.v > 1);
     assert.equal(msg.pub.prizes.reduce((s: number, p: { remaining: number }) => s + p.remaining, 0), 5);
+    assert.equal(rooms.calls[1].due, 0, 'opened: nothing left to auto-reveal, room cancels its alarm');
   });
 
   await t.test('admin changes that affect personal state ask to refetch; reads do not notify', async () => {

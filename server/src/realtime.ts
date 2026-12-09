@@ -1,10 +1,10 @@
 /* 即時更新：WebSocket 入口（驗證後轉給活動的房間）與變更通知 */
 import type { Ctx } from './context.ts';
 import { blockedByMaintenance, currentUser } from './auth.ts';
-import { UNCHANGED, enterEvent, eventPublicData } from './events.ts';
+import { REVEAL_HOLD_MS, UNCHANGED, enterEvent, eventPublicData } from './events.ts';
 import { requireEvent } from './models.ts';
 import { rateLimit } from './ratelimit.ts';
-import { SESSION_HEADER } from './room.ts';
+import { REVEAL_DUE_HEADER, SESSION_HEADER } from './room.ts';
 
 /** 只影響公開資料（中獎牆、獎池、公開紀錄、管理員）：直接推資料，前端就地更新 */
 // 抽獎：剩餘張數即時推；中獎牆那筆等本人開籤（draw.reveal）再推
@@ -67,17 +67,25 @@ export function notifyAfter(ctx: Ctx, action: string, eventId: unknown, data?: u
   pushEvent(ctx, String(eventId || ''), refetch);
 }
 
-/** 把活動目前的公開資料推給房間（refetch = 請前端自己重新讀） */
+/** 抽到還沒開的籤，最早一張該自動公開的時間（0 = 沒有）。走 draws_held 部分索引，讀 1 列 */
+async function nextRevealDue(ctx: Ctx, eventId: string): Promise<number> {
+  const r = await ctx.db.prepare('SELECT MIN(time) AS t FROM draws WHERE event_id = ? AND revealed_at IS NULL').bind(eventId).first<{ t: number | null }>();
+  // 多等 5 秒：各機器時鐘可能差一點
+  return r?.t ? r.t + REVEAL_HOLD_MS + 5000 : 0;
+}
+
+/** 把活動目前的公開資料推給房間（refetch = 請前端自己重新讀）；順便告訴房間下一張沒開的籤什麼時候該公開 */
 export function pushEvent(ctx: Ctx, id: string, refetch: boolean) {
   const stub = id ? room(ctx, id) : null;
   if (!stub) return;
   const job = (async () => {
-    const ev = await requireEvent(ctx, id);
-    if (refetch) return void (await stub.fetch('https://room/notify', { method: 'POST', body: JSON.stringify({ v: ev.version, refetch: true }) }));
+    const [ev, due] = await Promise.all([requireEvent(ctx, id), nextRevealDue(ctx, id)]);
+    const headers = { [REVEAL_DUE_HEADER]: String(due) };
+    if (refetch) return void (await stub.fetch('https://room/notify', { method: 'POST', headers, body: JSON.stringify({ v: ev.version, refetch: true }) }));
     const pub = await eventPublicData(ctx, ev);
     let msg = JSON.stringify({ v: pub.version, refetch, pub: { prizes: pub.prizes, publicDraws: pub.publicDraws, publicLog: pub.publicLog, admins: pub.admins } });
     if (msg.length > MAX_PUSH) msg = JSON.stringify({ v: pub.version, refetch: true });
-    await stub.fetch('https://room/notify', { method: 'POST', body: msg });
+    await stub.fetch('https://room/notify', { method: 'POST', body: msg, headers });
   })().catch((e) => console.warn('notify failed:', String((e as Error)?.message || e)));
   if (ctx.waitUntil) ctx.waitUntil(job);
 }
