@@ -2,6 +2,10 @@
 import { type Ctx, type Env, type Space, loadSpace } from './context.ts';
 import { finishLogin, inMaintenance, MAINTENANCE_MSG, readCookie, SESSION_COOKIE, startLogin } from './auth.ts';
 import { handleApi } from './router.ts';
+import { handleWs } from './realtime.ts';
+
+// Durable Object 類別要從主模組匯出
+export { EventRoom } from './room.ts';
 
 /* 空間設定幾乎不會變：放在 Worker 記憶體 60 秒，不必每個請求都查資料庫 */
 const SPACE_TTL = 60_000;
@@ -74,6 +78,7 @@ export default {
     };
 
     if (u.pathname === '/api') return handleApi(ctx, req);
+    if (u.pathname === '/api/ws') return handleWs(ctx, req);
     if (u.pathname === '/auth/login' && req.method === 'GET') return startLogin(ctx, req);
     if (u.pathname === '/auth/callback' && req.method === 'GET') return finishLogin(ctx, req);
     if (u.pathname.startsWith('/api/') || u.pathname.startsWith('/auth/')) return new Response('Not found', { status: 404 });

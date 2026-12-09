@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { api, ApiError } from '../api/client';
+import { connectLive } from '../api/live';
 import type { Draw, DrawResult, EventDetail, Me, Prize } from '../types';
 import { fmtTime, prizeColor, prizeCover, prizeRanks, safeImg, STATUS_LABEL, tierMark } from '../lib/format';
 import { useUI } from '../ui/AppUI';
@@ -62,12 +63,15 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   // 只在畫面開著、自己沒在抽或開籤時更新；切回這個分頁時馬上更新一次。失敗就安靜略過，下次再試。
   const busy = useRef(false);
   busy.current = drawing || !!reveal || !!pending.current;
+  // 即時更新：別人抽完一兩秒內就推過來（Cloudflare 版才有）；定時更新留著當備援
   useEffect(() => {
     let alive = true;
     let last = Date.now();
+    let dirty = false; // 有推送但當下不能套用（分頁在背景、自己正在抽）：之後補讀一次
     const refresh = () => {
       if (document.hidden || busy.current) return;
       last = Date.now();
+      dirty = false;
       api<EventDetail | { unchanged: true; version: number }>('event.get', { eventId, version: version.current })
         .then((r) => {
           if (!alive || busy.current || 'unchanged' in r) return;
@@ -77,11 +81,31 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
         })
         .catch(() => {});
     };
+    const live = connectLive(eventId, (m) => {
+      if (!alive || typeof m?.v !== 'number' || (version.current !== undefined && m.v <= version.current)) return;
+      if (document.hidden || busy.current) {
+        dirty = true;
+        return;
+      }
+      if (m.refetch || !m.pub) return refresh();
+      const pub = m.pub;
+      version.current = m.v;
+      setD((cur) =>
+        cur
+          ? { ...cur, version: m.v, prizes: pub.prizes, admins: pub.admins, publicDraws: pub.publicDraws, publicLog: cur.publicLog.items.length > pub.publicLog.items.length ? cur.publicLog : pub.publicLog }
+          : cur,
+      );
+    });
     const t = window.setInterval(refresh, POLL_MS);
-    const onVis = () => !document.hidden && Date.now() - last > 5000 && refresh();
+    const onVis = () => {
+      if (document.hidden) return;
+      live.wake();
+      if (dirty || Date.now() - last > 5000) refresh();
+    };
     document.addEventListener('visibilitychange', onVis);
     return () => {
       alive = false;
+      live.close();
       clearInterval(t);
       document.removeEventListener('visibilitychange', onVis);
     };

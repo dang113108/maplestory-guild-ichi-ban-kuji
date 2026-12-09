@@ -102,7 +102,7 @@ function cacheKey(ctx: Ctx, eventId: string, version: number) {
  * 活動頁裡「每個人都一樣」的部分，依「活動＋版本號」快取；版本號一變，大家自然拿到新的。
  * 快取沒有時一趟 batch 讀完（同一個快照），用讀到的版本號當快取鍵。
  */
-async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicData> {
+export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicData> {
   if (ctx.cache) {
     const hit = await ctx.cache.match(cacheKey(ctx, ev.id, ev.version));
     if (hit) return (await hit.json()) as PublicData;
@@ -164,7 +164,7 @@ async function loadForUser(ctx: Ctx, user: SessionUser, eventId: unknown) {
 }
 
 /** 進入活動頁的權限檢查。這裡不主動問 Discord，除非手上的身分組不符合 */
-async function enterEvent(ctx: Ctx, user: SessionUser, eventId: unknown) {
+export async function enterEvent(ctx: Ctx, user: SessionUser, eventId: unknown) {
   const { ev, perms, mine } = await loadForUser(ctx, user, eventId);
   const status = eventStatus(ev, ctx.now);
   const hasRole = await hasEventRoleLive(ctx, user, ev);

@@ -7,6 +7,7 @@ import { noteBusy } from './log.ts';
 import { guildChoices, guildTagOf } from './models.ts';
 import { ApiError, err } from './util.ts';
 import { rateLimit } from './ratelimit.ts';
+import { notifyAfter } from './realtime.ts';
 
 type P = Record<string, unknown>;
 
@@ -120,7 +121,9 @@ export async function handleApi(ctx: Ctx, req: Request): Promise<Response> {
     // AUTH_ 開頭：前端會登出並在登入頁顯示訊息
     if (blockedByMaintenance(ctx, user.id)) throw err('AUTH_MAINTENANCE', MAINTENANCE_MSG);
     await rateLimit(ctx, 'user', user.id);
-    const data = await route(ctx, user, String(body.action || ''), p);
+    const action = String(body.action || '');
+    const data = await route(ctx, user, action, p);
+    notifyAfter(ctx, action, p.eventId);
     return json({ ok: true, data });
   } catch (e) {
     if (e instanceof ApiError) {
