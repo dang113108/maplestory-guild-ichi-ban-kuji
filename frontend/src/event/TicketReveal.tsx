@@ -143,7 +143,7 @@ export function TicketReveal({
             </div>
             <div className="reveal__text">
               <span className="reveal__tiername">{draw.tier}</span>
-              <span className="reveal__prize">{(single && got.variantNames?.length === 1 && got.variantNames[0]) || draw.prizeName}</span>
+              <span className="reveal__prize">{(single && got.variantNames?.[0]) || draw.prizeName}</span>
               <span className="reveal__time">{fmtTime(draw.time)}</span>
             </div>
           </motion.div>

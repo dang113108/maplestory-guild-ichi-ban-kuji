@@ -1,18 +1,18 @@
 import { test } from 'node:test';
 import { assert, ok } from './assert.ts';
-import { ALICE, OWNER, P_HOST, openEvent, rid, standardWorld } from './world.ts';
+import { ALICE, BOB, OWNER, P_HOST, openEvent, rid, standardWorld } from './world.ts';
 import { handleWs } from '../src/realtime.ts';
 
 /** 假的 Durable Object namespace：記下每個房間收到的請求 */
 function fakeRooms() {
-  const calls: { room: string; url: string; body: string; upgrade: string | null }[] = [];
+  const calls: { room: string; url: string; body: string; upgrade: string | null; session: string }[] = [];
   return {
     calls,
     idFromName: (n: string) => n,
     get: (room: string) => ({
       fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
         const req = input instanceof Request ? input : new Request(String(input), init);
-        calls.push({ room, url: req.url, body: req.method === 'POST' ? await req.text() : '', upgrade: req.headers.get('Upgrade') });
+        calls.push({ room, url: req.url, body: req.method === 'POST' ? await req.text() : '', upgrade: req.headers.get('Upgrade'), session: req.headers.get('X-Kuji-Session') || '' });
         return new Response('ok');
       },
     }),
@@ -53,7 +53,70 @@ test('即時更新', async (t) => {
     ok(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev }));
     await tick();
     assert.equal(rooms.calls.length, 1);
-    assert.equal(JSON.parse(rooms.calls[0].body).refetch, true);
+    const m = JSON.parse(rooms.calls[0].body);
+    assert.equal(m.refetch, true);
+    assert.equal(m.pub, undefined, 'refetch sends only the version');
+  });
+
+  await t.test('revoking a login kicks its live connections; the room learns which login a socket is', async () => {
+    const w = await standardWorld();
+    const ev = await openEvent(w, P_HOST);
+    const rooms = fakeRooms();
+    w.env.ROOMS = rooms;
+    const cookie = await w.login(P_HOST, ALICE);
+    const res = await handleWs(w.ctx(P_HOST), new Request(`https://${P_HOST}/api/ws?eventId=${ev}`, { headers: { Upgrade: 'websocket', Origin: `https://${P_HOST}`, Cookie: cookie, 'X-Kuji-Session': 'forged' } }));
+    assert.equal(res.status, 200);
+    const jti = rooms.calls[0].session;
+    assert.match(jti, /^[0-9a-f]{32}$/, 'worker sets the real login, not the forged header');
+
+    ok(await w.as(P_HOST, OWNER, 'sessions.revoke', { jti }));
+    await tick();
+    const kicks = rooms.calls.filter((c) => c.url.endsWith('/kick'));
+    assert.ok(kicks.some((k) => k.room.endsWith(':' + ev)));
+    assert.deepEqual(JSON.parse(kicks[0].body).jtis, [jti]);
+  });
+
+  await t.test('opening a draw that is not yours (or already open) does not notify', async () => {
+    const w = await standardWorld();
+    const ev = await openEvent(w, P_HOST);
+    const d = ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+    const rooms = fakeRooms();
+    w.env.ROOMS = rooms;
+    ok(await w.as(P_HOST, BOB, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
+    ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
+    ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
+    await tick();
+    assert.equal(rooms.calls.length, 1, 'only the real reveal');
+  });
+
+  await t.test('resending the same draw does not notify', async () => {
+    const w = await standardWorld();
+    const ev = await openEvent(w, P_HOST);
+    const reqId = rid();
+    ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId }));
+    await tick();
+    const rooms = fakeRooms();
+    w.env.ROOMS = rooms;
+    ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId }));
+    await tick();
+    assert.equal(rooms.calls.length, 0);
+  });
+
+  await t.test('logging out kicks once; a second logout of the same login does not', async () => {
+    const w = await standardWorld();
+    await openEvent(w, P_HOST);
+    const rooms = fakeRooms();
+    w.env.ROOMS = rooms;
+    const cookie = await w.login(P_HOST, ALICE);
+    ok(await w.raw(P_HOST, cookie, 'logout'));
+    await tick();
+    const n = rooms.calls.filter((c) => c.url.endsWith('/kick')).length;
+    assert.ok(n >= 1);
+    const { revokeJti } = await import('../src/auth.ts');
+    const jti = JSON.parse(rooms.calls.find((c) => c.url.endsWith('/kick'))!.body).jtis[0];
+    await revokeJti(w.ctx(P_HOST), jti, ALICE);
+    await tick();
+    assert.equal(rooms.calls.filter((c) => c.url.endsWith('/kick')).length, n);
   });
 
   await t.test('websocket: needs same origin, login and event access', async () => {

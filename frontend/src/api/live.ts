@@ -5,6 +5,8 @@ import type { AdminEntry, Draw, LogPage, Prize } from '../types';
 export interface LiveMsg {
   v: number;
   refetch: boolean;
+  /** 這個登入被撤銷了 */
+  kick?: boolean;
   pub?: { prizes: Prize[]; publicDraws: Draw[]; publicLog: LogPage; admins: AdminEntry[] };
 }
 
@@ -17,6 +19,11 @@ export interface LiveConn {
 const PING_MS = 30_000;
 const MAX_DELAY = 30_000;
 const MAX_FAILS = 8;
+/** 放棄後，切回分頁要隔這麼久才會再試一輪 */
+const WAKE_GAP = 60_000;
+/** 從沒連上過（多半是被拒絕：沒資格、維護中）：試這幾次就放棄，切回分頁也要隔久一點 */
+const MAX_FAILS_NEVER = 2;
+const WAKE_GAP_NEVER = 300_000;
 
 /**
  * 連上活動的即時更新（只有 Cloudflare 版後端有；GAS 版什麼都不做）。
@@ -30,6 +37,8 @@ export function connectLive(eventId: string, onMsg: (m: LiveMsg) => void): LiveC
   let fails = 0;
   let timer = 0;
   let ping = 0;
+  let gaveUp = 0;
+  let everOpened = false;
 
   const open = () => {
     if (closed) return;
@@ -38,6 +47,7 @@ export function connectLive(eventId: string, onMsg: (m: LiveMsg) => void): LiveC
     sock.onopen = () => {
       delay = 1000;
       fails = 0;
+      everOpened = true;
       ping = window.setInterval(() => sock.readyState === WebSocket.OPEN && sock.send('ping'), PING_MS);
     };
     sock.onmessage = (e) => {
@@ -48,11 +58,19 @@ export function connectLive(eventId: string, onMsg: (m: LiveMsg) => void): LiveC
         // 格式不對就略過
       }
     };
-    sock.onclose = () => {
+    sock.onclose = (e) => {
       clearInterval(ping);
       if (closed || ws !== sock) return;
+      // 登入被撤銷：不再重連
+      if (e.code === 4001) {
+        closed = true;
+        return;
+      }
       ws = null;
-      if (++fails > MAX_FAILS) return;
+      if (++fails > (everOpened ? MAX_FAILS : MAX_FAILS_NEVER)) {
+        gaveUp = Date.now();
+        return;
+      }
       timer = window.setTimeout(open, delay);
       delay = Math.min(MAX_DELAY, delay * 2);
     };
@@ -68,6 +86,8 @@ export function connectLive(eventId: string, onMsg: (m: LiveMsg) => void): LiveC
     },
     wake() {
       if (closed || ws) return;
+      if (gaveUp && Date.now() - gaveUp < (everOpened ? WAKE_GAP : WAKE_GAP_NEVER)) return;
+      gaveUp = 0;
       clearTimeout(timer);
       fails = 0;
       delay = 1000;

@@ -51,7 +51,7 @@ export function prizeCover(p: { imageUrl?: string; variants?: { imageUrl: string
  */
 export function shownPrizeName(d: { prizeName: string; variantNames?: string[] }, prize?: { variantCount?: number; variants?: unknown[] } | null): string {
   const single = prize ? (prize.variantCount ?? prize.variants?.length ?? 0) === 1 : false;
-  return (single && d.variantNames?.length === 1 && d.variantNames[0]) || d.prizeName;
+  return (single && d.variantNames?.[0]) || d.prizeName;
 }
 
 /** 字串雜湊 → 0~1，用來讓中獎牆的歪斜角度每次都一樣 */

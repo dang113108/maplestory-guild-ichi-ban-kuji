@@ -491,7 +491,7 @@ function PrizeEditor({
                     {!canUpload && <input type="url" value={draft.secretUrl} maxLength={500} placeholder="圖片網址 https://" aria-label="獎品圖網址" onChange={(e) => patch({ secretUrl: e.target.value })} />}
                     <label className="pedit__secretname">
                       <b>抽到時的名稱</b>
-                      <span className="muted small">選填。獎池顯示上面的獎品名稱，抽到後（開籤、中獎牆）改顯示這個；沒填就一樣</span>
+                      <span className="muted small">選填。抽到後顯示這個，沒填就用獎品名稱</span>
                       <input value={draft.secretName} maxLength={100} placeholder={draft.name || '和獎品名稱一樣'} onChange={(e) => patch({ secretName: e.target.value })} />
                     </label>
                   </div>

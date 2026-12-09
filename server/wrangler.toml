@@ -61,6 +61,21 @@ name = "kuji-app-test"
 placement = { mode = "smart" }
 routes = [{ pattern = "penguin-test.common-cats-tail.fyi", custom_domain = true }, { pattern = "cat-test.common-cats-tail.fyi", custom_domain = true }]
 
+# 頻率限制不會從上面繼承；測試站也開（搬家演練要和正式站一樣），計數和正式站分開
+[[env.test.ratelimits]]
+name = "RL_USER"
+namespace_id = "2001"
+simple = { limit = 60, period = 60 }
+
+[[env.test.ratelimits]]
+name = "RL_DRAW"
+namespace_id = "2002"
+simple = { limit = 3, period = 10 }
+
+[[env.test.ratelimits]]
+name = "RL_LOGIN"
+namespace_id = "2003"
+simple = { limit = 300, period = 60 }
 [env.test.assets]
 # 和正式版用同一份前端（npm run build:app），方便實際看畫面
 directory = "../frontend/dist-app"

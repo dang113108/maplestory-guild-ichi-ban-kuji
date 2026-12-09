@@ -1,6 +1,7 @@
 /* 活動管理、擁有者設定、登入憑證管理、圖片上傳票 */
 import type { Ctx, SessionUser } from './context.ts';
 import { canCreateEvents, canManageSessions, isOwner, liveRoles, requireCreator, requireOwner } from './auth.ts';
+import { kickSessions } from './realtime.ts';
 import { secretPrint, signUploadTicket } from './crypto.ts';
 import { DISCORD_API } from './discord.ts';
 import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
@@ -736,6 +737,7 @@ async function revokeMany(ctx: Ctx, user: SessionUser, jtis: string[], action: s
       .bind(ctx.now, user.id, ctx.space.id, ...ids),
     logStmt(ctx, user, '', action, { sessions: rows.map((r) => ({ jti: r.jti.slice(0, 8), discordId: r.discord_id, name: r.name })), ...extra }),
   ]);
+  kickSessions(ctx, ids);
 }
 
 export async function revokeSessionById(ctx: Ctx, user: SessionUser, jtiIn: unknown) {

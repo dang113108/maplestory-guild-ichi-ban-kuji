@@ -124,11 +124,11 @@ export async function handleApi(ctx: Ctx, req: Request): Promise<Response> {
     await rateLimit(ctx, 'user', user.id);
     const action = String(body.action || '');
     const data = await route(ctx, user, action, p);
-    notifyAfter(ctx, action, p.eventId);
+    notifyAfter(ctx, action, p.eventId, data);
     return json({ ok: true, data });
   } catch (e) {
     if (e instanceof ApiError) {
-      if (e.code === 'BUSY') await noteBusy(ctx, e.reason || 'other');
+      if (e.code === 'BUSY' && e.reason !== 'user-limit' && e.reason !== 'cooldown') await noteBusy(ctx, e.reason || 'other');
       return json({ ok: false, code: e.code, reason: e.reason, error: e.message });
     }
     const msg = String((e as Error)?.message || e);

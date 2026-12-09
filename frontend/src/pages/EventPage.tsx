@@ -66,6 +66,11 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   // 同一個瀏覽器開了好幾個分頁：自己抽完、挑完款式就通知其他分頁重新讀（抽數、我的籤）
   const tabs = useRef<BroadcastChannel | null>(null);
   const tellTabs = useCallback(() => tabs.current?.postMessage('mine'), []);
+  /** 抽完、開完籤後：期間錯過的推送補讀一次 */
+  const catchUp = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!drawing && !reveal) catchUp.current();
+  }, [drawing, reveal]);
   // 即時更新：別人抽完一兩秒內就推過來（Cloudflare 版才有）；定時更新留著當備援
   useEffect(() => {
     let alive = true;
@@ -82,15 +87,41 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
           // 變更紀錄已經按「載入更多」看了比較多筆時，保留目前看的，不要跳回第一頁
           setD((cur) => (cur && cur.publicLog.items.length > g.publicLog.items.length ? { ...g, publicLog: cur.publicLog } : g));
         })
-        .catch(() => {});
+        .catch((e) => {
+          // 沒資格看了（身分組被拿掉、活動限定改了、活動被刪）：不用再收推送
+          if (e instanceof ApiError && ['FORBIDDEN', 'NOT_FOUND'].includes(e.code)) live.close();
+        });
     };
-    const live = connectLive(eventId, (m) => {
-      if (!alive || typeof m?.v !== 'number' || (version.current !== undefined && m.v <= version.current)) return;
+    /** 強制整份重讀；現在不方便（背景、正在抽）就記著，之後補 */
+    const refetch = () => {
+      if (!alive) return;
       if (document.hidden || busy.current) {
         dirty = true;
         return;
       }
-      if (m.refetch || !m.pub) return refresh();
+      version.current = undefined;
+      refresh();
+    };
+    catchUp.current = () => {
+      if (dirty) refetch();
+    };
+    let refetchTimer = 0;
+    const live = connectLive(eventId, (m) => {
+      if (!alive) return;
+      // 登入被撤銷：問一次伺服器，確認失效就照常登出（回登入頁並顯示原因）
+      if (m?.kick) return void api('me').catch(() => {});
+      if (typeof m?.v !== 'number') return;
+      // 「請重讀」不看版本號（推送可能先後顛倒）；整個活動的人同時收到，錯開 0～1.5 秒，連續收到只讀一次
+      if (m.refetch || !m.pub) {
+        if (!refetchTimer) refetchTimer = window.setTimeout(() => ((refetchTimer = 0), refetch()), Math.random() * 1500);
+        return;
+      }
+      // 資料：版本號沒變新就略過
+      if (version.current !== undefined && m.v <= version.current) return;
+      if (document.hidden || busy.current) {
+        dirty = true;
+        return;
+      }
       const pub = m.pub;
       version.current = m.v;
       setD((cur) =>
@@ -119,6 +150,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     document.addEventListener('visibilitychange', onVis);
     return () => {
       alive = false;
+      catchUp.current = () => {};
+      clearTimeout(refetchTimer);
       live.close();
       ch?.close();
       tabs.current = null;
@@ -183,12 +216,17 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
 
   // 開籤後才上中獎牆：撕開封條時通知伺服器（失敗再試一次；真的沒送到，伺服器 3 分鐘後也會自動公開）
   const opened = useRef(new Set<string>());
+  /** 送出中的開籤通知（開完籤要等它送到再重讀，不然中獎牆會少這張） */
+  const revealing = useRef(new Map<string, Promise<unknown>>());
   const openDraw = useCallback(
     (x: Draw) => {
       if (!x.held || !x.id || opened.current.has(x.id)) return;
       opened.current.add(x.id);
       const send = () => api('draw.reveal', { eventId, drawId: x.id }).then(tellTabs);
-      send().catch(() => window.setTimeout(() => send().catch(() => {}), 3000));
+      const job = send()
+        .catch(() => new Promise((ok) => window.setTimeout(ok, 3000)).then(send))
+        .catch(() => {});
+      revealing.current.set(x.id, job);
     },
     [eventId, tellTabs],
   );
@@ -218,13 +256,21 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     if (!r || !d) return;
     setFresh(r.draw.time);
     const drawsLeft = r.drawsLeft ?? 0;
-    setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}), ...(r.draw.guild ? { guild: r.draw.guild } : {}), ...(r.draw.imageUrl ? { imageUrl: r.draw.imageUrl, imageUrls: r.draw.imageUrls, variantNames: r.draw.variantNames } : {}) }, ...d.publicDraws] });
+    const byTime = (a: { time: string }, b: { time: string }) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0);
+    const mine = [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)].sort(byTime);
+    setD({ ...d, myDraw: mine[0], myDraws: mine, drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}), ...(r.draw.guild ? { guild: r.draw.guild } : {}), ...(r.draw.imageUrl ? { imageUrl: r.draw.imageUrl, imageUrls: r.draw.imageUrls, variantNames: r.draw.variantNames } : {}) }, ...d.publicDraws.filter((x) => !(x.time === r.draw.time && x.name === r.draw.name))].sort(byTime) });
     // 再抽一張：留在籤箱（確保籤箱在畫面內）；否則捲到中獎牆看結果
     setTimeout(() => document.querySelector(again ? '.event-stage' : '.board')?.scrollIntoView({ behavior: 'smooth', block: again ? 'center' : 'start' }), 120);
-    api<EventDetail>('event.get', { eventId })
-      .then((g) => setD((cur) => (cur ? { ...cur, version: g.version, publicLog: g.publicLog, publicDraws: g.publicDraws } : accept(g))))
+    // 開籤通知送到後整份重讀（開籤期間別人抽、管理員改設定也一起補上）
+    Promise.resolve(r.draw.id ? revealing.current.get(r.draw.id) : undefined)
+      .then(() => api<EventDetail>('event.get', { eventId }))
+      .then((g) => {
+        if (pending.current) return;
+        const n = accept(g);
+        setD((cur) => (cur && cur.publicLog.items.length > n.publicLog.items.length ? { ...n, publicLog: cur.publicLog } : n));
+      })
       .catch(() => {});
-  }, [d, eventId]);
+  }, [d, eventId, accept]);
 
   if (!d) return <Loading />;
 
@@ -406,6 +452,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       <AnimatePresence>
         {reveal && (
           <TicketReveal
+            key={reveal.draw.id || reveal.draw.time}
             draw={reveal.draw}
             imageUrl={reveal.imageUrl}
             tierIndex={reveal.prizes.findIndex((p) => p.id === reveal.draw.prizeId)}

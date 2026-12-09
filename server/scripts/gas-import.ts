@@ -18,6 +18,8 @@
  *   活動建立者存在 GAS 指令碼屬性，不在試算表裡：搬完到擁有者頁面重新加
  */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readXlsx, type SheetRows } from './xlsx.ts';
 import { PUBLIC_LOG_ACTIONS } from '../src/log.ts';
 
@@ -55,7 +57,7 @@ if (guildTag && !(spaceConfig.guildTags || []).some((g) => g.key === guildTag)) 
 
 /* ---------- 讀試算表 ---------- */
 // 欄位定義以 GAS 的 backend/core/Constants.js 為準（照位置讀，和 GAS 一樣）
-const constants = readFileSync(new URL('../../backend/core/Constants.js', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), 'utf8');
+const constants = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../backend/core/Constants.js'), 'utf8');
 const gasHeaders = Object.fromEntries(
   [...constants.matchAll(/name:\s*'([^']+)',\s*headers:\s*\[([^\]]*)\]/g)].map((m) => [m[1], [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1])]),
 );
@@ -72,7 +74,7 @@ const B = (v: unknown) => (v === true || /^(true|1)$/i.test(S(v)) ? 1 : 0);
 const N = (v: unknown, d = 0) => (S(v) === '' || !Number.isFinite(Number(v)) ? d : Math.floor(Number(v)));
 /** 試算表日期（Excel 序號，試算表時區）→ UTC 毫秒 */
 const T = (v: unknown, required = true): number | null => {
-  if (typeof v === 'number') return Math.round((v - 25569) * 86400000 - tz * 3600000);
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.round((v - 25569) * 86400000 - tz * 3600000) : die('時間格不是數字');
   const s = S(v);
   if (!s) return required ? die('缺少必填的時間') : null;
   const ms = Date.parse(s);
@@ -82,7 +84,9 @@ const json = (v: unknown, fallback: string) => {
   const s = S(v).trim();
   if (!s) return fallback;
   try {
-    return JSON.stringify(JSON.parse(s));
+    const v = JSON.parse(s);
+    // null 和型別不對（陣列／物件）都當沒填
+    return v === null || typeof v !== 'object' || Array.isArray(v) !== fallback.startsWith('[') ? fallback : JSON.stringify(v);
   } catch {
     return die(`不是合法的 JSON：${s.slice(0, 80)}`);
   }
@@ -96,6 +100,8 @@ if (all) {
     .map((e) => S(e.id));
 }
 /* ---------- 時區核對：活動建立紀錄裡的 ISO 時間 vs 試算表的日期 ---------- */
+// 每個活動的建立紀錄都比一次；建立後改過時間的會對不上，所以要「全部一致」才自動修正
+const diffs: number[] = [];
 for (const l of logs) {
   if (S(l.action) !== 'event.create') continue;
   const ev = events.find((e) => S(e.id) === S(l.eventId));
@@ -106,15 +112,15 @@ for (const l of logs) {
     continue;
   }
   if (!ev || !d.startAt || typeof ev.startAt !== 'number') continue;
-  const diffH = (T(ev.startAt)! - Date.parse(d.startAt)) / 3600000;
-  if (Math.abs(diffH) > 0.01) {
-    // 建立後可能改過時間：只在剛好差整數小時時修正
-    if (Number.isInteger(Math.round(diffH * 100) / 100)) {
-      console.warn(`⚠ 時區看起來不是 UTC+${tz}，自動改成 UTC+${tz + diffH}`);
-      tz += diffH;
-    }
+  diffs.push(Math.round(((T(ev.startAt)! - Date.parse(d.startAt)) / 3600000) * 100) / 100);
+}
+if (diffs.some((x) => x !== 0)) {
+  if (diffs.every((x) => x === diffs[0]) && Number.isInteger(diffs[0])) {
+    console.warn(`⚠ 時區看起來不是 UTC+${tz}，自動改成 UTC+${tz + diffs[0]}`);
+    tz += diffs[0];
+  } else if (!diffs.includes(0)) {
+    die(`時區核對對不上（差 ${diffs.join('、')} 小時），請用 --tz 指定`);
   }
-  break;
 }
 
 /* ---------- 產生 SQL ---------- */
@@ -144,7 +150,7 @@ for (const eventId of eventIds) {
     `\n-- 活動：${S(ev.name).replace(/\n/g, ' ')}`,
     `INSERT INTO events (id, space_id, seq, name, description, cover_url, start_at, end_at, closed, allowed_roles, show_to_all, draws_per_user, extra_draws, theme, created_by, created_at, version) VALUES (` +
       [q(eventId), q(spaceId), `(SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE space_id = ${q(spaceId)})`, q(S(ev.name)), q(S(ev.description)), q(S(ev.coverUrl)), startAt, endAt, B(ev.closed),
-        q(JSON.stringify(roles)), B(ev.showToAll), Math.max(1, N(ev.drawsPerUser, 1)), q(json(ev.extraDraws, '{}')), q(theme), q(S(ev.createdBy)), T(ev.createdAt) ?? startAt, 1].join(', ') +
+        q(JSON.stringify(roles)), B(ev.showToAll), Math.max(0, N(ev.drawsPerUser, 1)), q(json(ev.extraDraws, '{}')), q(theme), q(S(ev.createdBy)), T(ev.createdAt) ?? startAt, 1].join(', ') +
       ');',
   );
 
@@ -214,12 +220,12 @@ if (all) {
   out.push('\n-- 預設管理員、登入管理員');
   for (const a of sheet('DefaultAdmins')) {
     out.push(
-      `INSERT INTO space_admins (space_id, kind, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (${[q(spaceId), q('default'), q(S(a.discordId)), q(S(a.name)), B(a.canPrize), B(a.canAccess), q(S(a.addedBy)), T(a.addedAt, false) ?? 0].join(', ')});`,
+      `INSERT INTO space_admins (space_id, kind, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (${[q(spaceId), q('default'), q(S(a.discordId)), q(S(a.name)), B(a.canPrize), B(a.canAccess), q(S(a.addedBy)), T(a.addedAt, false) ?? 0].join(', ')}) ON CONFLICT (space_id, kind, discord_id) DO NOTHING;`,
     );
   }
   for (const a of sheet('SessionAdmins')) {
     out.push(
-      `INSERT INTO space_admins (space_id, kind, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (${[q(spaceId), q('session'), q(S(a.discordId)), q(S(a.name)), 0, 0, q(S(a.addedBy)), T(a.addedAt, false) ?? 0].join(', ')});`,
+      `INSERT INTO space_admins (space_id, kind, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (${[q(spaceId), q('session'), q(S(a.discordId)), q(S(a.name)), 0, 0, q(S(a.addedBy)), T(a.addedAt, false) ?? 0].join(', ')}) ON CONFLICT (space_id, kind, discord_id) DO NOTHING;`,
     );
   }
   out.push('\n-- 全站操作紀錄（不屬於任何活動的）');

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { Draw, Prize } from '../types';
-import { prizeColor, prizeCover, prizeRanks, RANK_CLASS, safeImg, tierMark } from '../lib/format';
+import { prizeColor, prizeCover, prizeRanks, RANK_CLASS, safeImg, shownPrizeName, tierMark } from '../lib/format';
 import { fitName, wrapMsg } from '../lib/bcastText';
 import { findPanel, type Panel } from '../lib/bcastPanel';
 import { BcastLine } from './BcastLine';
@@ -87,6 +87,7 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
 
   const m = items[i % items.length];
   const idx = prizes.findIndex((p) => p.tier === m.tier && p.name === m.prizeName);
+  const shown = shownPrizeName(m, idx >= 0 ? prizes[idx] : null);
   const rank = idx >= 0 ? RANK_CLASS[prizeRanks(prizes)[idx]] : '';
   const img = bgNow;
   const got = img ? infos[img] : undefined;
@@ -116,7 +117,7 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
   const nameRow = (
     <span className="bcast__who">
       {!prizeSlot && (
-        <span className="bcast__tier" style={{ backgroundColor: prizeColor(prizes, idx) }} title={`${m.tier} ${m.prizeName}`}>
+        <span className="bcast__tier" style={{ backgroundColor: prizeColor(prizes, idx) }} title={`${m.tier} ${shown}`}>
           {tierMark(m.tier)}
         </span>
       )}
@@ -163,9 +164,9 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
               >
                 {prizeImg ? (
                   <>
-                    <img src={prizeImg} alt={m.prizeName} referrerPolicy="no-referrer" />
+                    <img src={prizeImg} alt={shown} referrerPolicy="no-referrer" />
                     {/* 賞別像印章一樣押在獎品右下角，半透明不擋住獎品 */}
-                    <i className={`bcast__stamp ${tierMark(m.tier).length > 1 ? 'is-long' : ''}`} style={{ color: prizeColor(prizes, idx) }} title={`${m.tier} ${m.prizeName}`}>
+                    <i className={`bcast__stamp ${tierMark(m.tier).length > 1 ? 'is-long' : ''}`} style={{ color: prizeColor(prizes, idx) }} title={`${m.tier} ${shown}`}>
                       {tierMark(m.tier)}
                     </i>
                   </>

@@ -32,6 +32,7 @@ function unzip(buf: Buffer): Map<string, Buffer> {
     const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const raw = buf.subarray(start, start + csize);
+    if (method !== 0 && method !== 8) throw new Error(`zip 壓縮方式 ${method} 不支援（${name}）`);
     out.set(name, method === 8 ? inflateRawSync(raw) : Buffer.from(raw));
     p += 46 + nameLen + extraLen + commentLen;
   }
@@ -70,7 +71,10 @@ export function readXlsx(path: string, headers: Record<string, string[]> = {}): 
   const rels = new Map([...str('xl/_rels/workbook.xml.rels').matchAll(/<Relationship\s[^>]*?Id="([^"]+)"[^>]*?Target="([^"]+)"/g)].map((m) => [m[1], m[2]]));
   const relsAlt = new Map([...str('xl/_rels/workbook.xml.rels').matchAll(/<Relationship\s[^>]*?Target="([^"]+)"[^>]*?Id="([^"]+)"/g)].map((m) => [m[2], m[1]]));
   const out: Record<string, SheetRows> = {};
-  for (const m of str('xl/workbook.xml').matchAll(/<sheet\s[^>]*?name="([^"]+)"[^>]*?r:id="([^"]+)"/g)) {
+  // 屬性順序不固定：整個 <sheet …> 抓出來再各自找 name、r:id
+  for (const tag of str('xl/workbook.xml').match(/<sheet\s[^>]*>/g) || []) {
+    const m = [tag, /\sname="([^"]+)"/.exec(tag)?.[1] ?? '', /\sr:id="([^"]+)"/.exec(tag)?.[1] ?? ''];
+    if (!m[1] || !m[2]) continue;
     const target = rels.get(m[2]) || relsAlt.get(m[2]);
     if (!target) continue;
     const file = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
@@ -88,7 +92,7 @@ export function readXlsx(path: string, headers: Record<string, string[]> = {}): 
         else if (t === 'inlineStr') val = texts(body);
         else if (t === 'str' || t === 'e') val = v === undefined ? '' : decode(v);
         else if (t === 'b') val = v === '1';
-        else val = v === undefined ? '' : Number(v);
+        else val = v === undefined || !Number.isFinite(Number(v)) ? (v ?? '') : Number(v);
         cells[ref ? colIndex(ref) : cells.length] = val;
       }
       grid.push(cells);

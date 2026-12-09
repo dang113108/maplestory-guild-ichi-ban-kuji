@@ -42,7 +42,7 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
   const slice = paged ? visible.slice(pageNo * EVENT_PAGE_SIZE, pageNo * EVENT_PAGE_SIZE + EVENT_PAGE_SIZE) : visible;
 
   const mine = (
-    await ctx.db.prepare('SELECT event_id, prize_id, tier, prize_name FROM draws WHERE space_id = ? AND discord_id = ? ORDER BY time').bind(ctx.space.id, user.id).all<{ event_id: string; prize_id: string; tier: string; prize_name: string }>()
+    await ctx.db.prepare('SELECT event_id, prize_id, tier, prize_name, revealed_at FROM draws WHERE space_id = ? AND discord_id = ? ORDER BY time').bind(ctx.space.id, user.id).all<{ event_id: string; prize_id: string; tier: string; prize_name: string; revealed_at: number | null }>()
   ).results;
 
   const items = [];
@@ -50,8 +50,10 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
     const ev = x.ev;
     const status = eventStatus(ev, ctx.now);
     const my = mine.filter((d) => d.event_id === ev.id);
+    // 還沒開的籤不顯示抽到什麼（別的分頁抽了還沒撕封條）
+    const shown = my.filter((d) => d.revealed_at !== null);
     let best = null;
-    if (my.length) {
+    if (shown.length) {
       // 抽到過的最大獎：獎品清單越前面越大；獎品已被刪掉的排最後
       // 1 獎、2 獎、SP 賞（和 2 獎同級，排在 2 獎後面）、其他
       const ps = (await ctx.db.prepare('SELECT id, sp FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(ev.id).all<{ id: string; sp: number }>()).results;
@@ -59,7 +61,7 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
       let k = 0;
       for (const p of ps) order.set(p.id, p.sp ? 1.5 : k++);
       const rank = (d: { prize_id: string }) => order.get(d.prize_id) ?? 1e9;
-      best = my.reduce((b, d) => (rank(d) < rank(b) ? d : b));
+      best = shown.reduce((b, d) => (rank(d) < rank(b) ? d : b));
     }
     items.push({
       id: ev.id,
@@ -216,12 +218,16 @@ export async function enterEvent(ctx: Ctx, user: SessionUser, eventId: unknown) 
 
 export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, knownVersion?: unknown) {
   const entered = await enterEvent(ctx, user, eventId);
-  const { perms, status, hasRole, mine } = entered;
-  let ev = entered.ev;
-  // 有人抽了沒開籤、超過時間：現在公開，並推給開著活動頁的人
-  if (entered.heldExpired && (await revealExpired(ctx, ev.id)) > 0) {
-    ev = { ...ev, version: ev.version + 1 };
-    pushEvent(ctx, ev.id, false);
+  const { perms, status, hasRole } = entered;
+  let { ev, mine } = entered;
+  // 有人抽了沒開籤、超過時間：現在公開，並推給開著活動頁的人。
+  // 版本號重讀（同時有別人公開或抽獎時，手上的版本號可能已經舊了）
+  if (entered.heldExpired) {
+    const cut = ctx.now - REVEAL_HOLD_MS;
+    if ((await revealExpired(ctx, ev.id)) > 0) pushEvent(ctx, ev.id, false);
+    const v = await ctx.db.prepare('SELECT version FROM events WHERE id = ?').bind(ev.id).first<{ version: number }>();
+    ev = { ...ev, version: v?.version ?? ev.version };
+    mine = mine.map((d) => (d.revealed_at === null && d.time < cut ? { ...d, revealed_at: ctx.now } : d));
   }
   const pollMs = status === 'open' || status === 'upcoming' ? POLL_OPEN_MS : POLL_IDLE_MS;
   if (knownVersion !== undefined && knownVersion !== null && Number(knownVersion) === ev.version) {
@@ -278,8 +284,13 @@ function drawResult(row: DrawRow, ev: EventRow, prizeRows: unknown[], variantRow
 async function replayResult(ctx: Ctx, rowIn: DrawRow, ev: EventRow) {
   const row = await settleRandom(ctx, rowIn);
   const [pr, vr, cnt] = await ctx.db.batch([prizeSummaryStmt(ctx, ev.id), variantDrawsStmt(ctx, ev.id), ctx.db.prepare(COUNT_MINE).bind(ev.id, row.discord_id)]);
-  return drawResult(row, ev, pr.results, vr.results, (cnt.results[0] as { n: number }).n);
+  const res = drawResult(row, ev, pr.results, vr.results, (cnt.results[0] as { n: number }).n);
+  if (row === rowIn) UNCHANGED.add(res);
+  return res;
 }
+
+/** 這次操作其實什麼都沒改（例如重送）：不用通知開著活動頁的人 */
+export const UNCHANGED = new WeakSet<object>();
 
 /** 剛抽到、款式還沒定，而且獎項不是「自己挑」→ 隨機給。失敗就先留著（之後會自動隨機給） */
 async function settleRandom(ctx: Ctx, row: DrawRow): Promise<DrawRow> {

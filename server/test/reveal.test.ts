@@ -63,5 +63,24 @@ test('開籤後才公開', async (t) => {
     assert.ok(after.publicDraws.some((d: { time: string }) => d.time === c.draw.time));
     assert.equal(total(after.prizes), 1);
   });
+
+  await t.test('event list does not show what an unopened draw was', async () => {
+    const e2 = await openEvent(w, P_HOST);
+    ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: e2, reqId: rid() }));
+    const item = (ok(await w.as(P_HOST, BOB, 'events.list', {})) as { id: string; myDraw: unknown; myDrawCount: number }[]).find((x) => x.id === e2)!;
+    assert.equal(item.myDraw, null);
+    assert.equal(item.myDrawCount, 1);
+  });
+
+  await t.test('auto-reveal: returns the current version and marks my own draw opened', async () => {
+    const e3 = await openEvent(w, P_HOST);
+    ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: e3, reqId: rid() }));
+    w.advance(3 * MIN + 1000);
+    const g = ok(await w.as(P_HOST, BOB, 'event.get', { eventId: e3 }));
+    assert.equal(g.myDraw.held, undefined);
+    assert.equal(g.publicDraws.length, 1);
+    // 已經是最新版本：再問一次是「沒變」
+    assert.equal(ok(await w.as(P_HOST, BOB, 'event.get', { eventId: e3, version: g.version })).unchanged, true);
+  });
 });
 
