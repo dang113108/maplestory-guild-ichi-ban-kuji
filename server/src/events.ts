@@ -489,7 +489,13 @@ export async function resolvePending(ctx: Ctx, eventId: string, drawId: string, 
       });
       const need: Record<string, number> = {};
       for (const v of picked) need[v.id] = (need[v.id] || 0) + 1;
-      if (picked.some((v) => need[v.id] > v.remaining)) throw err('BAD_REQUEST', '有款式已經被挑完了，請重新挑');
+      const out = [...new Set(picked.filter((v) => need[v.id] > v.remaining))];
+      if (out.length) {
+        // 講出是哪一款（沒名字就用第幾款），前端會重讀款式清單
+        const label = (v: (typeof variants)[number]) => `「${v.name || `第 ${variants.indexOf(v) + 1} 款`}」`;
+        const gone = out.filter((v) => v.remaining <= 0);
+        throw err('VARIANT_GONE', gone.length === out.length ? `${out.map(label).join('、')}已經被挑完了，請重新挑` : `${out.map(label).join('、')}剩下的數量不夠，請重新挑`);
+      }
     }
     const after = variants.map((v) => ({ ...v }));
     for (const v of picked) after.find((x) => x.id === v.id)!.remaining -= 1;

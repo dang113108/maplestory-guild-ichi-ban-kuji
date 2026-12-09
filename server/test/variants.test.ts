@@ -242,7 +242,12 @@ test('自己挑：兩人同時挑最後一個同款，只有一人拿到', async
   ]);
   assert.equal([ra, rb].filter((r) => r.ok).length, 1, 'exactly one gets it');
   const lost = [ra, rb].find((r) => !r.ok)!;
-  assert.equal(lost.code, 'BAD_REQUEST');
+  assert.equal(lost.code, 'VARIANT_GONE');
+  assert.match(lost.error!, /第 1 款」已經被挑完/);
+  // 重讀後清單仍列出那款，數量 0（前端顯示「已挑完」）
+  const loser = lost === ra ? ALICE : BOB;
+  const mine = ok(await w.as(P_HOST, loser, 'event.get', { eventId: ev })).myDraws[0];
+  assert.equal(mine.choices.find((c: { id: string }) => c.id === only).remaining, 0);
   const d = await admin(w, ev);
   assert.equal(d.prizes[0].variants.find((x: { id: string }) => x.id === only).remaining, 0);
   await checkInvariant(w, ev);

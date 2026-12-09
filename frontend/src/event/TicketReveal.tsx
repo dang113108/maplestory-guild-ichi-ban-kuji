@@ -27,6 +27,7 @@ export function TicketReveal({
   onMessage,
   onChoose,
   onPeeled,
+  onRefreshChoices,
 }: {
   draw: Draw;
   imageUrl?: string;
@@ -47,6 +48,8 @@ export function TicketReveal({
   onChoose?: (variantIds: string[] | 'random') => Promise<Draw>;
   /** 封條撕開了（看到結果）：通知伺服器公開這張籤 */
   onPeeled?: () => void;
+  /** 挑款式時被別人挑走：重讀這張籤可挑的款式 */
+  onRefreshChoices?: () => Promise<Draw['choices']>;
 }) {
   // 挑完款式後換成新的籤（有圖）
   const [got, setGot] = useState<Draw>(draw);
@@ -209,7 +212,12 @@ export function TicketReveal({
         )}
         {peeled && got.variantPending && onChoose && (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }}>
-            <VariantChooser choices={got.choices || []} count={got.chooseCount || 1} distinct={!!got.chooseDistinct} onChoose={async (id) => setGot(await onChoose(id))} />
+            <VariantChooser choices={got.choices || []} count={got.chooseCount || 1} distinct={!!got.chooseDistinct} onChoose={async (id) => setGot(await onChoose(id))}
+              onRefresh={async () => {
+                const c = await onRefreshChoices?.();
+                if (c) setGot((g) => ({ ...g, choices: c }));
+              }}
+            />
           </motion.div>
         )}
 

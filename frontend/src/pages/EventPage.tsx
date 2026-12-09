@@ -478,6 +478,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             single={(reveal.prizes.find((p) => p.id === reveal.draw.prizeId)?.variantCount ?? 0) <= 1}
             onChoose={(ids) => chooseVariant(reveal.draw.id || '', ids)}
             onPeeled={() => openDraw(reveal.draw)}
+            onRefreshChoices={async () => myDrawsOf(await api<EventDetail>('event.get', { eventId })).find((x) => x.id === reveal.draw.id)?.choices}
             sealImage={safeImg(theme.seal)}
             onClose={() => finishReveal(false)}
             drawsLeft={reveal.drawsLeft ?? 0}

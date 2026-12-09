@@ -288,7 +288,8 @@ export type SerializedDraw = ReturnType<typeof serializeDraw> & {
 export function attachChoices(draw: SerializedDraw, prize: PrizeRow | undefined | null): SerializedDraw {
   if (!prize) return draw;
   const vs = parseVariants(prize.variants);
-  draw.choices = vs.filter((v) => v.remaining > 0).map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: v.remaining, name: v.name || '' }));
+  // 被挑完的也列出來，前端顯示成「已挑完」（不然使用者不知道那款怎麼不見了）
+  draw.choices = vs.map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: Math.max(0, v.remaining), name: v.name || '' }));
   draw.chooseCount = perDraw(prize);
   draw.chooseDistinct = isDistinct(prize, vs);
   return draw;

@@ -2820,3 +2820,13 @@
   width: 100%;
   margin-bottom: 12px;
 }
+
+/* 被挑完的款式：變灰 */
+.vchoose__list button.is-out img {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.vchoose__list button.is-out small {
+  color: var(--vermilion);
+  font-weight: 700;
+}
