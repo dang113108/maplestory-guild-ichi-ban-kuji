@@ -1,8 +1,9 @@
 import { startLogin } from '../api/client';
 import { CONFIG } from '../config';
-import { SPACE } from '../space';
+import { IS_APP, SPACE } from '../space';
 
 export function LoginPage({ message }: { message?: string }) {
+  const notice = IS_APP ? CONFIG.MAINTENANCE_APP : CONFIG.MAINTENANCE;
   return (
     <section className="login">
       <div className="login__poster paper">
@@ -15,7 +16,7 @@ export function LoginPage({ message }: { message?: string }) {
         <button className="btn btn--discord btn--big" onClick={() => startLogin(false)}>
           使用 Discord 登入
         </button>
-        {(message || CONFIG.MAINTENANCE) && <p className="login__msg">{message || CONFIG.MAINTENANCE}</p>}
+        {(message || notice) && <p className="login__msg">{message || notice}</p>}
         <div className="login__stub" aria-hidden="true">
           <span>No.</span>
           <span className="login__stub-num">0001</span>
