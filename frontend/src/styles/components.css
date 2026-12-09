@@ -1447,3 +1447,7 @@ a.pcard:hover .pcard__cta {
 .list-filter__item:disabled {
   cursor: progress;
 }
+/* 第一次進場播完後，切篩選／換頁不再重播 */
+.poster-grid.is-entered .pcard {
+  animation: none;
+}

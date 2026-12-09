@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { EventSummary, Me } from '../types';
 import { fmtDate, safeImg, STATUS_LABEL } from '../lib/format';
@@ -31,14 +31,41 @@ export function EventListPage({ me }: { me: Me }) {
   const [filter, setFilter] = useState<Filter>(() => (sessionStorage.getItem('kuji_list_filter') as Filter) || 'all');
   const [data, setData] = useState<EventPage | null>(null);
   const [busy, setBusy] = useState(false);
+  // 抓過的頁先留著：切篩選／換頁直接顯示，背景再更新（不用等伺服器）
+  const cache = useRef(new Map<string, EventPage>());
+  const want = useRef('');
+  // 卡片進場動畫只在第一次載入播，切篩選不重播
+  const [entered, setEntered] = useState(false);
 
   useEffect(() => {
-    setBusy(true);
-    api<EventPage>('events.list', { page, ...(filter !== 'all' ? { filter } : {}) })
-      .then(setData)
-      .catch(showError)
-      .finally(() => setBusy(false));
+    const key = `${filter}:${page}`;
+    want.current = key;
+    const load = (f: Filter, p: number) => api<EventPage>('events.list', { page: p, ...(f !== 'all' ? { filter: f } : {}) });
+    const hit = cache.current.get(key);
+    if (hit) setData(hit);
+    setBusy(!hit);
+    load(filter, page)
+      .then((d) => {
+        cache.current.set(key, d);
+        if (want.current !== key) return;
+        setData(d);
+        // 第一次載入後，其他篩選的第一頁先抓好
+        if (cache.current.size === 1 && d.counts)
+          for (const f of FILTERS)
+            if (f.key !== filter && (f.key === 'all' || d.counts[f.key] > 0))
+              load(f.key, 0)
+                .then((x) => cache.current.set(`${f.key}:0`, x))
+                .catch(() => {});
+      })
+      .catch((e) => want.current === key && showError(e))
+      .finally(() => want.current === key && setBusy(false));
   }, [page, filter, showError]);
+
+  useEffect(() => {
+    if (!data || entered) return;
+    const t = setTimeout(() => setEntered(true), 1500);
+    return () => clearTimeout(t);
+  }, [data, entered]);
 
   if (!data) return <Loading />;
   const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
@@ -66,8 +93,8 @@ export function EventListPage({ me }: { me: Me }) {
               type="button"
               className={`list-filter__item ${f.key === filter ? 'is-on' : ''}`}
               aria-pressed={f.key === filter}
-              disabled={busy}
               onClick={() => {
+                setEntered(true);
                 setFilter(f.key);
                 setPage(0);
                 sessionStorage.setItem('kuji_list_filter', f.key);
@@ -83,7 +110,7 @@ export function EventListPage({ me }: { me: Me }) {
       {!data.items.length ? (
         <p className="empty">{filter === 'all' ? '目前沒有可參加的活動' : `沒有${FILTERS.find((f) => f.key === filter)!.label}的活動`}</p>
       ) : (
-        <div className={`poster-grid ${busy ? 'is-busy' : ''}`}>
+        <div className={`poster-grid ${busy ? 'is-busy' : ''} ${entered ? 'is-entered' : ''}`}>
           {data.items.map((ev, i) => (
             <EventPoster key={ev.id} ev={ev} i={i} />
           ))}
