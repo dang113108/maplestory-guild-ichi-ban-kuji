@@ -3,7 +3,7 @@ import { ContactShadows } from '@react-three/drei';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BOX, KujiSim, MAX_SIM, TICKET } from './physics';
-import { makeStageTextures, type StageTextures } from './textures';
+import { makeStageTextures, stageMark, type StageTextures } from './textures';
 import { PAINT } from '../../space';
 import { safeImg } from '../../lib/format';
 import type { Theme, ThemeKey } from '../../theme/spec';
@@ -52,8 +52,11 @@ function disposeTextures(t: StageTextures) {
 }
 
 
+const mark = stageMark;
+
 export default function KujiStage({ count, title, onPick, onArrived, theme, hint, onTextureFail }: KujiStageProps) {
   const [tex, setTex] = useState<StageTextures | null>(null);
+  useEffect(() => mark('stageMount'), []);
   // 貼好圖的籤箱真的畫出第一個畫面了（材質好了之後，上傳到顯示卡可能還要一段時間）
   const [shown, setShown] = useState(false);
   // 目前在用的材質（不靠 render 更新）：換圖時釋放舊的、卸載時釋放這份
@@ -76,10 +79,12 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
   useEffect(() => {
     // 換圖時保留舊的籤箱，新的好了再換（後台外觀預覽打字時才不會一直閃）
     let alive = true;
+    mark('texStart');
     makeStageTextures(title, { boxNet, ticket: ticketUrl })
       // 自訂圖出任何錯都退回預設籤箱，不要一直停在「準備中」
       .catch(() => makeStageTextures(title, {}).then((t) => ({ ...t, failed: [boxNet && 'boxNet', ticketUrl && 'ticket'].filter(Boolean) as StageTextures['failed'] })))
       .then((t) => {
+        mark('texDone' + (t.failed.length ? ' failed=' + t.failed.join(',') : ''));
         if (!alive) return disposeTextures(t);
         // 換圖（後台預覽打字時）：舊的材質從顯示卡釋放
         const old = texRef.current;
@@ -148,7 +153,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
           c.invalidate?.();
         }}
       >
-        <Canvas frameloop="demand" dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
+        <Canvas onCreated={() => mark('canvas')} frameloop="demand" dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
           <Scene count={count} tex={tex} control={control} onPick={onPick} onArrived={onArrived} onShown={() => setShown(true)} />
         </Canvas>
         {/* 字型、自訂圖還在載：先告訴大家在準備，不要留一片空白 */}
@@ -197,6 +202,7 @@ function Scene({
   const { camera, size, clock, invalidate } = useThree();
   // 沒東西在動就不畫（省電、手機不發燙）；外面的操作透過 control.invalidate 叫醒
   useEffect(() => {
+    mark('sceneMount');
     control.current.invalidate = invalidate;
     // 閒置提示每 7 秒晃一下（分頁看得到時叫醒一次）；晃 5 次還沒人碰就不再晃
     let n = 0;
@@ -221,7 +227,10 @@ function Scene({
   useEffect(() => {
     let id = 0;
     const run = () => {
-      if (sim.settleSome(12)) setSettled(true);
+      if (sim.settleSome(12)) {
+        mark('settled');
+        setSettled(true);
+      }
       else id = window.setTimeout(run, 0);
     };
     id = window.setTimeout(run, 0);
@@ -231,9 +240,11 @@ function Scene({
   useEffect(() => {
     if (!tex || !settled) return;
     let done = false;
+    mark('ready');
     const fire = () => {
       if (done) return;
       done = true;
+      mark('shown');
       onShown();
     };
     invalidate();

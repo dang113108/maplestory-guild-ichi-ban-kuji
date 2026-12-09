@@ -283,6 +283,12 @@ function toTexture(src: HTMLCanvasElement | HTMLImageElement) {
 /** 自訂圖最多等這麼久，載不完就用預設圖（不讓籤箱一直停在「準備中」） */
 const IMAGE_TIMEOUT_MS = 8000;
 
+/** 籤箱各階段的時間點（排查用，只記在 window 上） */
+export function stageMark(k: string) {
+  const w = window as unknown as { __kujiStage?: Record<string, string> };
+  (w.__kujiStage ||= {})[k] = `${Math.round(performance.now())}${document.hidden ? ' hidden' : ''}`;
+}
+
 /** 載入自訂圖：必須允許跨網域（CORS），否則 WebGL 不能使用 */
 function loadImage(url: string, timeoutMs = 0): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -290,12 +296,15 @@ function loadImage(url: string, timeoutMs = 0): Promise<HTMLImageElement> {
     const t = timeoutMs ? window.setTimeout(() => reject(new Error('load timeout')), timeoutMs) : 0;
     img.crossOrigin = 'anonymous';
     img.referrerPolicy = 'no-referrer';
+    const tag = url.split('/').pop()?.slice(0, 12) || 'img';
     img.onload = () => {
       clearTimeout(t);
+      stageMark('load:' + tag);
       resolve(img);
     };
     img.onerror = () => {
       clearTimeout(t);
+      stageMark('error:' + tag);
       reject(new Error('load failed'));
     };
     img.src = url;
@@ -400,6 +409,7 @@ export async function makeStageTextures(title: string, theme: Theme = {}): Promi
     if (netImg) failed.push('boxNet');
     netSrc = drawDefaultNet(title);
   }
+  stageMark('netReady');
   const net = toTexture(netSrc);
   const ticket = toTexture(ticketImg || drawDefaultTicket());
   return { faces: sliceNet(net), ticket, failed };
