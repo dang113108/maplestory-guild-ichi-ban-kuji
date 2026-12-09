@@ -136,7 +136,7 @@ type PublicData = {
 
 function cacheKey(ctx: Ctx, eventId: string, version: number) {
   // 合成的 GET 網址當快取鍵；只在這個 Worker 內使用，不會真的對外請求
-  return new Request(`https://${ctx.space.host}/__cache/ev3/${eventId}/v${version}`);
+  return new Request(`https://${ctx.space.host}/__cache/ev4/${eventId}/v${version}`);
 }
 
 /**
