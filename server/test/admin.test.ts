@@ -101,6 +101,36 @@ test('活動管理權限', async (t) => {
     const u = pub.find((l: { action: string }) => l.action === 'event.update');
     assert.equal(JSON.parse(u.detail).after.name, '新名稱');
   });
+  await t.test('public log of a hidden prize keeps per-variant counts but no image urls', async () => {
+    const vs = [{ imageUrl: 'https://img.test/secret-a.png', remaining: 2, name: '秘密A' }, { imageUrl: 'https://img.test/secret-b.png', remaining: 1 }];
+    const a = ok(await w.as(P_HOST, OWNER, 'prize.save', { eventId: ev, tier: 'Z', name: '神秘', hidden: true, variants: vs }));
+    const pz = a.prizes.find((p: { name: string }) => p.name === '神秘');
+    ok(await w.as(P_HOST, OWNER, 'prize.save', { eventId: ev, prizeId: pz.id, tier: 'Z', name: '神秘', hidden: true, variants: [{ ...vs[0], id: pz.variants[0].id, remaining: 3 }, { ...vs[1], id: pz.variants[1].id }] }));
+    const items = ok(await w.as(P_HOST, ALICE, 'event.publicLog', { eventId: ev })).items as { action: string; detail: string }[];
+    const mine = items.filter((l) => /^prize\.(create|update)$/.test(l.action) && l.detail.includes('神秘'));
+    assert.equal(mine.length, 2);
+    for (const l of mine) assert.ok(!/secret|秘密A|img\.test/.test(l.detail), l.detail);
+    assert.deepEqual(JSON.parse(mine.find((l) => l.action === 'prize.update')!.detail).after.variants, [{ remaining: 3 }, { remaining: 1 }]);
+    // 後台的完整紀錄照舊
+    const full = ok(await w.as(P_HOST, OWNER, 'logs.list', { eventId: ev })).items as { action: string; detail: string }[];
+    assert.ok(full.some((l) => l.action === 'prize.create' && l.detail.includes('secret-a.png')));
+  });
+  await t.test('deleting an unopened draw of a hidden prize does not reveal which variant it was', async () => {
+    const e2 = await openEvent(w, P_HOST, []);
+    ok(await w.as(P_HOST, OWNER, 'prize.save', { eventId: e2, tier: 'Y', name: '暗盒', hidden: true, variants: [{ imageUrl: 'https://img.test/hid-1.png', remaining: 1, name: '暗款' }] }));
+    const d = ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: e2, reqId: rid() }));
+    ok(await w.as(P_HOST, OWNER, 'draw.delete', { eventId: e2, drawId: d.draw.id, restock: true, reason: '測試' }));
+    const items = ok(await w.as(P_HOST, BOB, 'event.publicLog', { eventId: e2 })).items as { action: string; detail: string }[];
+    const del = items.find((l) => l.action === 'draw.delete')!;
+    assert.ok(del, 'logged publicly');
+    assert.ok(!/hid-1|暗款|variantId/.test(del.detail), del.detail);
+    assert.equal(JSON.parse(del.detail).draw.prizeName, '暗盒', 'text the log line needs is still there');
+  });
+  await t.test('public detail drops teaser images and variant names at any depth', async () => {
+    const { sanitizePublicDetail } = await import('../src/log.ts');
+    const out = JSON.parse(sanitizePublicDetail(JSON.stringify({ name: '獎', after: { variants: [{ imageUrl: 'https://a', teaserUrl: 'https://t', name: '款名', remaining: 2 }] } })));
+    assert.deepEqual(out, { name: '獎', after: { variants: [{ remaining: 2 }] } });
+  });
 });
 
 test('紀錄', async (t) => {

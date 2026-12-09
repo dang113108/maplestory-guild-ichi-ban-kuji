@@ -65,7 +65,10 @@ export async function readLogs(ctx: Ctx, where: string, params: unknown[], offse
   return mapLogs(await ctx.db.batch(logStmts(ctx, where, params, offset)), offset);
 }
 
-/** 公開前移除 detail 裡的 ID 類欄位 */
+/**
+ * 公開前移除 detail 裡的 ID 類欄位，以及圖片網址、抽到哪一款
+ * （不公開的獎品抽到前不能看到款式，例如還沒開就被刪掉的籤；公開紀錄只顯示文字和每款數量，用不到這些）
+ */
 export function sanitizePublicDetail(json: string): string {
   let d: unknown;
   try {
@@ -73,13 +76,15 @@ export function sanitizePublicDetail(json: string): string {
   } catch {
     return '{}';
   }
-  const strip = (o: unknown): unknown => {
-    if (Array.isArray(o)) return o.map(strip);
+  const strip = (o: unknown, inVariants = false): unknown => {
+    if (Array.isArray(o)) return o.map((x) => strip(x, inVariants));
     if (o && typeof o === 'object') {
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(o)) {
         if (/^(discordId|actorId|target|drawId|prizeId|jti|eventId|id)$/.test(k)) continue;
-        out[k] = strip(v);
+        if (/^(imageUrl|imageUrls|teaserUrl|variantId|variantIds|variantNames)$/.test(k)) continue;
+        if (inVariants && k === 'name') continue;
+        out[k] = strip(v, k === 'variants');
       }
       return out;
     }

@@ -93,9 +93,15 @@ test('款式數量：開籤後才扣（不然看得出沒開的籤抽到哪一�
   const d = ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
   assert.equal(ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev })).prizes[0].remaining, 3, 'prize count drops right away');
   assert.deepEqual(await counts(), [2, 2], 'variant counts wait');
-  ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
-  assert.equal((await counts()).reduce((a, b) => a + b, 0), 3);
+  // 別人抽獎拿到的獎池也一樣（抽獎、重送的回應）
+  const b = ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+  const sum = (vs: { remaining: number }[]) => vs.reduce((s, v) => s + v.remaining, 0);
+  assert.equal(sum(b.prizes[0].variants), 4, "bob's draw result does not deduct unopened draws (alice's or his own)");
   // 管理員一直看到真實數量
   const adm = ok(await w.as(P_HOST, OWNER, 'event.adminData', { eventId: ev }));
-  assert.equal(adm.prizes[0].variants.reduce((s: number, v: { remaining: number }) => s + v.remaining, 0), 3);
+  assert.equal(sum(adm.prizes[0].variants), 2);
+  ok(await w.as(P_HOST, BOB, 'draw.reveal', { eventId: ev, drawId: b.draw.id }));
+  assert.equal((await counts()).reduce((x, y) => x + y, 0), 3, 'only the opened one is deducted');
+  ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
+  assert.equal((await counts()).reduce((x, y) => x + y, 0), 2);
 });

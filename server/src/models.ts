@@ -196,7 +196,8 @@ export function prizeSummaryStmt(ctx: Ctx, eventId: string): D1PreparedStatement
 
 /** 各款式已抽出幾個（只讀有款式的紀錄） */
 export function variantDrawsStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
-  return ctx.db.prepare("SELECT variant_id FROM draws WHERE event_id = ? AND variant_id NOT IN ('', '?')").bind(eventId);
+  // revealed_at：還沒開的籤，公開的款式數量先不扣（mapPrizes 的 held）
+  return ctx.db.prepare("SELECT variant_id, revealed_at FROM draws WHERE event_id = ? AND variant_id NOT IN ('', '?')").bind(eventId);
 }
 
 export function countVariants(rows: unknown[]): Record<string, number> {
