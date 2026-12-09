@@ -1,7 +1,7 @@
 /* API 動作分派。身分一律由 cookie 驗證，不相信前端傳來的身分或權限 */
 import type { Ctx, SessionUser } from './context.ts';
 import * as A from './admin.ts';
-import { blockedByMaintenance, canCreateEvents, canManageSessions, currentUser, isOwner, liveRoles, logout, MAINTENANCE_MSG, requireCreator } from './auth.ts';
+import { blockedByMaintenance, canManageSessions, createAccess, currentUser, isOwner, liveRoles, logout, MAINTENANCE_MSG, requireCreator } from './auth.ts';
 import * as E from './events.ts';
 import { noteBusy } from './log.ts';
 import { guildChoices, guildTagOf } from './models.ts';
@@ -66,7 +66,11 @@ export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): 
         user: { id: user.id, name: user.name, avatar: user.avatar },
         isOwner: isOwner(ctx, user),
         canManageSessions: await canManageSessions(ctx, user),
-        canCreateEvents: await canCreateEvents(ctx, user),
+        ...(await (async () => {
+          const a = await createAccess(ctx, user);
+          // createOnce：只有別人給的一次；canGrantCreate：活動建立者，可以給別人一次
+          return { canCreateEvents: !!a, createOnce: a === 'once', canGrantCreate: a === 'full' };
+        })()),
         uploadEnabled: A.uploadConfigured(ctx),
       };
     }
@@ -112,6 +116,8 @@ export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): 
     case 'defaultAdmin.save': return A.saveDefaultAdmin(ctx, user, p);
     case 'sessionAdmin.save': return A.saveSessionAdmin(ctx, user, p.discordId, p.enabled === true);
     case 'eventCreator.save': return A.saveEventCreator(ctx, user, p.discordId, p.enabled === true);
+    case 'createGrants.list': return A.getCreateGrants(ctx, user);
+    case 'createGrant.save': return A.saveCreateGrant(ctx, user, p.discordId, p.enabled === true);
   }
   throw err('BAD_REQUEST', '未知的動作');
 }

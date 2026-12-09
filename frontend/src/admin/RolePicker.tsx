@@ -3,6 +3,8 @@ import type { GuildRole, Role } from '../types';
 import { api } from '../api/client';
 import { Field } from './kit';
 import { useUI } from '../ui/AppUI';
+// 只有一次建立權限的人不能動全站記住的身分組清單
+import { currentMe } from '../lib/session';
 
 /** 身分組清單：有 Bot 時直接勾選；沒有時勾選用過的身分組，或手動輸入 ID（用過的會被記住） */
 export function RolePicker({
@@ -89,7 +91,7 @@ export function RolePicker({
                     <small>{r.id}</small>
                   </span>
                 </label>
-                {!on && saved.some((s) => s.id === r.id) && (
+                {!on && saved.some((s) => s.id === r.id) && !(currentMe()?.createOnce && !eventId) && (
                   <button type="button" className="role-saved__x" aria-label={`從清單移除 ${r.label}`} title="從清單移除（不影響已設定的活動）" onClick={() => forget(r)}>
                     ×
                   </button>

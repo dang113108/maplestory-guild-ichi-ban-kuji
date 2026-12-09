@@ -24,6 +24,11 @@ export function Masthead({ me, onLogout, onPickGuild }: { me: Me | null; onLogou
                 登入管理
               </a>
             )}
+            {me.canGrantCreate && (
+              <a href="#/grants" className="navlink">
+                建立權限
+              </a>
+            )}
             {me.isOwner && (
               <a href="#/settings" className="navlink">
                 系統設定

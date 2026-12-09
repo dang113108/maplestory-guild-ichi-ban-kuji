@@ -41,8 +41,8 @@ export function EventListPage({ me }: { me: Me }) {
       <header className="page-head">
         <h1 className="page-title">活動一覽</h1>
         {me.canCreateEvents && (
-          <a href="#/new" className="btn btn--primary">
-            建立活動
+          <a href="#/new" className="btn btn--primary" title={me.createOnce ? '你有一次建立活動的權限，建立後就用掉' : undefined}>
+            {me.createOnce ? '建立活動（限一次）' : '建立活動'}
           </a>
         )}
       </header>

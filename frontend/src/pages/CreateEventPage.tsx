@@ -8,6 +8,7 @@ import { EventFields, type EventForm } from '../admin/EventFields';
 import { RolePicker } from '../admin/RolePicker';
 import { VisibilityCheck } from '../admin/sections/Access';
 import { fromLocalInput, toLocalInput } from '../lib/format';
+import { currentMe } from '../lib/session';
 
 type Form = EventForm & { roles: Role[]; showToAll: boolean; openNow: boolean };
 /** 預設：現在開始，下個月同一時間結束（1/31 → 2/28 這種取當月最後一天） */
@@ -45,9 +46,15 @@ export function CreateEventPage() {
 
   const submit = () =>
     run(async () => {
-      const r = await api<{ eventId: string }>('event.create', { ...draft, startAt: fromLocalInput(draft.startAt), endAt: fromLocalInput(draft.endAt) });
+      const r = await api<{ eventId: string }>('event.create', { ...draft, startAt: fromLocalInput(draft.startAt), endAt: fromLocalInput(draft.endAt) }).catch((e) => {
+        // 一次權限已經被用掉／收回：更新登入者資料，再顯示錯誤
+        if (e?.code === 'FORBIDDEN' && currentMe()?.createOnce) window.dispatchEvent(new Event('kuji:reload-me'));
+        throw e;
+      });
       clearDirty();
       toast('已建立活動');
+      // 一次建立權限用掉了：更新登入者資料（建立按鈕消失）
+      if (currentMe()?.createOnce) window.dispatchEvent(new Event('kuji:reload-me'));
       location.hash = `#/event/${r.eventId}/manage/prizes`;
     });
 

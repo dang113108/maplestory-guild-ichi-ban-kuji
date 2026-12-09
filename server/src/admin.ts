@@ -1,6 +1,8 @@
 /* 活動管理、擁有者設定、登入憑證管理、圖片上傳票 */
 import type { Ctx, SessionUser } from './context.ts';
-import { ACTIVE_ADMIN, canCreateEvents, canManageSessions, isOwner, liveRoles, requireCreator, requireOwner } from './auth.ts';
+import {
+  ACTIVE_ADMIN, canCreateEvents, canManageSessions, createAccess, hasCreateGrant, isOwner, liveRoles, requireCreator, requireFullCreator, requireOwner,
+} from './auth.ts';
 import { secretPrint, signUploadTicket } from './crypto.ts';
 import { DISCORD_API } from './discord.ts';
 import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
@@ -707,28 +709,36 @@ export async function saveDefaultAdmin(ctx: Ctx, user: SessionUser, p: P) {
 }
 
 export async function createEvent(ctx: Ctx, user: SessionUser, p: P) {
-  await requireCreator(ctx, user);
+  const access = await requireCreator(ctx, user);
   await liveRoles(ctx, user, 'admin');
   const f = validateEventFields(p);
   const roles = await cleanRoles(ctx, p.roles);
   const showToAll = p.showToAll === true;
   const openNow = p.openNow === true;
   const id = uuid();
-  const owner = isOwner(ctx, user);
+  const once = access === 'once';
+  const grant = once
+    ? await ctx.db.prepare('SELECT granted_by FROM create_grants WHERE space_id = ? AND discord_id = ?').bind(ctx.space.id, user.id).first<{ granted_by: string }>()
+    : null;
   const defaults = (await spaceAdmins(ctx, 'default')).filter((d) => d.discord_id !== user.id);
   const copied: Record<string, unknown>[] = [];
+  // 一次性權限：建立和「用掉權限」在同一個 batch；同時按兩次只有一個會成功（其他句子都要活動真的建立了才寫）
+  const grantCond = once ? ' WHERE EXISTS (SELECT 1 FROM create_grants WHERE space_id = ?2 AND discord_id = ?11)' : '';
+  const made = 'EXISTS (SELECT 1 FROM events WHERE id = ?)';
   const stmts: D1PreparedStatement[] = [
     ctx.db
       .prepare(
         `INSERT INTO events (id, space_id, seq, name, description, cover_url, start_at, end_at, closed, allowed_roles, show_to_all, created_by, created_at)
-         VALUES (?1, ?2, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE space_id = ?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+         SELECT ?1, ?2, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE space_id = ?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12${grantCond}`,
       )
       // 預設「手動關閉」，建立時勾選才直接依活動時間開放
       .bind(id, ctx.space.id, f.name, f.description, f.coverUrl, f.startAt, f.endAt, openNow ? 0 : 1, JSON.stringify(roles), showToAll ? 1 : 0, user.id, ctx.now),
     ...rememberRolesStmts(ctx, roles),
   ];
   const addAdmin = (discordId: string, name: string, cp: boolean, ca: boolean) =>
-    ctx.db.prepare('INSERT INTO event_admins (event_id, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, discordId, name, cp ? 1 : 0, ca ? 1 : 0, user.id, ctx.now);
+    ctx.db
+      .prepare(`INSERT INTO event_admins (event_id, discord_id, name, can_prize, can_access, added_by, added_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${made}`)
+      .bind(id, discordId, name, cp ? 1 : 0, ca ? 1 : 0, user.id, ctx.now, id);
   // 建立者（含擁有者）自動成為這個活動的完整管理員
   stmts.push(addAdmin(user.id, user.name, true, true));
   copied.push({ discordId: user.id, canPrize: true, canAccess: true, creator: true });
@@ -737,12 +747,59 @@ export async function createEvent(ctx: Ctx, user: SessionUser, p: P) {
     copied.push({ discordId: d.discord_id, canPrize: !!d.can_prize, canAccess: !!d.can_access });
   }
   stmts.push(
-    logStmt(ctx, user, id, 'event.create', {
+    logStmtIf(ctx, user, id, 'event.create', {
       name: f.name, startAt: iso(f.startAt), endAt: iso(f.endAt), coverUrl: f.coverUrl, defaultAdmins: copied, roles, showToAll, openNow,
-    }),
+      ...(once ? { viaGrant: { grantedBy: grant?.granted_by || '' } } : {}),
+    }, made, [id]),
   );
-  await ctx.db.batch(stmts);
+  if (once) stmts.push(ctx.db.prepare(`DELETE FROM create_grants WHERE space_id = ? AND discord_id = ? AND ${made}`).bind(ctx.space.id, user.id, id));
+  const out = await ctx.db.batch(stmts);
+  if (!out[0].meta.changes) throw err('FORBIDDEN', '你的建立次數已經用掉了，需要的話請活動建立者再給你一次');
   return { eventId: id };
+}
+
+/* ---------------- 一次性建立權限（活動建立者給別人） ---------------- */
+
+export async function getCreateGrants(ctx: Ctx, user: SessionUser) {
+  await requireFullCreator(ctx, user);
+  const rows = await ctx.db
+    .prepare(
+      `SELECT g.discord_id, COALESCE(u.name, g.name) AS name, g.granted_by, COALESCE(b.name, '') AS by_name, g.granted_at FROM create_grants g
+       LEFT JOIN users u ON u.space_id = g.space_id AND u.discord_id = g.discord_id
+       LEFT JOIN users b ON b.space_id = g.space_id AND b.discord_id = g.granted_by
+       WHERE g.space_id = ? ORDER BY g.granted_at DESC`,
+    )
+    .bind(ctx.space.id)
+    .all<{ discord_id: string; name: string; granted_by: string; by_name: string; granted_at: number }>();
+  const full = new Set([ctx.space.ownerId, ...(await spaceAdmins(ctx, 'creator')).map((r) => r.discord_id)]);
+  return {
+    grants: rows.results.map((r) => ({ discordId: r.discord_id, name: r.name, grantedBy: r.granted_by, grantedByName: r.by_name, grantedAt: iso(r.granted_at) })),
+    // 本來就能建立活動的人不用給
+    users: (await listUsers(ctx)).filter((u) => !full.has(u.discordId)),
+  };
+}
+
+export async function saveCreateGrant(ctx: Ctx, user: SessionUser, discordId: unknown, enabled: boolean) {
+  await requireFullCreator(ctx, user);
+  const target = String(discordId || '').trim();
+  if (!DISCORD_ID_RE.test(target)) throw err('BAD_REQUEST', 'Discord user ID 格式不正確');
+  await liveRoles(ctx, user, 'admin');
+  const targetName = await userName(ctx, target);
+  if (enabled) {
+    if (await canCreateEvents(ctx, { id: target })) throw err('BAD_REQUEST', '對方本來就是活動建立者，不需要給次數');
+    if (await hasCreateGrant(ctx, target)) throw err('BAD_REQUEST', '對方已經有一次建立權限了，用掉之後才能再給');
+    await ctx.db.batch([
+      ctx.db.prepare('INSERT OR IGNORE INTO create_grants (space_id, discord_id, name, granted_by, granted_at) VALUES (?, ?, ?, ?, ?)').bind(ctx.space.id, target, targetName, user.id, ctx.now),
+      logStmt(ctx, user, '', 'createGrant.save', { target, targetName, enabled: true }),
+    ]);
+  } else {
+    if (!(await hasCreateGrant(ctx, target))) throw err('NOT_FOUND', '對方的建立權限已經用掉或被收回了');
+    await ctx.db.batch([
+      ctx.db.prepare('DELETE FROM create_grants WHERE space_id = ? AND discord_id = ?').bind(ctx.space.id, target),
+      logStmt(ctx, user, '', 'createGrant.save', { target, targetName, enabled: false }),
+    ]);
+  }
+  return getCreateGrants(ctx, user);
 }
 
 /* ---------------- 登入憑證管理 ---------------- */
@@ -829,7 +886,7 @@ export async function uploadTicket(ctx: Ctx, user: SessionUser, eventId: string,
   if (!UPLOAD_KINDS.includes(String(kind))) throw err('BAD_REQUEST', '不支援的圖片種類');
   let ev: EventRow | null = null;
   if (eventId) ev = (await requirePerm(ctx, user, eventId, 'prize')).ev;
-  else if (!(await canCreateEvents(ctx, user))) throw err('FORBIDDEN', '只有能建立活動的人可以上傳');
+  else if (!(await createAccess(ctx, user))) throw err('FORBIDDEN', '只有能建立活動的人可以上傳');
   if (!uploadConfigured(ctx)) throw err('NOT_SETUP', '圖片上傳尚未設定');
   // 每人 10 分鐘 30 張（同一個 Worker 執行個體內的粗略限制；正式限流靠 Cloudflare 規則）
   const key = ctx.space.id + ':' + user.id;

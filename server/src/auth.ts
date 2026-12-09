@@ -285,12 +285,31 @@ export async function canManageSessions(ctx: Ctx, user: { id: string }) {
   return isOwner(ctx, user) || spaceRole(ctx, 'session', user.id);
 }
 
+/** 活動建立者（含擁有者）：可以一直建立活動，也可以給別人「一次」建立權 */
 export async function canCreateEvents(ctx: Ctx, user: { id: string }) {
   return isOwner(ctx, user) || spaceRole(ctx, 'creator', user.id);
 }
 
+export async function hasCreateGrant(ctx: Ctx, discordId: string) {
+  return !!(await ctx.db.prepare('SELECT 1 AS x FROM create_grants WHERE space_id = ? AND discord_id = ?').bind(ctx.space.id, discordId).first());
+}
+
+/** 能不能建立活動：full＝活動建立者／擁有者，once＝別人給的一次，null＝不能 */
+export async function createAccess(ctx: Ctx, user: { id: string }): Promise<'full' | 'once' | null> {
+  if (await canCreateEvents(ctx, user)) return 'full';
+  return (await hasCreateGrant(ctx, user.id)) ? 'once' : null;
+}
+
+/** 建立活動流程用（包含只有一次權限的人）；回傳是哪一種 */
 export async function requireCreator(ctx: Ctx, user: { id: string }) {
-  if (!(await canCreateEvents(ctx, user))) throw err('FORBIDDEN', '你沒有建立活動的權限');
+  const a = await createAccess(ctx, user);
+  if (!a) throw err('FORBIDDEN', '你沒有建立活動的權限');
+  return a;
+}
+
+/** 只限活動建立者／擁有者（一次權限的人不算） */
+export async function requireFullCreator(ctx: Ctx, user: { id: string }) {
+  if (!(await canCreateEvents(ctx, user))) throw err('FORBIDDEN', '只有活動建立者可以執行');
 }
 
 export function requireOwner(ctx: Ctx, user: { id: string }) {

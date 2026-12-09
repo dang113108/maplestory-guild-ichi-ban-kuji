@@ -13,6 +13,10 @@ export interface Me {
   isOwner: boolean;
   canManageSessions: boolean;
   canCreateEvents: boolean;
+  /** 只有活動建立者給的「一次」建立權限（建立完就沒了） */
+  createOnce?: boolean;
+  /** 活動建立者／擁有者：可以給別人一次建立權限 */
+  canGrantCreate?: boolean;
   /** 後端已設定 Cloudflare 圖片上傳 */
   uploadEnabled?: boolean;
   /** 公會標示（聯盟空間、有公會身分組才有） */
@@ -247,6 +251,12 @@ export interface ExtraDraw {
   extra: number;
   used: number;
   quota: number;
+}
+
+/** 一次建立權限：還沒用掉的名單＋可以給的成員（已是活動建立者的不列） */
+export interface CreateGrants {
+  grants: { discordId: string; name: string; grantedBy: string; grantedByName: string; grantedAt: string }[];
+  users: UserRef[];
 }
 
 export interface OwnerData {

@@ -14,6 +14,7 @@ import { EventPage } from './pages/EventPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { CreateEventPage } from './pages/CreateEventPage';
 import { SessionsPage } from './pages/SessionsPage';
+import { GrantsPage } from './pages/GrantsPage';
 import { Colophon } from './ui/Colophon';
 // 管理介面只有管理員會用到，分開載入
 const ManagePage = lazy(() => import('./admin/ManagePage').then((m) => ({ default: m.ManagePage })));
@@ -43,6 +44,9 @@ function Shell() {
         })
         .catch((e) => !cancelled && !/^AUTH_/.test(e.code) && setBoot({ kind: 'login', message: e.message }));
 
+    // 權限變了（例如用掉一次建立權限）：重新拿一次 me，「建立活動」按鈕跟著消失
+    window.addEventListener('kuji:reload-me', loadMe);
+
     handleOAuthCallback().then((r) => {
       if (cancelled || r.kind === 'redirecting') return;
       if (r.kind === 'error') return setBoot({ kind: 'login', message: r.message });
@@ -51,6 +55,7 @@ function Shell() {
     });
     return () => {
       cancelled = true;
+      window.removeEventListener('kuji:reload-me', loadMe);
     };
   }, []);
 
@@ -137,6 +142,7 @@ function Routes({ me, route }: { me: Me; route: string }) {
   if (settings && me.isOwner) return <SettingsPage me={me} tab={settings[1] || 'defaults'} />;
   if (route === '#/new' && me.canCreateEvents) return <CreateEventPage />;
   if (route === '#/sessions' && me.canManageSessions) return <SessionsPage me={me} />;
+  if (route === '#/grants' && me.canGrantCreate) return <GrantsPage />;
   return <EventListPage me={me} />;
 }
 
