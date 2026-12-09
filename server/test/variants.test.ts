@@ -231,3 +231,19 @@ test('款式：寫入前被別人改過 → 重讀再試，不會重複扣', asy
   assert.equal(d.prizes[0].remaining, 5);
   assert.equal((await w.q("SELECT 1 FROM audit_log WHERE action = 'draw.variant'")).length, 1);
 });
+test('自己挑：兩人同時挑最後一個同款，只有一人拿到', async () => {
+  const { w, ev, prize } = await setup({ choose: true, variants: [v('a', 1), v('b', 3)] });
+  const a = ok(await draw(w, ev, ALICE));
+  const b = ok(await draw(w, ev, BOB));
+  const only = prize.variants.find((x: { remaining: number }) => x.remaining === 1).id;
+  const [ra, rb] = await Promise.all([
+    w.as(P_HOST, ALICE, 'draw.chooseVariant', { eventId: ev, drawId: a.draw.id, variantIds: [only] }),
+    w.as(P_HOST, BOB, 'draw.chooseVariant', { eventId: ev, drawId: b.draw.id, variantIds: [only] }),
+  ]);
+  assert.equal([ra, rb].filter((r) => r.ok).length, 1, 'exactly one gets it');
+  const lost = [ra, rb].find((r) => !r.ok)!;
+  assert.equal(lost.code, 'BAD_REQUEST');
+  const d = await admin(w, ev);
+  assert.equal(d.prizes[0].variants.find((x: { id: string }) => x.id === only).remaining, 0);
+  await checkInvariant(w, ev);
+});

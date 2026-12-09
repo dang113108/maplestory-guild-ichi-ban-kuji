@@ -212,13 +212,15 @@ export function countVariants(rows: unknown[]): Record<string, number> {
  */
 export function mapPrizes(rows: unknown[], variantRows: unknown[] = [], full = false) {
   const byVariant = countVariants(variantRows);
+  // 還沒開的籤抽到的款式：一般成員看到的款式數量先不扣（開籤後才扣），免得看出那張抽到哪一款
+  const held = full ? {} : countVariants((variantRows as { revealed_at?: number | null }[]).filter((r) => r.revealed_at === null));
   return (rows as PrizeSumRow[]).map((p) => {
     const vs = parseVariants(p.variants);
     const hidden = !!p.hidden && vs.length > 0;
     const teaser = hidden && !!p.teaser;
     const view = (v: (typeof vs)[number]) => {
       const o: { id: string; imageUrl: string; remaining: number; total: number; teaserUrl?: string; name?: string } = {
-        id: v.id, imageUrl: v.imageUrl, remaining: v.remaining, total: v.remaining + (byVariant[v.id] || 0),
+        id: v.id, imageUrl: v.imageUrl, remaining: v.remaining + (held[v.id] || 0), total: v.remaining + (byVariant[v.id] || 0),
       };
       if (v.teaserUrl) o.teaserUrl = v.teaserUrl;
       if (v.name) o.name = v.name;

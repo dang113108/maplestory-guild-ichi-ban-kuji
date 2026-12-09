@@ -84,3 +84,18 @@ test('開籤後才公開', async (t) => {
   });
 });
 
+
+test('款式數量：開籤後才扣（不然看得出沒開的籤抽到哪一款）', async () => {
+  const w = await standardWorld();
+  const ev = await openEvent(w, P_HOST, []);
+  ok(await w.as(P_HOST, OWNER, 'prize.save', { eventId: ev, tier: 'A', name: 'A賞', variants: [{ imageUrl: 'https://img.test/a.png', remaining: 2 }, { imageUrl: 'https://img.test/b.png', remaining: 2 }] }));
+  const counts = async () => (ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev })).prizes[0].variants as { remaining: number }[]).map((v) => v.remaining);
+  const d = ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+  assert.equal(ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev })).prizes[0].remaining, 3, 'prize count drops right away');
+  assert.deepEqual(await counts(), [2, 2], 'variant counts wait');
+  ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
+  assert.equal((await counts()).reduce((a, b) => a + b, 0), 3);
+  // 管理員一直看到真實數量
+  const adm = ok(await w.as(P_HOST, OWNER, 'event.adminData', { eventId: ev }));
+  assert.equal(adm.prizes[0].variants.reduce((s: number, v: { remaining: number }) => s + v.remaining, 0), 3);
+});
