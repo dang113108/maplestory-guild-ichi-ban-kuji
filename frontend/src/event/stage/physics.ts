@@ -84,11 +84,12 @@ export class KujiSim {
     const perLayer = cols * rows;
     const layer = Math.floor(i / perLayer);
     const cell = i % perLayer;
-    const shift = layer % 2 ? 0.5 : 0;
-    const cx = -x + ((((cell % cols) + shift) % cols) + 0.5) * ((2 * x) / cols);
+    const cx = -x + ((cell % cols) + 0.5) * ((2 * x) / cols);
     const cz = -z + ((Math.floor(cell / cols) + 0.5) * (2 * z)) / rows;
     const yPos = Math.min(-y + TICKET.h * 1.5 + layer * (TICKET.h * 2.2), y - 0.08);
-    b.position.set(cx + (this.rnd() - 0.5) * 0.08, yPos + this.rnd() * 0.03, cz + (this.rnd() - 0.5) * 0.06);
+    // 中心離牆至少留原本的邊距，不會一開始就卡進牆裡
+    const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+    b.position.set(clamp(cx + (this.rnd() - 0.5) * 0.08, x - 0.2), yPos + this.rnd() * 0.03, clamp(cz + (this.rnd() - 0.5) * 0.06, z - 0.15));
     // 傾斜、轉角都給大一點，落下後才會亂亂地疊著（像真的籤箱），不會一層層排得整整齊齊
     b.quaternion.setFromEuler((this.rnd() - 0.5) * 0.7, this.rnd() * Math.PI * 2, (this.rnd() - 0.5) * 0.7);
     this.world.addBody(b);

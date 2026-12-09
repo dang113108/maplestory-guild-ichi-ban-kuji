@@ -194,6 +194,7 @@ function Scene({
     const raf = requestAnimationFrame(() => requestAnimationFrame(fire));
     const t = window.setTimeout(fire, 400);
     return () => {
+      done = true; // 兩層 rAF 的內層取消不到，用旗標擋
       cancelAnimationFrame(raf);
       clearTimeout(t);
     };
