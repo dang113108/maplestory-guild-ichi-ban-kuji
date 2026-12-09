@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import type { Draw, Prize } from '../types';
 import { ZoomImg } from '../ui/ZoomImg';
-import { prizeCover, fmtTime, hash01, prizeColor, prizeRanks, RANK_CLASS, safeImg, tierMark } from '../lib/format';
+import { prizeCover, fmtTime, hash01, prizeColor, prizeRanks, RANK_CLASS, safeImg, shownPrizeName, tierMark } from '../lib/format';
 import { GuildLegend, GuildName } from '../ui/GuildName';
 
 /** 每一區一開始顯示幾張，多的按「再顯示」 */
@@ -107,14 +107,14 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
                               <span className="wticket__info">
                                 {mine && <span className="stamp stamp--open wticket__you">你</span>}
                                 <GuildName className="wticket__name" name={d.name} guild={d.guild} />
-                                <span className="wticket__prize">{d.prizeName}</span>
+                                <span className="wticket__prize">{shownPrizeName(d, g.idx >= 0 ? prizes[g.idx] : null)}</span>
                                 <span className="wticket__date">{fmtTime(d.time)}</span>
                               </span>
                               {/* 抽到的款式 */}
                               {/* 抽到的款式；沒有款式就貼獎品封面，連封面都沒有就貼一張賞別小卡 */}
                               <VariantPhotos
                                 urls={d.imageUrls?.length ? d.imageUrls : d.imageUrl ? [d.imageUrl] : [prizeCover(g.idx >= 0 ? prizes[g.idx] : {})]}
-                                names={d.variantNames?.some(Boolean) || (d.imageUrls?.length ?? 0) > 1 ? d.variantNames : [d.prizeName]}
+                                names={d.variantNames?.some(Boolean) || (d.imageUrls?.length ?? 0) > 1 ? d.variantNames : [shownPrizeName(d, g.idx >= 0 ? prizes[g.idx] : null)]}
                                 mark={tierMark(d.tier)}
                                 color={color}
                               />

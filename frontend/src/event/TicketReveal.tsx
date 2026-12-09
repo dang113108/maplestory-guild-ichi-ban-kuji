@@ -143,7 +143,7 @@ export function TicketReveal({
             </div>
             <div className="reveal__text">
               <span className="reveal__tiername">{draw.tier}</span>
-              <span className="reveal__prize">{draw.prizeName}</span>
+              <span className="reveal__prize">{(single && got.variantNames?.length === 1 && got.variantNames[0]) || draw.prizeName}</span>
               <span className="reveal__time">{fmtTime(draw.time)}</span>
             </div>
           </motion.div>
@@ -200,7 +200,7 @@ export function TicketReveal({
               {gotImgs.map((u, k) => (
                 <span key={k} className="reveal__gotone" style={{ rotate: `${(k - (gotImgs.length - 1) / 2) * 5}deg` }}>
                   <ZoomImg src={u} alt={got.variantNames?.[k] || '抽到的款式'} caption={got.variantNames?.[k]} gallery={gallery} index={k} />
-                  {got.variantNames?.[k] && <small>{got.variantNames[k]}</small>}
+                  {!single && got.variantNames?.[k] && <small>{got.variantNames[k]}</small>}
                 </span>
               ))}
             </span>

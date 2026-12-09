@@ -45,6 +45,15 @@ export function prizeCover(p: { imageUrl?: string; variants?: { imageUrl: string
   return safeImg(p.imageUrl) || safeImg(p.variants?.find((v) => safeImg(v.imageUrl))?.imageUrl);
 }
 
+/**
+ * 抽到的獎品要顯示的名稱：只有一種、抽到才揭曉的獎品可以另外設「抽到時的名稱」（存在唯一那款的名字），
+ * 有設就用它，否則用獎品名稱。prizeName 本身不改（比對獎品用）。
+ */
+export function shownPrizeName(d: { prizeName: string; variantNames?: string[] }, prize?: { variantCount?: number; variants?: unknown[] } | null): string {
+  const single = prize ? (prize.variantCount ?? prize.variants?.length ?? 0) === 1 : false;
+  return (single && d.variantNames?.length === 1 && d.variantNames[0]) || d.prizeName;
+}
+
 /** 字串雜湊 → 0~1，用來讓中獎牆的歪斜角度每次都一樣 */
 export function hash01(s: string): number {
   let h = 2166136261;

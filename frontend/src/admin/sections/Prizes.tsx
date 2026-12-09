@@ -39,6 +39,8 @@ interface PrizeForm {
   /** 抽到才揭曉的獎品圖、對應的款式 id */
   secretUrl: string;
   secretId: string;
+  /** 抽到才揭曉：抽到時顯示的名稱（選填，存成那一款的名字；空白 = 和獎品名稱一樣） */
+  secretName: string;
 }
 
 interface VariantForm {
@@ -51,7 +53,7 @@ interface VariantForm {
   name: string;
 }
 
-const EMPTY: PrizeForm = { prizeId: '', tier: '', name: '', remaining: '', imageUrl: '', mode: 'single', variants: [], sp: false, reveal: 'public', choose: false, perDraw: '1', distinct: false, secret: false, secretUrl: '', secretId: '' };
+const EMPTY: PrizeForm = { prizeId: '', tier: '', name: '', remaining: '', imageUrl: '', mode: 'single', variants: [], sp: false, reveal: 'public', choose: false, perDraw: '1', distinct: false, secret: false, secretUrl: '', secretId: '', secretName: '' };
 const MAX_VARIANTS = 20;
 const MAX_PER_DRAW = 10;
 
@@ -68,7 +70,7 @@ const oddsKey = (f: PrizeForm) => [isMulti(f) ? f.variants.map((v) => v.id + ':'
 /** 1 款＋不公開（沒問號、不自選）= 「只有一種、抽到才揭曉」 */
 const isSecretSingle = (p: Prize) => p.variants?.length === 1 && !!p.hidden && !p.teaser && !p.choose;
 
-const toForm = (p: Prize): PrizeForm => (isSecretSingle(p) ? { ...toFormRaw(p), mode: 'single', variants: [], reveal: 'public', secret: true, secretUrl: p.variants![0].imageUrl, secretId: p.variants![0].id } : toFormRaw(p));
+const toForm = (p: Prize): PrizeForm => (isSecretSingle(p) ? { ...toFormRaw(p), mode: 'single', variants: [], reveal: 'public', secret: true, secretUrl: p.variants![0].imageUrl, secretId: p.variants![0].id, secretName: p.variants![0].name || '' } : toFormRaw(p));
 
 const toFormRaw = (p: Prize): PrizeForm => ({
   prizeId: p.id,
@@ -86,6 +88,7 @@ const toFormRaw = (p: Prize): PrizeForm => ({
   secret: false,
   secretUrl: '',
   secretId: '',
+  secretName: '',
 });
 
 export function PrizesSection({ data, call }: SectionProps) {
@@ -210,7 +213,7 @@ export function PrizesSection({ data, call }: SectionProps) {
                 sp: f.sp,
                 remaining: ticketsOf(f),
                 perDraw: per,
-                variants: secret ? [{ ...(f.secretId ? { id: f.secretId } : {}), imageUrl: f.secretUrl.trim(), remaining: num(f.remaining) * per }] : multi ? f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), imageUrl: v.imageUrl.trim(), remaining: num(v.remaining), ...(v.name.trim() ? { name: v.name.trim() } : {}), ...(f.reveal === 'teaser' && v.teaserUrl.trim() ? { teaserUrl: v.teaserUrl.trim() } : {}) })) : [],
+                variants: secret ? [{ ...(f.secretId ? { id: f.secretId } : {}), imageUrl: f.secretUrl.trim(), remaining: num(f.remaining) * per, ...(f.secretName.trim() && f.secretName.trim() !== f.name.trim() ? { name: f.secretName.trim() } : {}) }] : multi ? f.variants.map((v) => ({ ...(v.id ? { id: v.id } : {}), imageUrl: v.imageUrl.trim(), remaining: num(v.remaining), ...(v.name.trim() ? { name: v.name.trim() } : {}), ...(f.reveal === 'teaser' && v.teaserUrl.trim() ? { teaserUrl: v.teaserUrl.trim() } : {}) })) : [],
                 hidden: secret || (multi && f.reveal !== 'public'),
                 teaser: multi && f.reveal === 'teaser',
                 choose: multi && f.choose,
@@ -486,6 +489,11 @@ function PrizeEditor({
                     <b>獎品圖</b>
                     <p className="muted small">抽到時才出現，中獎牆也貼這張</p>
                     {!canUpload && <input type="url" value={draft.secretUrl} maxLength={500} placeholder="圖片網址 https://" aria-label="獎品圖網址" onChange={(e) => patch({ secretUrl: e.target.value })} />}
+                    <label className="pedit__secretname">
+                      <b>抽到時的名稱</b>
+                      <span className="muted small">選填。獎池顯示上面的獎品名稱，抽到後（開籤、中獎牆）改顯示這個；沒填就一樣</span>
+                      <input value={draft.secretName} maxLength={100} placeholder={draft.name || '和獎品名稱一樣'} onChange={(e) => patch({ secretName: e.target.value })} />
+                    </label>
                   </div>
                   {!safeImg(draft.secretUrl) && <input className="vtile__req" tabIndex={-1} aria-hidden="true" required value={draft.secretUrl} onChange={() => {}} onInvalid={(e) => (e.currentTarget as HTMLInputElement).setCustomValidity('請上傳獎品圖')} />}
                 </div>

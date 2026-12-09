@@ -1405,3 +1405,13 @@
 .pedit__secret p {
   margin: 2px 0 6px;
 }
+
+/* 抽到才揭曉：抽到時的名稱 */
+.pedit__secretname {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+}
+.pedit__secretname input {
+  width: 100%;
+}

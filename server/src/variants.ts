@@ -2,7 +2,7 @@
 import { random52 } from './util.ts';
 
 export const VARIANT_PENDING = '?';
-export const VARIANT_LIMITS = { maxVariants: 20, maxPerDraw: 10, variantName: 30 };
+export const VARIANT_LIMITS = { maxVariants: 20, maxPerDraw: 10, variantName: 100 };
 const IMG_RE = /^https:\/\/[^\s"'<>\\]+$/i;
 
 export interface Variant {

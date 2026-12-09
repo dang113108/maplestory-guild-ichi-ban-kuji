@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { api, ApiError } from '../api/client';
 import { connectLive } from '../api/live';
 import type { Draw, DrawResult, EventDetail, Me, Prize } from '../types';
-import { fmtTime, prizeColor, prizeCover, prizeRanks, safeImg, STATUS_LABEL, tierMark } from '../lib/format';
+import { fmtTime, prizeColor, prizeCover, prizeRanks, safeImg, shownPrizeName, STATUS_LABEL, tierMark } from '../lib/format';
 import { useUI } from '../ui/AppUI';
 import { PermTag, StatusStamp } from '../ui/controls';
 import { Loading } from '../App';
@@ -218,7 +218,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     if (!r || !d) return;
     setFresh(r.draw.time);
     const drawsLeft = r.drawsLeft ?? 0;
-    setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}), ...(r.draw.guild ? { guild: r.draw.guild } : {}), ...(r.draw.imageUrl ? { imageUrl: r.draw.imageUrl } : {}) }, ...d.publicDraws] });
+    setD({ ...d, myDraw: r.draw, myDraws: [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)],drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}), ...(r.draw.guild ? { guild: r.draw.guild } : {}), ...(r.draw.imageUrl ? { imageUrl: r.draw.imageUrl, imageUrls: r.draw.imageUrls, variantNames: r.draw.variantNames } : {}) }, ...d.publicDraws] });
     // 再抽一張：留在籤箱（確保籤箱在畫面內）；否則捲到中獎牆看結果
     setTimeout(() => document.querySelector(again ? '.event-stage' : '.board')?.scrollIntoView({ behavior: 'smooth', block: again ? 'center' : 'start' }), 120);
     api<EventDetail>('event.get', { eventId })
@@ -354,7 +354,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
                 {tierMark(myDraw.tier)}
               </span>
               <span className="my-ticket__name">
-                <b>{myDraw.tier}</b> {myDraw.prizeName}
+                <b>{myDraw.tier}</b> {shownPrizeName(myDraw, myIdx >= 0 ? d.prizes[myIdx] : null)}
               </span>
               {(myDraw.imageUrls?.length ?? 0) > 1 ? (
                 <span className="my-ticket__imgs">
@@ -498,7 +498,10 @@ function groupDraws(draws: Draw[], prizes: Prize[]) {
     const key = m.prizeId || `${m.tier}|${m.prizeName}`;
     const g = map.get(key);
     if (g) g.n++;
-    else map.set(key, { key, tier: m.tier, prizeName: m.prizeName, idx: prizes.findIndex((p) => p.id === m.prizeId), n: 1 });
+    else {
+      const idx = prizes.findIndex((p) => p.id === m.prizeId);
+      map.set(key, { key, tier: m.tier, prizeName: shownPrizeName(m, idx >= 0 ? prizes[idx] : null), idx, n: 1 });
+    }
   }
   return [...map.values()].sort((a, b) => (a.idx < 0 ? 1e9 : a.idx) - (b.idx < 0 ? 1e9 : b.idx));
 }
