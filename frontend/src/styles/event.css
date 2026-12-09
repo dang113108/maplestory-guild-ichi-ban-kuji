@@ -2821,10 +2821,14 @@
   margin-bottom: 12px;
 }
 
-/* 被挑完的款式：變灰 */
+/* 被挑完的款式：圖變灰變淡，「已挑完」字保持清楚 */
+.vchoose__list button.is-out:disabled {
+  opacity: 1;
+  border-style: dashed;
+}
 .vchoose__list button.is-out img {
   filter: grayscale(1);
-  opacity: 0.5;
+  opacity: 0.35;
 }
 .vchoose__list button.is-out small {
   color: var(--vermilion);

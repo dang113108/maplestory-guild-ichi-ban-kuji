@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ApiError } from '../api/client';
+import type { ApiError } from '../api/client';
 import { safeImg } from '../lib/format';
 
 type Choice = { id: string; imageUrl: string; remaining: number; name?: string };
@@ -95,7 +95,7 @@ export function VariantChooser({
             setErr(e instanceof Error ? e.message : '挑選失敗');
             setPicked([]);
             // 被別人挑走了：重讀款式清單（數量、已挑完）
-            if (e instanceof ApiError && e.code === 'VARIANT_GONE') await onRefresh?.().catch(() => {});
+            if ((e as ApiError | null)?.code === 'VARIANT_GONE') await onRefresh?.().catch(() => {});
           } finally {
             setBusy(false);
           }
