@@ -38,8 +38,10 @@ export function Colophon() {
       .then((b) => b && typeof b.hash === 'string' && setBe(b))
       .catch(() => {});
   }, []);
-  // 後端已經是新版、這個頁面還是舊版：提示重新整理
-  const stale = !!be && be.hash !== 'unknown' && fe.hash !== 'unknown' && (be.hash !== fe.hash || be.dirty !== fe.dirty);
+  // 後端已經是比較新的版本、這個頁面還是舊版：提示重新整理。
+  // 前後端每次都從同一個 commit 一起部署（前端先建置、後端 deploy 時才產生版本），
+  // 所以同一次部署 commit 相同；commit 不同且後端比較晚 → 頁面是舊的
+  const stale = !!be && be.hash !== 'unknown' && fe.hash !== 'unknown' && be.hash !== fe.hash && Date.parse(be.time) > Date.parse(fe.time);
 
   return (
     <footer className="colophon">

@@ -6,7 +6,9 @@ workers_dev = false
 preview_urls = false
 # 每次 deploy 前寫出版本資訊（commit、建置時間）→ src/version.gen.ts，網頁最下方顯示
 [build]
-command = "node ../scripts/build-info.mjs"
+command = "node ../scripts/gen-server-version.mjs"
+# 預設會監看 src/，而這個指令會寫 src/version.gen.ts → wrangler dev 會無限重建；改成只看腳本資料夾
+watch_dir = "../scripts"
 
 # 讓 Worker 跑在靠近資料庫的機房（每個請求要和資料庫來回好幾趟，比靠近使用者更重要）
 placement = { mode = "smart" }
