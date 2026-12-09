@@ -57,6 +57,21 @@ const mark = stageMark;
 export default function KujiStage({ count, title, onPick, onArrived, theme, hint, onTextureFail }: KujiStageProps) {
   const [tex, setTex] = useState<StageTextures | null>(null);
   useEffect(() => mark('stageMount'), []);
+  // 3D 畫布要先量到自己的大小才會建立，平常靠瀏覽器的 ResizeObserver 通知；
+  // 強制重新整理（Ctrl+Shift+R）後瀏覽器有時不送這個通知，畫布就一直沒建立、卡在「準備中」，要切分頁才醒。
+  // 還沒建立就每 0.25 秒發一次 resize 事件（量測元件也聽這個，會直接重新量），建立了就停
+  const created = useRef(false);
+  useEffect(() => {
+    let n = 0;
+    const id = window.setInterval(() => {
+      if (created.current || ++n > 120) return clearInterval(id);
+      if (n > 1) {
+        mark('kick'); // 最後一次補發的時間
+        window.dispatchEvent(new Event('resize'));
+      }
+    }, 250);
+    return () => clearInterval(id);
+  }, []);
   // 貼好圖的籤箱真的畫出第一個畫面了（材質好了之後，上傳到顯示卡可能還要一段時間）
   const [shown, setShown] = useState(false);
   // 目前在用的材質（不靠 render 更新）：換圖時釋放舊的、卸載時釋放這份
@@ -153,7 +168,10 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
           c.invalidate?.();
         }}
       >
-        <Canvas onCreated={() => mark('canvas')} frameloop="demand" dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
+        <Canvas onCreated={() => {
+          created.current = true;
+          mark('canvas');
+        }} frameloop="demand" dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
           <Scene count={count} tex={tex} control={control} onPick={onPick} onArrived={onArrived} onShown={() => setShown(true)} />
         </Canvas>
         {/* 字型、自訂圖還在載：先告訴大家在準備，不要留一片空白 */}
