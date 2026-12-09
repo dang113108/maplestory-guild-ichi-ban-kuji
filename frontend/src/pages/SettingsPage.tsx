@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import type { LogPage, Me, OwnerData } from '../types';
 import { useUI } from '../ui/AppUI';
 import { AsyncButton, PermTag, useBusy } from '../ui/controls';
+import { MemberPicker } from '../ui/MemberPicker';
 import { Loading } from '../App';
 import { Field, Panel, Workspace, type NavItem } from '../admin/kit';
 import { AdminEditor } from '../admin/AdminEditor';
@@ -97,6 +98,7 @@ function PeoplePanel({
 }) {
   const { ask, toast } = useUI();
   const [pick, setPick] = useState('');
+  const [reset, setReset] = useState(0);
   const [busy, run] = useBusy();
   const listed = new Set(list.map((a) => a.discordId));
   const cands = d.users.filter((u) => !listed.has(u.discordId) && u.discordId !== me.user.id);
@@ -116,7 +118,7 @@ function PeoplePanel({
         {list.map((a) => (
           <li key={a.discordId}>
             <span>
-              {a.name || <span className="muted">（尚未登入，登入後顯示名字）</span>} <span className="muted small">{a.discordId}</span>
+              {a.name || <span className="muted">尚未登入</span>} <span className="muted small">{a.discordId}</span>
             </span>
             <AsyncButton
               small
@@ -135,30 +137,19 @@ function PeoplePanel({
         onSubmit={(e) => {
           e.preventDefault();
           const id = pick.trim();
-          if (!/^\d{17,20}$/.test(id)) return toast('請選擇成員，或輸入 17～20 位數字的 Discord ID');
-          if (id === me.user.id) return toast('擁有者本來就在名單裡');
-          if (listed.has(id)) return toast('已經在名單裡了');
-          run(() => save(id, true).then(() => setPick('')));
+          if (!/^\d{17,20}$/.test(id)) return toast('請選擇成員或貼上 Discord ID');
+          if (id === me.user.id) return toast('擁有者本來就在名單上');
+          if (listed.has(id)) return toast('已在名單上');
+          run(() =>
+            save(id, true).then(() => {
+              setPick('');
+              setReset((n) => n + 1);
+            }),
+          );
         }}
       >
-        {/* 可以從登入過的成員挑，也可以直接貼 Discord ID（還沒登入過的人：先顯示 ID，登入後自動換成名字） */}
-        <Field label="新增成員（選擇或貼上 Discord ID）">
-          <input
-            list={`cands-${action}`}
-            value={pick}
-            onChange={(e) => setPick(e.target.value)}
-            placeholder={cands.length ? '選擇成員，或貼上 Discord ID' : '貼上 Discord ID'}
-            inputMode="numeric"
-            autoComplete="off"
-            required
-          />
-          <datalist id={`cands-${action}`}>
-            {cands.map((u) => (
-              <option key={u.discordId} value={u.discordId}>
-                {u.name} (@{u.username})
-              </option>
-            ))}
-          </datalist>
+        <Field label="新增">
+          <MemberPicker key={reset} users={cands} onChange={setPick} />
         </Field>
         <button type="submit" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy}>
           新增
@@ -258,14 +249,8 @@ function OwnerLogs({ d }: { d: OwnerData }) {
           </select>
         </Field>
         <Field label="操作者">
-          <select value={f.actorId} onChange={(e) => change({ actorId: e.target.value })}>
-            <option value="">全部</option>
-            {d.users.map((u) => (
-              <option key={u.discordId} value={u.discordId}>
-                {u.name}
-              </option>
-            ))}
-          </select>
+          {/* 空白＝全部；選到人才篩選 */}
+          <MemberPicker users={d.users} placeholder="全部（輸入名字篩選）" onChange={(id) => id !== f.actorId && change({ actorId: id })} />
         </Field>
       </div>
       <div className={loading ? 'is-loading' : ''}>

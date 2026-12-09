@@ -772,7 +772,40 @@ export async function getCreateGrants(ctx: Ctx, user: SessionUser) {
     .bind(ctx.space.id)
     .all<{ discord_id: string; name: string; granted_by: string; by_name: string; granted_at: number }>();
   const full = new Set([ctx.space.ownerId, ...(await spaceAdmins(ctx, 'creator')).map((r) => r.discord_id)]);
+  // 最近的給／收回／用掉紀錄（名單上的人用掉後就消失，這裡留著查）
+  const logs = await ctx.db
+    .prepare(
+      `SELECT l.time, l.actor_id, l.actor_name, l.action, l.detail, COALESCE(e.name, '') AS event_name FROM audit_log l
+       LEFT JOIN events e ON e.id = l.event_id
+       WHERE l.space_id = ? AND (l.action = 'createGrant.save' OR (l.action = 'event.create' AND l.detail LIKE '%"viaGrant"%'))
+       ORDER BY l.id DESC LIMIT 50`,
+    )
+    .bind(ctx.space.id)
+    .all<{ time: number; actor_id: string; actor_name: string; action: string; detail: string; event_name: string }>();
+  const ids: string[] = [];
+  const hist = logs.results.map((l) => {
+    let d: { target?: string; targetName?: string; enabled?: boolean; viaGrant?: { grantedBy?: string } } = {};
+    try {
+      d = JSON.parse(l.detail || '{}');
+    } catch {
+      /* 略過 */
+    }
+    if (l.action === 'event.create') {
+      // 用掉：動作者是拿到權限的人
+      const by = d.viaGrant?.grantedBy || '';
+      ids.push(by);
+      return { time: iso(l.time), kind: 'used' as const, byId: by, byName: '', targetId: l.actor_id, targetName: l.actor_name, eventName: l.event_name };
+    }
+    return { time: iso(l.time), kind: d.enabled ? ('grant' as const) : ('revoke' as const), byId: l.actor_id, byName: l.actor_name, targetId: d.target || '', targetName: d.targetName || '', eventName: '' };
+  });
+  ids.push(...hist.map((h) => h.targetId));
+  const names = await userNames(ctx, ids);
+  for (const h of hist) {
+    h.byName = names[h.byId] || h.byName || h.byId;
+    h.targetName = names[h.targetId] || h.targetName || h.targetId;
+  }
   return {
+    history: hist,
     grants: rows.results.map((r) => ({ discordId: r.discord_id, name: r.name, grantedBy: r.granted_by, grantedByName: r.by_name, grantedAt: iso(r.granted_at) })),
     // 本來就能建立活動的人不用給
     users: (await listUsers(ctx)).filter((u) => !full.has(u.discordId)),

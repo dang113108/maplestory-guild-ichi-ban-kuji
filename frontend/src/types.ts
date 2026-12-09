@@ -257,6 +257,8 @@ export interface ExtraDraw {
 export interface CreateGrants {
   grants: { discordId: string; name: string; grantedBy: string; grantedByName: string; grantedAt: string }[];
   users: UserRef[];
+  /** 最近的給／收回／用掉（新的在前） */
+  history: { time: string; kind: 'grant' | 'revoke' | 'used'; byId: string; byName: string; targetId: string; targetName: string; eventName: string }[];
 }
 
 export interface OwnerData {

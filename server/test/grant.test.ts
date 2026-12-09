@@ -34,6 +34,11 @@ test('one-time create grants', async (t) => {
     ok(await w.as(P_HOST, BOB, 'event.create', make('再一次')));
     const logs = ok(await w.as(P_HOST, OWNER, 'logs.list', { filter: 'perm' }));
     assert.ok(logs.items.some((l: { action: string }) => l.action === 'createGrant.save'));
+    const h = ok(await w.as(P_HOST, ALICE, 'createGrants.list')).history;
+    assert.deepEqual(
+      h.map((x: { kind: string; byId: string; targetId: string; eventName: string }) => [x.kind, x.byId, x.targetId, x.eventName]),
+      [['used', OWNER, BOB, '再一次'], ['grant', OWNER, BOB, ''], ['used', ALICE, BOB, 'Bob 的活動'], ['grant', ALICE, BOB, '']],
+    );
   });
 
   await t.test('revoke', async () => {

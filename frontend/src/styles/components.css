@@ -358,6 +358,76 @@ textarea {
 .add-row .field {
   flex: 1 1 200px;
 }
+
+/* 選成員（自製下拉，取代瀏覽器的 datalist） */
+.mpick {
+  position: relative;
+}
+.mpick > input {
+  width: 100%;
+}
+.mpick__list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  /* 欄位窄時（例如篩選列）依內容撐寬，靠右對齊 */
+  width: max-content;
+  min-width: 100%;
+  max-width: min(440px, 92vw);
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: #fffaf0;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.mpick__list li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 2px;
+  cursor: pointer;
+  font-family: var(--sans);
+  font-size: 14px;
+  color: var(--ink);
+}
+.mpick__list li b {
+  font-family: var(--serif);
+  font-weight: 900;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mpick__list li span {
+  color: rgba(33, 26, 20, 0.6);
+  white-space: nowrap;
+}
+.mpick__list li small {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 12px;
+  color: rgba(33, 26, 20, 0.45);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.mpick__list li.is-hi {
+  background: var(--ink);
+  color: var(--paper);
+}
+.mpick__list li.is-hi span,
+.mpick__list li.is-hi small {
+  color: rgba(246, 236, 214, 0.7);
+}
+.mpick__list li.mpick__empty {
+  cursor: default;
+  color: rgba(33, 26, 20, 0.6);
+  font-size: 13px;
+}
 .add-row .check {
   min-height: 38px;
 }

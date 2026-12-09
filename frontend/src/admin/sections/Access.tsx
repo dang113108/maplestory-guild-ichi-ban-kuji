@@ -4,6 +4,7 @@ import type { ExtraDraw, Role } from '../../types';
 import { Field, Panel, SaveBar, useDraft } from '../kit';
 import { RolePicker } from '../RolePicker';
 import { AsyncButton, StatusStamp, useBusy } from '../../ui/controls';
+import { MemberPicker } from '../../ui/MemberPicker';
 import { useUI } from '../../ui/AppUI';
 
 export function AccessSection({ data, call }: SectionProps) {
@@ -99,12 +100,12 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const base = ev.drawsPerUser ?? 1;
   const [n, setN] = useState(String(base));
   const [who, setWho] = useState('');
-  const [rawId, setRawId] = useState('');
+  const [resetKey, setResetKey] = useState(0);
   const [extra, setExtra] = useState('1');
   const [busy, run] = useBusy();
   const list = data.extraDraws || [];
   const users = (data.users || []).filter((u) => !list.some((x) => x.discordId === u.discordId));
-  const target = who || rawId.trim();
+  const target = who;
 
   const saveBase = async () => {
     const v = Number(n);
@@ -152,27 +153,15 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
           run(async () => {
             if (await grant(target, name, v)) {
               setWho('');
-              setRawId('');
+              setResetKey((k) => k + 1);
               setExtra('1');
             }
           });
         }}
       >
         <Field label="成員">
-          <select value={who} onChange={(e) => setWho(e.target.value)}>
-            <option value="">{users.length ? '— 選擇成員 —' : '沒有可選的成員'}</option>
-            {users.map((u) => (
-              <option key={u.discordId} value={u.discordId}>
-                {u.name} (@{u.username})
-              </option>
-            ))}
-          </select>
+          <MemberPicker key={resetKey} users={users} onChange={setWho} />
         </Field>
-        {!who && (
-          <Field label="或貼 Discord ID">
-            <input value={rawId} inputMode="numeric" placeholder="沒登入過的成員用這個" onChange={(e) => setRawId(e.target.value.replace(/\D/g, ''))} />
-          </Field>
-        )}
         <Field label="加幾抽">
           <input type="number" min={-100} max={100} value={extra} onChange={(e) => setExtra(e.target.value)} />
         </Field>

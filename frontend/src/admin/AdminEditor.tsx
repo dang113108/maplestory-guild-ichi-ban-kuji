@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AdminEntry, UserRef } from '../types';
 import { useUI } from '../ui/AppUI';
 import { AsyncButton, PermTag, useBusy } from '../ui/controls';
+import { MemberPicker } from '../ui/MemberPicker';
 
 export interface AdminRow {
   discordId: string;
@@ -33,6 +34,7 @@ export function AdminEditor({
   const candidates = users.filter((u) => !listed.has(u.discordId));
   const [add, setAdd] = useState<AdminRow>({ discordId: '', canPrize: false, canAccess: false });
   const [adding, runAdd] = useBusy();
+  const [resetKey, setResetKey] = useState(0);
 
   return (
     <div className="admins">
@@ -74,24 +76,19 @@ export function AdminEditor({
         className="add-row"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!add.discordId) return;
+          if (!add.discordId) return toast('請選擇成員或貼上 Discord ID', true);
+          if (listed.has(add.discordId)) return toast('已經是管理員了', true);
           if (!add.canPrize && !add.canAccess) return toast('請至少勾選一種權限', true);
           runAdd(async () => {
             await save(add);
             setAdd({ discordId: '', canPrize: false, canAccess: false });
+            setResetKey((n) => n + 1);
           });
         }}
       >
         <label className="field grow">
-          <span className="field__label">新增成員（須先登入過）</span>
-          <select value={add.discordId} onChange={(e) => setAdd({ ...add, discordId: e.target.value })} required>
-            <option value="">{candidates.length ? '— 選擇成員 —' : '沒有可新增的成員'}</option>
-            {candidates.map((u) => (
-              <option key={u.discordId} value={u.discordId}>
-                {u.name} (@{u.username})
-              </option>
-            ))}
-          </select>
+          <span className="field__label">新增成員</span>
+          <MemberPicker key={resetKey} users={candidates} onChange={(discordId) => setAdd((a) => ({ ...a, discordId }))} />
         </label>
         <label className="check">
           <input type="checkbox" checked={add.canPrize} disabled={!canGrantPrize} onChange={(e) => setAdd({ ...add, canPrize: e.target.checked })} /> 獎項

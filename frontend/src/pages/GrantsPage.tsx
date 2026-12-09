@@ -6,12 +6,16 @@ import { useUI } from '../ui/AppUI';
 import { AsyncButton, useBusy } from '../ui/controls';
 import { Loading } from '../App';
 import { Field, Panel } from '../admin/kit';
+import { MemberPicker } from '../ui/MemberPicker';
 
-/** 活動建立者給別人「一次」建立活動的權限：建立完一個活動就用掉，要再給才能再建立 */
+const KIND_TEXT = { grant: '給予', revoke: '收回' } as const;
+
+/** 活動建立者共用：給成員一次建立活動的權限，建立後用掉 */
 export function GrantsPage() {
   const { ask, toast, showError } = useUI();
   const [d, setD] = useState<CreateGrants | null>(null);
   const [pick, setPick] = useState('');
+  const [reset, setReset] = useState(0);
   const [busy, run] = useBusy();
 
   useEffect(() => {
@@ -26,78 +30,112 @@ export function GrantsPage() {
   if (!d) return <Loading />;
   const listed = new Set(d.grants.map((g) => g.discordId));
   const cands = d.users.filter((u) => !listed.has(u.discordId));
-  const nameOf = (id: string) => d.users.find((u) => u.discordId === id)?.name || id;
 
   return (
     <section className="page">
       <header className="page-head">
-        <h1 className="page-title">一次建立權限</h1>
+        <h1 className="page-title">建立權限</h1>
       </header>
-      <Panel
-        title="可以建立一次活動的成員"
-        desc="給了之後，對方會看到「建立活動」按鈕，建立完一個活動就用掉（按鈕消失），需要的話可以再給一次。對方會自動成為自己建立的活動的管理員。"
-      >
-        <ul className="role-list">
-          {!d.grants.length && <li className="muted">目前沒有人有一次建立權限</li>}
-          {d.grants.map((g) => (
-            <li key={g.discordId}>
-              <span>
-                {g.name || <span className="muted">（尚未登入，登入後顯示名字）</span>} <span className="muted small">{g.discordId}</span>
-                <div className="sub">
-                  {g.grantedByName || g.grantedBy} 於 {fmtTime(g.grantedAt)} 給的
-                </div>
-              </span>
-              <AsyncButton
-                small
-                tone="danger"
-                onClick={async () => {
-                  if (!(await ask(`確定收回「${g.name || g.discordId}」的建立權限？`, [{ label: '收回', value: true, tone: 'danger' }]))) return;
-                  setD(await api<CreateGrants>('createGrant.save', { discordId: g.discordId, enabled: false }));
-                  toast('已收回');
-                }}
-              >
-                收回
-              </AsyncButton>
-            </li>
-          ))}
-        </ul>
+      <Panel title="一次建立權限" desc="建立一個活動後用掉，可以再給。">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>成員</th>
+              <th>給的人</th>
+              <th>時間</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {!d.grants.length && (
+              <tr>
+                <td colSpan={4} className="muted">
+                  目前沒有
+                </td>
+              </tr>
+            )}
+            {d.grants.map((g) => (
+              <tr key={g.discordId}>
+                <td>
+                  {g.name || <span className="muted">尚未登入</span>}
+                  <div className="sub">ID {g.discordId}</div>
+                </td>
+                <td>{g.grantedByName || g.grantedBy}</td>
+                <td className="sub">{fmtTime(g.grantedAt)}</td>
+                <td className="actions">
+                  <AsyncButton
+                    small
+                    tone="danger"
+                    onClick={async () => {
+                      if (!(await ask(`收回「${g.name || g.discordId}」的建立權限？`, [{ label: '收回', value: true, tone: 'danger' }]))) return;
+                      setD(await api<CreateGrants>('createGrant.save', { discordId: g.discordId, enabled: false }));
+                      toast('已收回');
+                    }}
+                  >
+                    收回
+                  </AsyncButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         <form
           className="add-row"
           onSubmit={(e) => {
             e.preventDefault();
             const id = pick.trim();
-            if (!/^\d{17,20}$/.test(id)) return toast('請選擇成員，或輸入 17～20 位數字的 Discord ID');
-            if (listed.has(id)) return toast('對方已經有一次建立權限了');
+            if (!/^\d{17,20}$/.test(id)) return toast('請選擇成員或貼上 Discord ID');
+            if (listed.has(id)) return toast('對方已經有了');
             run(async () => {
-              const r = await api<CreateGrants>('createGrant.save', { discordId: id, enabled: true });
-              setD(r);
+              setD(await api<CreateGrants>('createGrant.save', { discordId: id, enabled: true }));
               setPick('');
-              toast(`已給 ${r.grants.find((g) => g.discordId === id)?.name || nameOf(id)} 一次建立權限`);
+              setReset((n) => n + 1);
+              toast('已給予');
             });
           }}
         >
-          <Field label="給成員一次建立權限（選擇或貼上 Discord ID）">
-            <input
-              list="grant-cands"
-              value={pick}
-              onChange={(e) => setPick(e.target.value)}
-              placeholder={cands.length ? '選擇成員，或貼上 Discord ID' : '貼上 Discord ID'}
-              inputMode="numeric"
-              autoComplete="off"
-              required
-            />
-            <datalist id="grant-cands">
-              {cands.map((u) => (
-                <option key={u.discordId} value={u.discordId}>
-                  {u.name} (@{u.username})
-                </option>
-              ))}
-            </datalist>
+          <Field label="新增">
+            <MemberPicker key={reset} users={cands} onChange={setPick} />
           </Field>
           <button type="submit" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy}>
-            給一次
+            給予
           </button>
         </form>
+      </Panel>
+      <Panel title="紀錄" desc="最近 50 筆。">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>時間</th>
+              <th>內容</th>
+            </tr>
+          </thead>
+          <tbody>
+            {!d.history.length && (
+              <tr>
+                <td colSpan={2} className="muted">
+                  還沒有紀錄
+                </td>
+              </tr>
+            )}
+            {d.history.map((h, i) => (
+              <tr key={i}>
+                <td className="sub nowrap">{fmtTime(h.time)}</td>
+                <td>
+                  {h.kind === 'used' ? (
+                    <>
+                      <b>{h.targetName}</b> 用掉 {h.byName} 給的權限，建立「{h.eventName}」
+                    </>
+                  ) : (
+                    <>
+                      <b>{h.byName}</b> {KIND_TEXT[h.kind]} <b>{h.targetName}</b>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </Panel>
     </section>
   );
