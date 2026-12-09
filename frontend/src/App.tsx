@@ -59,6 +59,11 @@ function Shell() {
   useEffect(() => {
     if (multiGuild && !me!.guild!.chosen && !sessionStorage.getItem('kuji_guild_skip')) setPickGuild(true);
   }, [multiGuild, me]);
+  // 剛拿到公會身分組：已經自動換成那個公會，告訴他一聲
+  const switched = me?.guild?.switched;
+  useEffect(() => {
+    if (switched) toast(`你已有${guildOf(switched)?.label || '公會'}的身分組，代表公會已換成${guildOf(switched)?.label || '它'}`);
+  }, [switched, toast]);
   const choose = async (key: string) => {
     try {
       const r = await api<Pick<Me, 'guild'>>('guild.choose', { key });

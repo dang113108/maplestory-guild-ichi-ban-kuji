@@ -55,6 +55,15 @@ test('房間鬧鐘：照伺服器給的時間設；時間到只叫一個分頁',
   assert.equal(f.alarm, null);
 });
 
+test('房間鬧鐘：比較舊的推送晚到，不會蓋掉新的', async () => {
+  const f = fakeState(1);
+  const room = new EventRoom(f.state as unknown as DurableObjectState);
+  const send = (v: string) => room.fetch(new Request('https://room/notify', { method: 'POST', body: '{}', headers: { [REVEAL_DUE_HEADER]: v } }));
+  await send('500000@2000'); // 新的：有一張沒開
+  await send('0@1000'); // 舊的（算的時候還沒抽）晚到
+  assert.equal(f.alarm, 500_000);
+});
+
 test('房間鬧鐘：叫不到人就重試，最多 5 次；沒人開著就不叫', async () => {
   const f = fakeState(1, 0);
   const room = new EventRoom(f.state as unknown as DurableObjectState);

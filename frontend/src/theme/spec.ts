@@ -234,7 +234,9 @@ export interface PromptCtx {
   period?: string;
 }
 
-const COLLAB = `這是「${SPACE.org} × 新楓之谷：經典版」的聯名抽獎活動`;
+// 聯盟（有多個公會）：把成員公會也告訴 AI
+const MEMBERS = SPACE.guildTags.map((g) => g.label).filter(Boolean);
+const COLLAB = `這是「${SPACE.org} × 新楓之谷：經典版」的聯名抽獎活動${MEMBERS.length ? `（聯盟成員：${MEMBERS.join('、')}）` : ''}`;
 const ART =
   '畫風：新楓之谷：經典版的 2D 遊戲美術（懷舊、Q 版角色比例、乾淨描邊），可用楓葉、菇菇寶貝、嫩寶、史萊姆等經典元素。畫面文字一律用繁體中文（「貓」不可寫成「猫」）。';
 

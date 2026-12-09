@@ -20,9 +20,11 @@ export function GuildPicker({ info, onPick, onClose }: { info: GuildInfo; onPick
     <div className="modal" onClick={onClose}>
       <div className="modal__sheet paper gpick" role="dialog" aria-modal="true" aria-labelledby="gpick-title" onClick={(e) => e.stopPropagation()}>
         <p className="modal__msg" id="gpick-title">
-          你同時屬於好幾個公會，要代表哪一個？
+          {info.temp ? '你還沒有公會身分組，先選一個要代表的公會' : '你同時屬於好幾個公會，要代表哪一個？'}
         </p>
-        <p className="gpick__note">中獎時名字前會顯示此公會，之後可點右上角圖示切換。</p>
+        <p className="gpick__note">
+          {info.temp ? '中獎時名字前會顯示此公會。拿到公會身分組後，會自動換成那個公會。' : '中獎時名字前會顯示此公會，之後可點右上角圖示切換。'}
+        </p>
         <div className="gpick__list">
           {info.choices.map((k) => {
             const g = guildOf(k);

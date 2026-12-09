@@ -17,6 +17,9 @@ const RETRY_MS = 30_000;
 
 export class EventRoom {
   state: DurableObjectState;
+  /** 目前設的公開時間、那個值是什麼時候算的（只放記憶體） */
+  due: number | undefined;
+  dueAt = 0;
 
   constructor(state: DurableObjectState) {
     this.state = state;
@@ -48,7 +51,10 @@ export class EventRoom {
     }
     if (req.method === 'POST') {
       const due = req.headers.get(REVEAL_DUE_HEADER);
-      if (due !== null) await this.setDue(Number(due) || 0);
+      if (due !== null) {
+        const [t, at] = due.split('@').map(Number);
+        await this.setDue(t || 0, at || 0);
+      }
       const msg = await req.text();
       for (const ws of this.state.getWebSockets()) {
         try {
@@ -66,8 +72,14 @@ export class EventRoom {
    * 伺服器每次推送都告訴房間「下一張沒開的籤什麼時候該公開」（0 = 沒有）：照這個設（或取消）鬧鐘。
    * 開了籤、刪了籤，下一次推送就會更新，不會白叫。
    */
-  async setDue(due: number) {
-    await this.state.storage.delete(TRIES);
+  async setDue(due: number, at: number) {
+    // 比較舊的推送晚到：不理（記在記憶體就好；房間休眠後重來，頂多多叫一次）
+    if (at && at < this.dueAt) return;
+    this.dueAt = at;
+    // 沒變就不寫（省房間的儲存寫入額度）
+    if (due === this.due) return;
+    this.due = due;
+    if (await this.state.storage.get<number>(TRIES)) await this.state.storage.delete(TRIES);
     if (due > 0) await this.state.storage.setAlarm(due);
     else await this.state.storage.deleteAlarm();
   }
@@ -78,6 +90,7 @@ export class EventRoom {
    * 沒人開著就不用叫，之後有人進來讀活動時自然會公開。
    */
   async alarm() {
+    this.due = undefined;
     const socks = this.state.getWebSockets();
     if (!socks.length) return void (await this.state.storage.delete(TRIES));
     const tries = ((await this.state.storage.get<number>(TRIES)) || 0) + 1;

@@ -79,8 +79,10 @@ export function pushEvent(ctx: Ctx, id: string, refetch: boolean) {
   const stub = id ? room(ctx, id) : null;
   if (!stub) return;
   const job = (async () => {
+    const at = Date.now();
     const [ev, due] = await Promise.all([requireEvent(ctx, id), nextRevealDue(ctx, id)]);
-    const headers = { [REVEAL_DUE_HEADER]: String(due) };
+    // 附上計算的時間：兩個推送先後顛倒時，房間不會被比較舊的蓋掉
+    const headers = { [REVEAL_DUE_HEADER]: `${due}@${at}` };
     if (refetch) return void (await stub.fetch('https://room/notify', { method: 'POST', headers, body: JSON.stringify({ v: ev.version, refetch: true }) }));
     const pub = await eventPublicData(ctx, ev);
     let msg = JSON.stringify({ v: pub.version, refetch, pub: { prizes: pub.prizes, publicDraws: pub.publicDraws, publicLog: pub.publicLog, admins: pub.admins } });

@@ -12,7 +12,7 @@ function fakeRooms() {
     get: (room: string) => ({
       fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
         const req = input instanceof Request ? input : new Request(String(input), init);
-        calls.push({ room, url: req.url, body: req.method === 'POST' ? await req.text() : '', upgrade: req.headers.get('Upgrade'), session: req.headers.get('X-Kuji-Session') || '', due: Number(req.headers.get('X-Reveal-Due') || 0) });
+        calls.push({ room, url: req.url, body: req.method === 'POST' ? await req.text() : '', upgrade: req.headers.get('Upgrade'), session: req.headers.get('X-Kuji-Session') || '', due: Number((req.headers.get('X-Reveal-Due') || '0').split('@')[0]) });
         return new Response('ok');
       },
     }),
@@ -89,6 +89,20 @@ test('即時更新', async (t) => {
     ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
     await tick();
     assert.equal(rooms.calls.length, 1, 'only the real reveal');
+  });
+
+  await t.test('drawing a prize with variants (chosen or random) still notifies and arms the alarm', async () => {
+    for (const choose of [true, false]) {
+      const w = await standardWorld();
+      const ev = await openEvent(w, P_HOST, []);
+      ok(await w.as(P_HOST, OWNER, 'prize.save', { eventId: ev, tier: 'A', name: 'A賞', choose, variants: [{ imageUrl: 'https://img.test/a.png', remaining: 3 }, { imageUrl: 'https://img.test/b.png', remaining: 3 }] }));
+      const rooms = fakeRooms();
+      w.env.ROOMS = rooms;
+      ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+      await tick();
+      assert.equal(rooms.calls.length, 1, `choose=${choose}`);
+      assert.ok(rooms.calls[0].due > 0);
+    }
   });
 
   await t.test('resending the same draw does not notify', async () => {

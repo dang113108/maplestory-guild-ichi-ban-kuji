@@ -3,7 +3,7 @@ import type { Ctx, SessionUser } from './context.ts';
 import { liveRoles } from './auth.ts';
 import { bumpStmt, logStmtIf, mapPublicLog, publicLog, publicLogStmts } from './log.ts';
 import {
-  type DrawRow, type EventRow, type PrizeRow, adminsStmt, attachChoices, canSeeEvent, drawQuota, eventStatus, guildChoices, guildTagOf, hasEventRole, hasEventRoleLive,
+  type DrawRow, type EventRow, type PrizeRow, adminsStmt, attachChoices, canSeeEvent, drawQuota, eventStatus, guildAllowed, guildTagOf, hasEventRole, hasEventRoleLive,
   listEventAdmins, mapAdmins, mapPrizes, parseRoles, prizeSummary, prizeSummaryStmt, publicEvent, serializeDraw, statusMessage, variantDrawsStmt,
 } from './models.ts';
 import { type Actor } from './log.ts';
@@ -281,11 +281,11 @@ function drawResult(row: DrawRow, ev: EventRow, prizeRows: unknown[], variantRow
 }
 
 /** 已經抽過的那一次（同一個 reqId 重送）：一趟讀完回傳需要的資料。隨機款式還沒給（上次中途失敗）就補給 */
-async function replayResult(ctx: Ctx, rowIn: DrawRow, ev: EventRow) {
+async function replayResult(ctx: Ctx, rowIn: DrawRow, ev: EventRow, isReplay = false) {
   const row = await settleRandom(ctx, rowIn);
   const [pr, vr, cnt] = await ctx.db.batch([prizeSummaryStmt(ctx, ev.id), variantDrawsStmt(ctx, ev.id), ctx.db.prepare(COUNT_MINE).bind(ev.id, row.discord_id)]);
   const res = drawResult(row, ev, pr.results, vr.results, (cnt.results[0] as { n: number }).n);
-  if (row === rowIn) UNCHANGED.add(res);
+  if (isReplay && row === rowIn) UNCHANGED.add(res);
   return res;
 }
 
@@ -339,7 +339,7 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   const ev = evRes.results[0] as EventRow | undefined;
   if (!ev) throw err('NOT_FOUND', '找不到這個活動');
   const replay = replayRes.results[0] as DrawRow | undefined;
-  if (replay) return replayResult(ctx, replay, ev);
+  if (replay) return replayResult(ctx, replay, ev, true);
 
   const status = eventStatus(ev, ctx.now);
   if (status !== 'open') throw err('EVENT_CLOSED', statusMessage(status));
@@ -393,7 +393,7 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
          -- 重抽：這一抽用的是「被刪掉的紀錄退回來的次數」（已抽 + 被刪 ≥ 可抽次數）；公開時才寫「重抽結果」
          CASE WHEN ?11 > 0 AND (SELECT COUNT(*) FROM draws x WHERE x.event_id = ?1 AND x.discord_id = ?2) + ?11 >= (SELECT ${QUOTA_SQL} FROM events e WHERE e.id = ?1) THEN ?11 ELSE 0 END
        FROM prizes WHERE event_id = ?1 AND last_draw_id = ?3`,
-    ).bind(ev.id, user.id, drawId, null, sp, ctx.now, reqId, user.name, guildTagOf(ctx, roles), JSON.stringify(guildChoices(ctx, roles)), deletes),
+    ).bind(ev.id, user.id, drawId, null, sp, ctx.now, reqId, user.name, guildTagOf(ctx, roles), JSON.stringify(guildAllowed(ctx, roles)), deletes),
     // 3. 紀錄（只有真的抽到才寫）
     db.prepare(
       `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public)
@@ -420,7 +420,7 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   } catch (e) {
     // 同一個 reqId 同時送兩次、撞到 UNIQUE 整批回滾 → 回放先成功的那一次
     const dup = await db.prepare(DRAW_BY_REQ).bind(ev.id, user.id, reqId).first<DrawRow>();
-    if (dup) return replayResult(ctx, dup, ev);
+    if (dup) return replayResult(ctx, dup, ev, true);
     throw e;
   }
   const mineNow = res[4].results[0] as DrawRow | undefined;

@@ -26,6 +26,10 @@ export interface GuildInfo {
   current: string;
   /** 自己選過（多個公會的人沒選過時會跳出選單） */
   chosen: boolean;
+  /** 沒有公會身分組，暫時自己選的（拿到身分組後會自動換掉） */
+  temp?: boolean;
+  /** 剛拿到公會身分組，已自動換成這個公會（只通知一次） */
+  switched?: string;
 }
 
 export interface AdminEntry {

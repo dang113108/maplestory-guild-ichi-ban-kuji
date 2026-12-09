@@ -11,14 +11,28 @@ import { notifyAfter } from './realtime.ts';
 
 type P = Record<string, unknown>;
 
-/** 公會標示：有的公會、目前代表哪個、是否自己選過（多個公會的人沒選過時，前端會請他選） */
+/**
+ * 公會標示：可選的公會、目前代表哪個、是否自己選過（多個公會的人沒選過時，前端會請他選）。
+ * 沒有任何公會身分組的人：可以先暫選一個（temp）；之後拿到公會身分組，就換成那個並通知一次（switched）。
+ */
 async function guildInfo(ctx: Ctx, user: SessionUser, roles: string[]) {
-  const choices = guildChoices(ctx, roles);
-  if (!choices.length) return {};
+  const all = (ctx.space.config.guildTags || []).map((g) => g.key);
+  if (!all.length) return {};
+  const own = guildChoices(ctx, roles);
   const row = await ctx.db.prepare('SELECT guild_pref FROM users WHERE space_id = ? AND discord_id = ?').bind(ctx.space.id, user.id).first<{ guild_pref: string }>();
   const pref = row?.guild_pref || '';
-  const chosen = choices.includes(pref);
-  return { guild: { choices, current: chosen ? pref : guildTagOf(ctx, roles), chosen } };
+  if (!own.length) {
+    const chosen = all.includes(pref);
+    return { guild: { choices: all, current: chosen ? pref : '', chosen, temp: true } };
+  }
+  if (pref && !own.includes(pref)) {
+    // 之前選的（暫選的、或身分組被拿掉了）已經不是自己的公會：清掉，換成正確的，通知一次
+    await ctx.db.prepare("UPDATE users SET guild_pref = '' WHERE space_id = ? AND discord_id = ?").bind(ctx.space.id, user.id).run();
+    const now = guildTagOf(ctx, roles);
+    return { guild: { choices: own, current: now, chosen: false, switched: now } };
+  }
+  const chosen = own.includes(pref);
+  return { guild: { choices: own, current: chosen ? pref : guildTagOf(ctx, roles), chosen } };
 }
 
 async function chooseGuild(ctx: Ctx, user: SessionUser, keyIn: unknown) {
@@ -29,7 +43,10 @@ async function chooseGuild(ctx: Ctx, user: SessionUser, keyIn: unknown) {
   } catch (e) {
     if ((e as ApiError).code !== 'BUSY') throw e;
   }
-  if (!guildChoices(ctx, roles).includes(key)) throw err('BAD_REQUEST', '你沒有這個公會的身分組');
+  // 有公會身分組：只能選自己的；一個都沒有：可以暫選任何一個
+  const own = guildChoices(ctx, roles);
+  const allowed = own.length ? own : (ctx.space.config.guildTags || []).map((g) => g.key);
+  if (!allowed.includes(key)) throw err('BAD_REQUEST', own.length ? '你沒有這個公會的身分組' : '沒有這個公會');
   await ctx.db.prepare('UPDATE users SET guild_pref = ? WHERE space_id = ? AND discord_id = ?').bind(key, ctx.space.id, user.id).run();
   return guildInfo(ctx, user, roles);
 }

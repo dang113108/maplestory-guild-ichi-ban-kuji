@@ -303,6 +303,12 @@ export function guildChoices(ctx: Ctx, roles: string[]): string[] {
   return (ctx.space.config.guildTags || []).filter((g) => roles.includes(g.roleId)).map((g) => g.key);
 }
 
+/** 可以代表的公會：有公會身分組就只能是自己的；一個都沒有就可以暫選任何一個 */
+export function guildAllowed(ctx: Ctx, roles: string[]): string[] {
+  const own = guildChoices(ctx, roles);
+  return own.length ? own : (ctx.space.config.guildTags || []).map((g) => g.key);
+}
+
 /** 沒選過（或選的公會已不在身分組裡）時的預設：設定順序的第一個 */
 export function guildTagOf(ctx: Ctx, roles: string[]): string {
   for (const g of ctx.space.config.guildTags || []) if (roles.includes(g.roleId)) return g.key;

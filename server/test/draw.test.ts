@@ -169,7 +169,7 @@ test('多個公會的人自己選代表哪個', async (t) => {
     const b = ok(await w.as(P_HOST, BOB, 'me'));
     assert.deepEqual(b.guild, { choices: ['tavern', 'penguin'], current: 'tavern', chosen: false });
     const c = ok(await w.as(P_HOST, CAROL, 'me'));
-    assert.equal(c.guild, undefined);
+    assert.deepEqual(c.guild, { choices: ['tavern', 'penguin'], current: '', chosen: false, temp: true }, 'no guild role: may pick one for now');
   });
   await t.test('cannot pick a guild without the role', async () => {
     fails(await w.as(P_HOST, ALICE, 'guild.choose', { key: 'penguin' }), 'BAD_REQUEST');
@@ -189,6 +189,20 @@ test('多個公會的人自己選代表哪個', async (t) => {
   await t.test('choice survives re-login', async () => {
     await w.oauth(P_HOST, BOB);
     assert.equal(ok(await w.as(P_HOST, BOB, 'me')).guild.current, 'penguin');
+  });
+  await t.test('no guild role: temporary pick is used, then replaced once a real role arrives', async () => {
+    const r = ok(await w.as(P_HOST, CAROL, 'guild.choose', { key: 'penguin' }));
+    assert.deepEqual(r.guild, { choices: ['tavern', 'penguin'], current: 'penguin', chosen: true, temp: true });
+    const d = ok(await w.as(P_HOST, CAROL, 'event.draw', { eventId: ev, reqId: rid() }));
+    assert.equal(d.draw.guild, 'penguin');
+    w.setMember(GUILD, CAROL, { roles: [ROLE_TAVERN] });
+    w.advance(11 * MIN); // 身分組快取過期
+    const m = ok(await w.as(P_HOST, CAROL, 'me'));
+    assert.deepEqual(m.guild, { choices: ['tavern'], current: 'tavern', chosen: false, switched: 'tavern' });
+    assert.equal(ok(await w.as(P_HOST, CAROL, 'me')).guild.switched, undefined, 'told only once');
+    const d2 = ok(await w.as(P_HOST, CAROL, 'event.draw', { eventId: ev, reqId: rid() }));
+    assert.equal(d2.draw.guild, 'tavern');
+    fails(await w.as(P_HOST, CAROL, 'guild.choose', { key: 'penguin' }), 'BAD_REQUEST');
   });
   await t.test('choice ignored once the role is gone', async () => {
     w.setMember(GUILD, BOB, { roles: [ROLE_TAVERN] });
