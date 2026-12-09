@@ -161,12 +161,6 @@ function Scene({
   onArrived: () => void;
   onShown: () => void;
 }) {
-  // 材質到了之後，畫完第一個畫面（這一幀包含把圖上傳到顯示卡）才通知外面拿掉「準備中」
-  const shownFrames = useRef(0);
-  useFrame(() => {
-    if (!tex || sim.settleLeft > 0 || shownFrames.current > 1) return;
-    if (++shownFrames.current === 2) onShown();
-  });
   const { camera, size, clock } = useThree();
   const group = useRef<THREE.Group>(null!);
   const inst = useRef<THREE.InstancedMesh>(null!);
@@ -175,6 +169,35 @@ function Scene({
   const hovered = useRef<number>(-1);
   const busy = useRef(false);
   const flight = useRef<Flight | null>(null);
+
+  // 開場先把籤落定：用計時器分段算（每段最多 12 毫秒），不靠畫面幀數。
+  // 瀏覽器在分頁沒有互動、被擋住或省電時會把畫面限速到每秒 1～2 幀，靠幀數的話要等好幾十秒
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    let id = 0;
+    const run = () => {
+      if (sim.settleSome(12)) setSettled(true);
+      else id = window.setTimeout(run, 0);
+    };
+    id = window.setTimeout(run, 0);
+    return () => clearTimeout(id);
+  }, [sim]);
+  // 材質＋落定都好了：等兩幀（把圖上傳到顯示卡）再拿掉「準備中」；畫面被限速時最多等 0.4 秒
+  useEffect(() => {
+    if (!tex || !settled) return;
+    let done = false;
+    const fire = () => {
+      if (done) return;
+      done = true;
+      onShown();
+    };
+    const raf = requestAnimationFrame(() => requestAnimationFrame(fire));
+    const t = window.setTimeout(fire, 400);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+    };
+  }, [tex, settled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 實際剩餘張數變動 → 增減籤
   useEffect(() => {
@@ -269,9 +292,8 @@ function Scene({
     const alpha = s.omega.clone().sub(s.prevOmega).divideScalar(dt).clampLength(0, 60);
     const gravity = UP_G.clone().applyQuaternion(inv);
 
-    // 開場：先分幀把籤落定（每幀最多算 10 毫秒），之後才照使用者的操作模擬
-    if (sim.settleLeft > 0) sim.settleSome(10);
-    else sim.step(dt, gravity, acc, s.omega, alpha);
+    // 開場落定（上面的計時器在算）完成前先不模擬
+    if (sim.settleLeft === 0) sim.step(dt, gravity, acc, s.omega, alpha);
 
     s.prevQ.copy(s.q);
     s.prevPos.copy(s.pos);
