@@ -5,6 +5,7 @@ export const ACTION_LABELS: Record<string, string> = {
   draw: '抽獎',
   'event.create': '建立活動',
   'event.migrate': '舊資料轉換',
+  'event.migrate.fix': '搬遷補正',
   'event.update': '修改活動資訊',
   'event.close': '手動關閉活動',
   'event.reopen': '重新開放活動',
@@ -35,7 +36,7 @@ export const ACTION_LABELS: Record<string, string> = {
 /** 系統設定 Log 篩選用的分類 */
 export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
   { key: 'draw', label: '抽獎', actions: ['draw', 'draw.variant', 'draw.choose'] },
-  { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.update', 'event.close', 'event.reopen'] },
+  { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.migrate.fix', 'event.update', 'event.close', 'event.reopen'] },
   { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
   { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant'] },
   { key: 'message', label: '留言', actions: ['draw.message', 'draw.clearMessage'] },
@@ -92,6 +93,8 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
         return parts.join('、');
       }
       return `獎品 ${d.prizes} 項、抽獎紀錄 ${d.draws} 筆、管理員 ${d.admins} 位`;
+    case 'event.migrate.fix':
+      return '補回搬遷時漏掉的獎品設定（款式、不公開款式）';
     case 'event.update': {
       const parts: string[] = [];
       const a = d.before || {};

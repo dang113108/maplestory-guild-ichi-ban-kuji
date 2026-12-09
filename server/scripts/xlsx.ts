@@ -58,7 +58,11 @@ const colIndex = (ref: string) => {
   return n - 1;
 };
 
-export function readXlsx(path: string): Record<string, SheetRows> {
+/**
+ * headers：指定工作表的欄名（依欄位位置），不用第一列的標題。
+ * GAS 版就是照位置讀的，後來加的欄位第一列不一定有標題。
+ */
+export function readXlsx(path: string, headers: Record<string, string[]> = {}): Record<string, SheetRows> {
   const files = unzip(readFileSync(path));
   const str = (name: string) => files.get(name)?.toString('utf8') || '';
   const shared = [...str('xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => texts(m[1]));
@@ -89,7 +93,7 @@ export function readXlsx(path: string): Record<string, SheetRows> {
       }
       grid.push(cells);
     }
-    const head = (grid[0] || []).map((h) => String(h ?? ''));
+    const head = headers[decode(m[1])] || (grid[0] || []).map((h) => String(h ?? ''));
     out[decode(m[1])] = grid
       .slice(1)
       .filter((r) => r.some((x) => x !== '' && x !== undefined))

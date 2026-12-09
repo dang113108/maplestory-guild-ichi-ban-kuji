@@ -46,7 +46,12 @@ const guildRoles = (spaceConfig.guildTags || []).map((g) => ({ id: g.roleId, lab
 if (guildTag && !(spaceConfig.guildTags || []).some((g) => g.key === guildTag)) die(`空間 ${spaceCode} 沒有公會代號 ${guildTag}`);
 
 /* ---------- 讀試算表 ---------- */
-const book = readXlsx(xlsxPath);
+// 欄位定義以 GAS 的 backend/core/Constants.js 為準（照位置讀，和 GAS 一樣）
+const constants = readFileSync(new URL('../../backend/core/Constants.js', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), 'utf8');
+const gasHeaders = Object.fromEntries(
+  [...constants.matchAll(/name:\s*'([^']+)',\s*headers:\s*\[([^\]]*)\]/g)].map((m) => [m[1], [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1])]),
+);
+const book = readXlsx(xlsxPath, gasHeaders);
 const sheet = (name: string): SheetRows => book[name] || die(`試算表裡沒有工作表 ${name}`);
 const events = sheet('Events');
 const admins = sheet('EventAdmins');
