@@ -108,7 +108,39 @@
 .stage__canvas:active {
   cursor: grabbing;
 }
+/* 蓋住還沒貼圖的籤箱，也擋住點擊（不然點得到空箱子裡的籤） */
+.stage__wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: var(--ink-2);
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(255, 246, 225, 0.95), rgba(240, 222, 186, 0.9) 60%, rgba(214, 190, 147, 0.95)),
+    var(--grain);
+}
+.stage--custom .stage__wait {
+  background: rgba(255, 248, 236, 0.88);
+}
+.stage--custom .stage__wait {
+  color: var(--ink);
+  backdrop-filter: blur(2px);
+  text-shadow: 0 0 6px #fff, 0 0 2px #fff;
+}
 .stage--loading {
+  height: calc(clamp(340px, 52vw, 500px) + 54px);
+}
+.chunk-failed {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  min-height: 240px;
+  padding: 24px;
+  text-align: center;
+}
+.chunk-failed.stage {
   height: calc(clamp(340px, 52vw, 500px) + 54px);
 }
 .stage--loading::after {

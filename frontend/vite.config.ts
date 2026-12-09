@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 /*
@@ -83,12 +83,45 @@ function brandPlugin(app: boolean, outDir: string): Plugin {
   };
 }
 
+/**
+ * 部署新版後，開著的舊頁面還會去抓舊版的分割檔（籤箱、後台）。Workers 只提供這次上傳的檔案，
+ * 舊檔不在就回首頁 HTML → 模組載入失敗、整頁空白。所以建置時不清空輸出資料夾，
+ * 舊版 assets/ 留著一起上傳。建置成功後：這次產出的檔案一律更新修改時間，超過 14 天沒被用到的舊檔才刪
+ * （建置失敗不會動到舊檔，dist-app 還是上一版完整的樣子）。
+ */
+const KEEP_OLD_ASSETS_DAYS = 14;
+function keepOldAssetsPlugin(app: boolean, outDir: string): Plugin {
+  return {
+    name: 'kuji-keep-old-assets',
+    apply: 'build',
+    writeBundle(_opts, bundle) {
+      if (!app) return;
+      const now = new Date();
+      for (const name of Object.keys(bundle)) {
+        const p = resolve(outDir, name);
+        if (existsSync(p)) utimesSync(p, now, now);
+      }
+    },
+    closeBundle() {
+      if (!app) return;
+      const dir = resolve(outDir, 'assets');
+      if (!existsSync(dir)) return;
+      const cutoff = Date.now() - KEEP_OLD_ASSETS_DAYS * 86400_000;
+      for (const f of readdirSync(dir)) {
+        const p = resolve(dir, f);
+        const st = statSync(p);
+        if (st.isFile() && st.mtimeMs < cutoff) rmSync(p);
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const app = mode === 'app';
   const outDir = app ? resolve(__dirname, 'dist-app') : resolve(__dirname, '../docs');
   return {
     base: app ? '/' : './',
-    plugins: [react(), cspPlugin(app), brandPlugin(app, outDir)],
+    plugins: [react(), cspPlugin(app), brandPlugin(app, outDir), keepOldAssetsPlugin(app, outDir)],
     server: {
       proxy: {
         // 開發用：把本機 wrangler dev 的圖片 Worker 掛在同一個來源（區網直接連 8787 會被防火牆擋）
@@ -100,7 +133,8 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir,
-      emptyOutDir: true,
+      // 正式站（app）保留舊版分割檔，見 keepOldAssetsPlugin；GitHub Pages 版照舊清空
+      emptyOutDir: !app,
       chunkSizeWarningLimit: 1500,
       // 字型的小分割檔不要內嵌進 CSS（瀏覽器只會下載畫面上用到的字）
       assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),

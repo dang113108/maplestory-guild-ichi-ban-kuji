@@ -1,4 +1,6 @@
 import { setCurrentMe } from './lib/session';
+import { prefetchStage } from './lib/chunks';
+import { ChunkBoundary } from './ui/ChunkBoundary';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, getToken, handleOAuthCallback, logoutRemote, onRetryWaiting, setAuthLostHandler } from './api/client';
 import type { Me } from './types';
@@ -52,6 +54,18 @@ function Shell() {
   }, []);
 
   const me = boot.kind === 'ready' ? boot.me : null;
+
+  // 籤筒（three.js，約 1 MB）登入後趁空檔先下載，點進活動時就不用再等
+  useEffect(() => {
+    if (!me) return;
+    const load = prefetchStage;
+    if ('requestIdleCallback' in window) {
+      const id = requestIdleCallback(load, { timeout: 3000 });
+      return () => cancelIdleCallback(id);
+    }
+    const t = setTimeout(load, 1500);
+    return () => clearTimeout(t);
+  }, [!!me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 多個公會的人：還沒選過就請他選一次（按「先不選」後這次開啟網站不再問）
   const [pickGuild, setPickGuild] = useState(false);
@@ -114,9 +128,11 @@ function Routes({ me, route }: { me: Me; route: string }) {
   const manage = route.match(/^#\/event\/([A-Za-z0-9-]{1,64})\/manage(?:\/(\w+))?$/);
   if (manage)
     return (
-      <Suspense fallback={<Loading />}>
-        <ManagePage key={manage[1]} eventId={manage[1]} section={manage[2] || 'overview'} me={me} />
-      </Suspense>
+      <ChunkBoundary key={manage[1]}>
+        <Suspense fallback={<Loading />}>
+          <ManagePage key={manage[1]} eventId={manage[1]} section={manage[2] || 'overview'} me={me} />
+        </Suspense>
+      </ChunkBoundary>
     );
   const ev = route.match(/^#\/event\/([A-Za-z0-9-]{1,64})(\/preview)?$/);
   if (ev) return <EventPage key={route} eventId={ev[1]} me={me} preview={!!ev[2]} />;

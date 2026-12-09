@@ -48,13 +48,14 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
   const [tex, setTex] = useState<StageTextures | null>(null);
   const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: performance.now() / 1000 - 4, touched: false });
   const drag = useRef<{ x: number; y: number; id: number; moved: boolean } | null>(null);
-  const boxNet = theme?.boxNet || '';
-  const ticketUrl = theme?.ticket || '';
+  const boxNet = safeImg(theme?.boxNet);
+  const ticketUrl = safeImg(theme?.ticket);
   const stageBg = safeImg(theme?.stageBg);
   const failRef = useRef(onTextureFail);
   failRef.current = onTextureFail;
 
   useEffect(() => {
+    // 換圖時保留舊的籤箱，新的好了再換（後台外觀預覽打字時才不會一直閃）
     let alive = true;
     makeStageTextures(title, { boxNet, ticket: ticketUrl }).then((t) => {
       if (!alive) return;
@@ -79,6 +80,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
       <div
         className="stage__canvas"
         onPointerDown={(e) => {
+          if (!tex) return; // 還在準備：不能轉
           control.current.touched = true;
           drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
         }}
@@ -114,10 +116,12 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
         <Canvas dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
           <Scene count={count} tex={tex} control={control} onPick={onPick} onArrived={onArrived} />
         </Canvas>
+        {/* 字型、自訂圖還在載：先告訴大家在準備，不要留一片空白 */}
+        {!tex && <div className="stage__wait">籤箱準備中…</div>}
       </div>
       <div className="stage__bar">
         <span className="stage__hint">{hint || '拖曳轉動籤箱・點一張籤抽出來'}</span>
-        <button className="btn btn--small" onClick={shake}>
+        <button className="btn btn--small" onClick={shake} disabled={!tex}>
           搖一搖
         </button>
       </div>

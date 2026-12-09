@@ -7,6 +7,8 @@ import { fmtTime, prizeColor, prizeCover, prizeRanks, safeImg, shownPrizeName, S
 import { useUI } from '../ui/AppUI';
 import { StatusStamp } from '../ui/controls';
 import { Crew } from '../ui/Crew';
+import { ChunkBoundary } from '../ui/ChunkBoundary';
+import { hasWebGL } from '../lib/chunks';
 import { Loading } from '../App';
 import { PrizePoster } from '../event/PrizePoster';
 import { ZoomImg } from '../ui/ZoomImg';
@@ -22,14 +24,6 @@ const POLL_LIVE_MS = 5 * 60_000;
 
 const KujiStage = lazy(() => import('../event/stage/KujiStage'));
 
-function hasWebGL(): boolean {
-  try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
 
 export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; preview: boolean }) {
   const { ask, toast, showError } = useUI();
@@ -60,6 +54,22 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   useEffect(() => {
     load();
   }, [load]);
+
+  // 籤箱的自訂圖：拿到活動資料就先下載（和籤箱程式同時抓），用跟籤箱一樣的跨網域模式，才會共用快取
+  const boxNetUrl = safeImg(d?.event.theme?.boxNet);
+  const ticketImgUrl = safeImg(d?.event.theme?.ticket);
+  const preloaded = useRef<HTMLImageElement[]>([]); // 留著參考，下載中不會被回收
+  useEffect(() => {
+    if (!webgl) return;
+    for (const u of [boxNetUrl, ticketImgUrl]) {
+      if (!u) continue;
+      const img = new Image();
+      preloaded.current.push(img);
+      img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'no-referrer';
+      img.src = u;
+    }
+  }, [webgl, boxNetUrl, ticketImgUrl]);
 
   // 自動更新：別人抽完、留言後不用重新整理就看得到（中獎牆、剩餘張數、特效廣播）。
   // 只在畫面開著、自己沒在抽或開籤時更新；切回這個分頁時馬上更新一次。失敗就安靜略過，下次再試。
@@ -371,9 +381,11 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       <div className="event-main">
         <div className="event-stage">
           {webgl ? (
-            <Suspense fallback={<div className="stage stage--loading" />}>
-              <KujiStage count={left} title={ev.name} theme={theme} onPick={onPick} onArrived={onArrived} hint={hint} />
-            </Suspense>
+            <ChunkBoundary className="stage">
+              <Suspense fallback={<div className="stage stage--loading" />}>
+                <KujiStage count={left} title={ev.name} theme={theme} onPick={onPick} onArrived={onArrived} hint={hint} />
+              </Suspense>
+            </ChunkBoundary>
           ) : (
             <FlatBox left={left} hint={hint} onDraw={async () => (await onPick()) && onArrived()} />
           )}

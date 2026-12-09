@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { SectionProps } from '../ManagePage';
+import { ChunkBoundary } from '../../ui/ChunkBoundary';
 import { Panel, SaveBar, useDraft } from '../kit';
 import { useBusy } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
@@ -59,9 +60,11 @@ export function LookSection({ data, call }: SectionProps) {
 
       <Panel title="籤箱預覽">
         <div className="look-preview">
+          <ChunkBoundary className="stage">
           <Suspense fallback={<div className="stage stage--loading" />}>
             <KujiStage count={36} title={ev.name} theme={{ boxNet: draft.boxNet, ticket: draft.ticket, stageBg: draft.stageBg }} onPick={async () => false} onArrived={() => {}} hint="預覽：點籤不會抽獎" />
           </Suspense>
+          </ChunkBoundary>
         </div>
       </Panel>
 

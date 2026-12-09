@@ -361,14 +361,13 @@ export function keyOutWindow(img: HTMLImageElement): HTMLCanvasElement | HTMLIma
 }
 
 export async function makeStageTextures(title: string, theme: Theme = {}): Promise<StageTextures> {
-  try {
-    await Promise.all([
-      document.fonts.load(`900 64px "Noto Serif TC"`, '一番賞公會抽籤箱貓尾草印次張' + SPACE.title + SPACE.seal.join('') + title),
-      document.fonts.load(`600 32px "Noto Serif TC"`, title),
-    ]);
-  } catch {
+  // 字型只有預設展開圖（印活動名稱）用得到：先開始載，有自訂展開圖就不等它
+  const fonts = Promise.all([
+    document.fonts.load(`900 64px "Noto Serif TC"`, '一番賞公會抽籤箱貓尾草印次張' + SPACE.title + SPACE.seal.join('') + title),
+    document.fonts.load(`600 32px "Noto Serif TC"`, title),
+  ]).catch(() => {
     /* 字型載不到就用系統字 */
-  }
+  });
   const failed: ThemeKey[] = [];
   const [netImg, ticketImg] = await Promise.all(
     (['boxNet', 'ticket'] as const).map((k) =>
@@ -380,6 +379,8 @@ export async function makeStageTextures(title: string, theme: Theme = {}): Promi
         : Promise.resolve(null),
     ),
   );
+  // 要畫預設展開圖時才等字型，最多 2.5 秒：網路慢時寧可先用系統字，也不要籤箱一直出不來
+  if (!netImg) await Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]);
   const net = toTexture(netImg ? keyOutWindow(netImg) : drawDefaultNet(title));
   const ticket = toTexture(ticketImg || drawDefaultTicket());
   return { faces: sliceNet(net), ticket, failed };
