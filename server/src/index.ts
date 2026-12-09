@@ -3,6 +3,7 @@ import { type Ctx, type Env, type Space, loadSpace } from './context.ts';
 import { finishLogin, inMaintenance, MAINTENANCE_MSG, readCookie, SESSION_COOKIE, startLogin } from './auth.ts';
 import { handleApi } from './router.ts';
 import { handleWs } from './realtime.ts';
+import { BUILD } from './version.gen.ts';
 
 // Durable Object 類別要從主模組匯出
 export { EventRoom } from './room.ts';
@@ -79,6 +80,10 @@ export default {
 
     if (u.pathname === '/api') return handleApi(ctx, req);
     if (u.pathname === '/api/ws') return handleWs(ctx, req);
+    // 後端版本（網頁最下方顯示，用來確認是不是最新版）
+    if (u.pathname === '/api/version' && req.method === 'GET') {
+      return new Response(JSON.stringify(BUILD), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+    }
     if (u.pathname === '/auth/login' && req.method === 'GET') return startLogin(ctx, req);
     if (u.pathname === '/auth/callback' && req.method === 'GET') return finishLogin(ctx, req);
     if (u.pathname.startsWith('/api/') || u.pathname.startsWith('/auth/')) return new Response('Not found', { status: 404 });

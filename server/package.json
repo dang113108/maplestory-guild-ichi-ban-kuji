@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "pretest": "node ../scripts/build-info.mjs",
     "test": "node --test --experimental-sqlite test/*.test.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../scripts/build-info.mjs && tsc --noEmit",
     "dev": "wrangler dev",
     "db:migrate:local": "wrangler d1 migrations apply kuji --local"
   },

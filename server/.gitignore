@@ -4,3 +4,4 @@ node_modules/
 *.sql.local
 seed*.sql
 .migrate/
+src/version.gen.ts

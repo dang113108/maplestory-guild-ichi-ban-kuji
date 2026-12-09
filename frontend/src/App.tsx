@@ -4,7 +4,7 @@ import { ChunkBoundary } from './ui/ChunkBoundary';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, getToken, handleOAuthCallback, logoutRemote, onRetryWaiting, setAuthLostHandler } from './api/client';
 import type { Me } from './types';
-import { guildOf, SPACE } from './space';
+import { guildOf } from './space';
 import { GuildPicker } from './ui/GuildPicker';
 import { AppUIProvider, useUI } from './ui/AppUI';
 import { Masthead } from './pages/Masthead';
@@ -14,6 +14,7 @@ import { EventPage } from './pages/EventPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { CreateEventPage } from './pages/CreateEventPage';
 import { SessionsPage } from './pages/SessionsPage';
+import { Colophon } from './ui/Colophon';
 // 管理介面只有管理員會用到，分開載入
 const ManagePage = lazy(() => import('./admin/ManagePage').then((m) => ({ default: m.ManagePage })));
 
@@ -115,11 +116,7 @@ function Shell() {
         {me && <Routes me={me} route={route} />}
       </main>
       <RetryBanner />
-      <footer className="colophon">
-        <span>{SPACE.org}</span>
-        <span className="colophon__rule" />
-        <span>所有變更公開紀錄</span>
-      </footer>
+      <Colophon />
     </>
   );
 }

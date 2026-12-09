@@ -208,13 +208,64 @@
   border: 2px dashed rgba(33, 26, 20, 0.35);
   border-radius: var(--radius);
 }
+/* 返回活動一覽：跟主辦／管理員名牌同一套的紙卡 */
 .back {
-  font-weight: 700;
-  text-decoration: none;
+  display: inline-flex;
+  align-items: stretch;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  background-image: var(--grain);
+  box-shadow: 3px 3px 0 var(--ink);
   color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.back__arrow {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  background: var(--ink);
+  color: #fff8ec;
+  transition: background 0.15s;
+}
+.back__arrow svg {
+  transition: transform 0.18s;
+}
+.back__text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 3px 14px 4px 10px;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 14px;
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+}
+.back__text small {
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: var(--vermilion);
 }
 .back:hover {
-  text-decoration: underline;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.back:hover .back__arrow {
+  background: var(--vermilion);
+}
+.back:hover .back__arrow svg {
+  transform: translateX(-3px);
+}
+.back:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--ink);
+}
+.back:focus-visible {
+  outline: 3px solid var(--mustard);
+  outline-offset: 2px;
 }
 
 /* ---------------- 表單 ---------------- */
@@ -1185,6 +1236,16 @@ a.pcard:hover .pcard__cta {
 .crew__person + .crew__person {
   padding-left: 10px;
   border-left: 1.5px dotted rgba(33, 26, 20, 0.45);
+}
+.crew__temp {
+  margin-left: -4px;
+  padding: 0 4px;
+  border: 1.5px solid var(--vermilion);
+  color: var(--vermilion);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.5;
 }
 .crew__name {
   overflow: hidden;

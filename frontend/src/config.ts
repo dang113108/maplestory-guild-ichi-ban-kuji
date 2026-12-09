@@ -6,6 +6,6 @@ export const CONFIG = {
   MAINTENANCE_APP: '',
   DISCORD_CLIENT_ID: '1579533166417420308',
   // Google Apps Script Web App 的 /exec 網址
-  API_URL:
-    'https://script.google.com/macros/s/AKfycbzr3lqoBbJj4UFKReU0hXhA5Vk7p6p5utDeEFKZpXmt8haFFL4pxFPZRWGq8w_Gxsb7wQ/exec',
+  // 已封存（2026-12 起兩個網站都在 Cloudflare）；要恢復 GAS 版時再填回 /exec 網址
+  API_URL: '',
 };

@@ -183,6 +183,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   }, [eventId, accept]);
 
   const isAdmin = !!d && (d.perms.prize || d.perms.access);
+  const canView = isAdmin || !!d?.perms.view; // 擁有者：唯讀也能進後台看
   const asMember = preview && isAdmin; // 預覽：顯示還沒抽過的一般成員看到的畫面
 
   /** 使用者點了一張籤 */
@@ -352,9 +353,17 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
 
       <div className="event-top">
         <a href="#/" className="back">
-          ← 活動一覽
+          <span className="back__arrow" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <span className="back__text">
+            <small>BACK</small>
+            活動一覽
+          </span>
         </a>
-        {isAdmin && !asMember && (
+        {canView && !asMember && (
           <a className="btn" href={`#/event/${ev.id}/manage`}>
             管理後台
           </a>

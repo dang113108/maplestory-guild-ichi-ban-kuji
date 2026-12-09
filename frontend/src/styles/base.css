@@ -253,13 +253,45 @@ textarea {
 
 .colophon {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  justify-content: center;
+  gap: 8px;
   padding: 18px 20px 28px;
   color: var(--ink-2);
   font-size: 12px;
   letter-spacing: 0.12em;
+}
+.colophon__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+}
+.colophon a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.colophon a:hover {
+  color: var(--vermilion);
+}
+.colophon__vers {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+.colophon__ver a,
+.colophon__ver code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+.colophon__stale {
+  padding: 2px 8px;
+  border: 1.5px solid var(--vermilion);
+  background: #fff6ea;
+  color: var(--vermilion);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 .colophon__rule {
   width: 60px;

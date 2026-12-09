@@ -39,6 +39,8 @@ export interface AdminEntry {
   canAccess: boolean;
   isOwner?: boolean;
   avatar?: string;
+  /** 擁有者開的臨時管理員：到這個時間自動失效 */
+  tempUntil?: string;
 }
 
 /** 主辦者（建立活動的人）；匯入的舊活動可能沒有 */
@@ -63,6 +65,8 @@ export interface EventSummary extends EventInfo {
   canEnter: boolean;
   hasRole: boolean;
   isAdmin: boolean;
+  /** 看得到後台（管理員；擁有者一律可唯讀檢視） */
+  canView?: boolean;
   admins: AdminEntry[];
   organizer?: Organizer;
   /** 我抽到的第一張 */
@@ -163,6 +167,16 @@ export interface LogPage {
 export interface Perms {
   prize: boolean;
   access: boolean;
+  /** 看得到後台（擁有者一律可以，唯讀） */
+  view?: boolean;
+}
+
+export interface AdminPerms extends Perms {
+  /** 擁有者但不是這個活動的管理員：全部看得到、不能改 */
+  readOnly?: boolean;
+  owner?: boolean;
+  /** 臨時管理員到期時間 */
+  tempUntil?: string | null;
 }
 
 export interface EventDetail {
@@ -213,7 +227,7 @@ export interface UserRef {
 
 export interface AdminData {
   event: EventInfo & { allowedRoles: Role[]; showToAll: boolean; closed: boolean };
-  perms: Perms;
+  perms: AdminPerms;
   prizes: Prize[];
   draws: Draw[];
   admins: AdminEntry[];

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { safeImg } from '../lib/format';
 
-export type CrewPerson = { discordId: string; name: string; avatar?: string; isOwner?: boolean };
+export type CrewPerson = { discordId: string; name: string; avatar?: string; isOwner?: boolean; tempUntil?: string };
 
 /** 頭像：沒有或載不出來時用名字第一個字 */
 export function Avatar({ p, className = '' }: { p: CrewPerson; className?: string }) {
@@ -24,12 +24,13 @@ export function Crew({ label, tone, people }: { label: string; tone: 'host' | 's
       <span className="crew__label">{label}</span>
       <span className="crew__people">
         {people.map((p) => (
-          <span key={p.discordId} className="crew__person" title={p.isOwner ? `${p.name || p.discordId}（擁有者）` : p.name || p.discordId}>
+          <span key={p.discordId} className="crew__person" title={(p.name || p.discordId) + (p.isOwner ? '（擁有者）' : '') + (p.tempUntil ? '・臨時管理員' : '')}>
             <span className="crew__face">
               <Avatar p={p} />
               {p.isOwner && <span className="crew__crown" aria-label="擁有者">★</span>}
             </span>
             <span className="crew__name">{p.name || p.discordId}</span>
+            {p.tempUntil && <span className="crew__temp">臨時</span>}
           </span>
         ))}
       </span>

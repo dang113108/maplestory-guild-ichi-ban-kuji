@@ -4,6 +4,10 @@ compatibility_date = "2025-12-01"
 # 只從自訂網域進入
 workers_dev = false
 preview_urls = false
+# 每次 deploy 前寫出版本資訊（commit、建置時間）→ src/version.gen.ts，網頁最下方顯示
+[build]
+command = "node ../scripts/build-info.mjs"
+
 # 讓 Worker 跑在靠近資料庫的機房（每個請求要和資料庫來回好幾趟，比靠近使用者更重要）
 placement = { mode = "smart" }
 

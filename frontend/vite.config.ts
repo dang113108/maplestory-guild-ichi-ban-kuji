@@ -2,6 +2,8 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+// @ts-expect-error 純 JS 的共用腳本
+import { buildInfo } from '../scripts/build-info.mjs';
 
 /*
  * 兩種建置：
@@ -121,6 +123,8 @@ export default defineConfig(({ mode }) => {
   const outDir = app ? resolve(__dirname, 'dist-app') : resolve(__dirname, '../docs');
   return {
     base: app ? '/' : './',
+    // 前端版本（網頁最下方顯示）
+    define: { __BUILD__: JSON.stringify(buildInfo()) },
     plugins: [react(), cspPlugin(app), brandPlugin(app, outDir), keepOldAssetsPlugin(app, outDir)],
     server: {
       proxy: {
