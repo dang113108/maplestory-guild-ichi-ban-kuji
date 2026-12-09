@@ -160,21 +160,48 @@ export async function userName(ctx: Ctx, id: string) {
 }
 
 /* 管理員清單（擁有者排第一）。查詢與組裝分開，方便放進同一個 batch */
-type AdminRow = { discord_id: string; name: string; can_prize: number; can_access: number; is_owner: number };
+type AdminRow = { discord_id: string; name: string; can_prize: number; can_access: number; is_owner: number; avatar: string | null };
 
 export function adminsStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
   return ctx.db
     .prepare(
-      `SELECT ?3 AS discord_id, COALESCE((SELECT name FROM users WHERE space_id = ?1 AND discord_id = ?3), '擁有者') AS name, 1 AS can_prize, 1 AS can_access, 1 AS is_owner, 0 AS added_at
+      `SELECT ?3 AS discord_id, COALESCE((SELECT name FROM users WHERE space_id = ?1 AND discord_id = ?3), '擁有者') AS name, 1 AS can_prize, 1 AS can_access, 1 AS is_owner, 0 AS added_at,
+         (SELECT avatar FROM users WHERE space_id = ?1 AND discord_id = ?3) AS avatar
        UNION ALL
-       SELECT * FROM (SELECT a.discord_id, COALESCE(u.name, a.name), a.can_prize, a.can_access, 0, a.added_at FROM event_admins a
+       SELECT * FROM (SELECT a.discord_id, COALESCE(u.name, a.name), a.can_prize, a.can_access, 0, a.added_at, u.avatar FROM event_admins a
          LEFT JOIN users u ON u.space_id = ?1 AND u.discord_id = a.discord_id WHERE a.event_id = ?2 ORDER BY a.added_at, a.discord_id)`,
     )
     .bind(ctx.space.id, eventId, ctx.space.ownerId);
 }
 
 export function mapAdmins(rows: unknown[]) {
-  return (rows as AdminRow[]).map((r) => ({ discordId: r.discord_id, name: r.name, canPrize: !!r.can_prize, canAccess: !!r.can_access, isOwner: !!r.is_owner }));
+  return (rows as AdminRow[]).map((r) => ({ discordId: r.discord_id, name: r.name, canPrize: !!r.can_prize, canAccess: !!r.can_access, isOwner: !!r.is_owner, avatar: r.avatar || '' }));
+}
+
+/** 主辦者（建立活動的人）：名字、頭像從登入資料拿，沒登入過就用管理員名單上的名字 */
+export function organizerStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
+  return ctx.db
+    .prepare(
+      `SELECT e.created_by AS discord_id, COALESCE(u.name, a.name, CASE WHEN e.created_by = ?3 THEN '擁有者' END, '') AS name, COALESCE(u.avatar, '') AS avatar
+       FROM events e
+       LEFT JOIN users u ON u.space_id = e.space_id AND u.discord_id = e.created_by
+       LEFT JOIN event_admins a ON a.event_id = e.id AND a.discord_id = e.created_by
+       WHERE e.id = ?2 AND e.space_id = ?1`,
+    )
+    .bind(ctx.space.id, eventId, ctx.space.ownerId);
+}
+
+export type Organizer = { discordId: string; name: string; avatar: string } | null;
+
+export function mapOrganizer(rows: unknown[]): Organizer {
+  const r = rows[0] as { discord_id: string; name: string; avatar: string } | undefined;
+  // 匯入的舊活動可能沒有建立者
+  if (!r || !r.discord_id) return null;
+  return { discordId: r.discord_id, name: r.name || '（未知）', avatar: r.avatar || '' };
+}
+
+export async function eventOrganizer(ctx: Ctx, eventId: string): Promise<Organizer> {
+  return mapOrganizer((await organizerStmt(ctx, eventId).all()).results);
 }
 
 export async function listEventAdmins(ctx: Ctx, eventId: string) {

@@ -231,6 +231,14 @@ test('活動建立者', async (t) => {
     assert.equal(list.length, 1);
     assert.equal(ok(await w.as(P_HOST, ALICE, 'events.list', {})).length, 0);
   });
+  await t.test('organizer (event creator) shows on the list and the event page', async () => {
+    const list = ok(await w.as(P_HOST, BOB, 'events.list', {}));
+    assert.equal(list[0].organizer.discordId, BOB);
+    assert.ok(list[0].organizer.name);
+    const g = ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev }));
+    assert.deepEqual(g.organizer, list[0].organizer);
+    assert.ok(g.admins.every((a: { avatar?: unknown }) => typeof a.avatar === 'string'));
+  });
   await t.test('admin without role: hidden from list, manage page works', async () => {
     ok(await w.as(P_HOST, OWNER, 'eventAdmin.save', { eventId: ev, discordId: CAROL, canAccess: true }));
     assert.equal(ok(await w.as(P_HOST, CAROL, 'events.list', {})).length, 0);

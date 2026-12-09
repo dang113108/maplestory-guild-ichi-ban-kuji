@@ -5,7 +5,8 @@ import { connectLive } from '../api/live';
 import type { Draw, DrawResult, EventDetail, Me, Prize } from '../types';
 import { fmtTime, prizeColor, prizeCover, prizeRanks, safeImg, shownPrizeName, STATUS_LABEL, tierMark } from '../lib/format';
 import { useUI } from '../ui/AppUI';
-import { PermTag, StatusStamp } from '../ui/controls';
+import { StatusStamp } from '../ui/controls';
+import { Crew } from '../ui/Crew';
 import { Loading } from '../App';
 import { PrizePoster } from '../event/PrizePoster';
 import { ZoomImg } from '../ui/ZoomImg';
@@ -359,15 +360,11 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             {fmtTime(ev.startAt)} ～ {fmtTime(ev.endAt)}
           </p>
           {ev.description && <p className="hero__desc">{ev.description}</p>}
-          <p className="hero__admins">
-            管理員：
-            {d.admins.map((a) => (
-              <span key={a.discordId} className="hero__admin">
-                {a.name || a.discordId}
-                {a.isOwner && <PermTag kind="owner" />}
-              </span>
-            ))}
-          </p>
+          <div className="hero__crew">
+            {d.organizer && <Crew label="主辦" tone="host" people={[{ ...d.organizer, isOwner: d.admins.some((a) => a.isOwner && a.discordId === d.organizer?.discordId) }]} />}
+            {/* 主辦者已經單獨列出，管理員這排不再重複 */}
+            <Crew label="管理員" tone="staff" people={d.admins.filter((a) => a.discordId !== d.organizer?.discordId)} />
+          </div>
         </div>
       </header>
 

@@ -3,7 +3,7 @@ import type { Ctx, SessionUser } from './context.ts';
 import { liveRoles } from './auth.ts';
 import { bumpStmt, logStmtIf, mapPublicLog, publicLog, publicLogStmts } from './log.ts';
 import {
-  type DrawRow, type EventRow, type PrizeRow, adminsStmt, attachChoices, canSeeEvent, drawQuota, eventStatus, guildAllowed, guildTagOf, hasEventRole, hasEventRoleLive,
+  type DrawRow, type EventRow, type Organizer, type PrizeRow, adminsStmt, eventOrganizer, mapOrganizer, organizerStmt, attachChoices, canSeeEvent, drawQuota, eventStatus, guildAllowed, guildTagOf, hasEventRole, hasEventRoleLive,
   listEventAdmins, mapAdmins, mapPrizes, parseRoles, prizeSummary, prizeSummaryStmt, publicEvent, serializeDraw, statusMessage, variantDrawsStmt,
 } from './models.ts';
 import { type Actor } from './log.ts';
@@ -76,6 +76,7 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
       hasRole: x.hasRole,
       isAdmin: x.isAdmin,
       admins: await listEventAdmins(ctx, ev.id),
+      organizer: await eventOrganizer(ctx, ev.id),
       myDraw: best ? { tier: best.tier, prizeName: best.prize_name } : null,
       myDrawCount: my.length,
       drawsLeft: Math.max(0, drawQuota(ev, user.id) - my.length),
@@ -124,6 +125,7 @@ type PublicData = {
   version: number;
   prizes: Awaited<ReturnType<typeof prizeSummary>>;
   admins: Awaited<ReturnType<typeof listEventAdmins>>;
+  organizer: Organizer;
   publicLog: Awaited<ReturnType<typeof publicLog>>;
   publicDraws: { time: string; name: string; tier: string; prizeName: string; message?: string; guild?: string; imageUrl?: string; imageUrls?: string[]; variantNames?: string[] }[];
   /** 款式名字（只在伺服器端用） */
@@ -132,7 +134,7 @@ type PublicData = {
 
 function cacheKey(ctx: Ctx, eventId: string, version: number) {
   // 合成的 GET 網址當快取鍵；只在這個 Worker 內使用，不會真的對外請求
-  return new Request(`https://${ctx.space.host}/__cache/ev2/${eventId}/v${version}`);
+  return new Request(`https://${ctx.space.host}/__cache/ev3/${eventId}/v${version}`);
 }
 
 /**
@@ -144,11 +146,12 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
     const hit = await ctx.cache.match(cacheKey(ctx, ev.id, ev.version));
     if (hit) return (await hit.json()) as PublicData;
   }
-  const [verRes, drawsRes, prizesRes, adminsRes, ...logRes] = await ctx.db.batch([
+  const [verRes, drawsRes, prizesRes, adminsRes, orgRes, ...logRes] = await ctx.db.batch([
     ctx.db.prepare('SELECT version FROM events WHERE id = ? AND space_id = ?').bind(ev.id, ctx.space.id),
     ctx.db.prepare('SELECT time, name, tier, prize_name, prize_id, message, guild_tag, variant_id, variant_img, revealed_at FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
     prizeSummaryStmt(ctx, ev.id),
     adminsStmt(ctx, ev.id),
+    organizerStmt(ctx, ev.id),
     ...publicLogStmts(ctx, ev.id, 0),
   ]);
   const version = (verRes.results[0] as { version: number } | undefined)?.version ?? ev.version;
@@ -175,6 +178,7 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
     // 剩餘張數即時扣（抽到還沒開也算抽走了）；中獎牆等開籤才公開
     prizes: mapPrizes(prizesRes.results, rows),
     admins: mapAdmins(adminsRes.results),
+    organizer: mapOrganizer(orgRes.results),
     publicLog: mapPublicLog(logRes, 0),
     publicDraws,
   };
@@ -248,6 +252,7 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
     event: publicEvent(ev, status),
     prizes: pub.prizes,
     admins: pub.admins,
+    organizer: pub.organizer ?? null,
     myDraw: myDraws[0] || null,
     myDraws,
     drawQuota: quota,

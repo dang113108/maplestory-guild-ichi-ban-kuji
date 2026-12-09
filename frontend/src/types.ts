@@ -38,7 +38,11 @@ export interface AdminEntry {
   canPrize: boolean;
   canAccess: boolean;
   isOwner?: boolean;
+  avatar?: string;
 }
+
+/** 主辦者（建立活動的人）；匯入的舊活動可能沒有 */
+export type Organizer = { discordId: string; name: string; avatar?: string } | null;
 
 export interface EventInfo {
   id: string;
@@ -60,6 +64,7 @@ export interface EventSummary extends EventInfo {
   hasRole: boolean;
   isAdmin: boolean;
   admins: AdminEntry[];
+  organizer?: Organizer;
   /** 我抽到的第一張 */
   myDraw: { tier: string; prizeName: string } | null;
   myDrawCount?: number;
@@ -166,6 +171,7 @@ export interface EventDetail {
   event: EventInfo;
   prizes: Prize[];
   admins: AdminEntry[];
+  organizer?: Organizer;
   /** 最新一張 */
   myDraw: Draw | null;
   /** 我抽到的全部（新的在前） */

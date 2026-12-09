@@ -1110,3 +1110,146 @@ a.pcard:hover .pcard__cta {
 .whoami button.whoami__guild:hover {
   border-color: var(--ink-3);
 }
+
+/* ---------------- 頭像、主辦／管理員名牌 ---------------- */
+.avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  overflow: hidden;
+  background: var(--paper-2);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ink-2);
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.crew {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  background-image: var(--grain);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.crew__label {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 4px 8px;
+  border-right: 2px solid var(--ink);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: #fff8ec;
+  text-shadow: 1px 1px 0 rgba(33, 26, 20, 0.35);
+}
+.crew--host .crew__label {
+  background: var(--vermilion);
+}
+.crew--staff .crew__label {
+  background: var(--indigo);
+}
+.crew__people {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+  padding: 4px 6px;
+  min-width: 0;
+}
+.crew__person {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 4px;
+  min-width: 0;
+  font-family: var(--serif);
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--ink);
+}
+/* 人跟人之間用點線隔開，像名冊 */
+.crew__person + .crew__person {
+  padding-left: 10px;
+  border-left: 1.5px dotted rgba(33, 26, 20, 0.45);
+}
+.crew__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 14em;
+}
+.crew--host .crew__person {
+  font-size: 15px;
+}
+.crew--host .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  border-width: 2px;
+  box-shadow: 0 0 0 2px #f3c64a;
+}
+/* 擁有者：頭像右上角一顆小金星 */
+.crew__face {
+  position: relative;
+  display: inline-flex;
+}
+.crew__crown {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  font-size: 11px;
+  line-height: 1;
+  color: #d9a521;
+  text-shadow: 0 0 2px #fff, 1px 1px 0 var(--ink);
+}
+
+/* 活動卡：主辦者 */
+.pcard__host {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(33, 26, 20, 0.3);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.pcard__hostlabel {
+  flex: none;
+  padding: 0 5px;
+  background: var(--vermilion);
+  color: #fff8ec;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  line-height: 1.7;
+}
+.pcard__host .avatar {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+}
+.pcard__hostname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}

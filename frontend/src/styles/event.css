@@ -61,20 +61,13 @@
   max-width: 62ch;
   white-space: pre-wrap;
 }
-.hero__admins {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--ink-3);
+.hero__crew {
+  margin: 10px 0 0;
   display: flex;
-  gap: 8px;
+  gap: 12px 16px;
   flex-wrap: wrap;
   align-items: center;
-}
-.hero__admin {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  color: var(--ink-2);
+  max-width: 100%;
 }
 
 /* ---------------- 籤箱＋側欄 ---------------- */
@@ -966,7 +959,7 @@
   min-height: 86px;
 }
 .cork__group.is-first .wticket__main {
-  gap: 10px;
+  column-gap: 10px;
   padding: 10px;
 }
 .cork__group.is-first .wticket__badge {
@@ -994,7 +987,7 @@
   min-height: 62px;
 }
 .cork__group:not(.is-first):not(.is-second) .wticket__main {
-  gap: 6px;
+  column-gap: 6px;
   padding: 6px;
 }
 .cork__group:not(.is-first):not(.is-second) .wticket__badge {
@@ -1008,7 +1001,7 @@
 }
 /* 「你」章不要蓋到名字 */
 .wticket.is-mine .wticket__name {
-  padding-right: 22px;
+  padding-right: 36px;
 }
 /* 依賞分區：每一區頂端是一張釘在軟木板上的標籤條 */
 .cork__group + .cork__group {
@@ -1204,6 +1197,52 @@
   font-size: 10px;
   letter-spacing: 0.02em;
   color: var(--ink-3);
+}
+/*
+ * 名字獨佔最上面一整行（小張的籤很窄，跟賞別章、款式小圖擠同一行時名字只剩兩三個字，企鵝站再加公會圖示就只剩圖示）。
+ * 下面是：賞別章｜獎品名＋日期｜款式小圖。
+ */
+.wticket__main {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name name name'
+    'badge prize photo'
+    'badge date photo';
+  align-items: center;
+  align-content: center;
+  row-gap: 2px;
+}
+.wticket__info {
+  display: contents;
+}
+.wticket__name {
+  grid-area: name;
+  min-width: 0;
+}
+.wticket__badge {
+  grid-area: badge;
+}
+.wticket__prize {
+  grid-area: prize;
+  min-width: 0;
+}
+.wticket__date {
+  grid-area: date;
+  min-width: 0;
+  overflow: hidden;
+}
+.wticket__main > .wticket__photos {
+  grid-area: photo;
+}
+/* 「你」章：放在名字那一行的右端（不貼紙邊，免得被撕線的半圓缺口切掉） */
+.wticket__main .wticket__you {
+  position: static;
+  grid-area: name;
+  justify-self: end;
+  align-self: center;
+  margin-right: 4px;
 }
 .wticket__tear {
   width: var(--tear);
@@ -1721,6 +1760,47 @@
   }
   .cork {
     padding: 18px 10px;
+  }
+  /* 手機兩欄的籤很窄：拿掉左邊的賞別章（右邊撕線和分區標題都有賞別）、撕線窄一點，名字和獎品、日期才放得下 */
+  .cork .cork__group:not(.is-first) .cork__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .cork .cork__group:not(.is-first) .wticket .wticket__badge {
+    display: none;
+  }
+  .cork .cork__group:not(.is-first) .wticket .wticket__main {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name name'
+      'prize photo'
+      'date photo';
+    column-gap: 6px;
+    padding: 6px;
+  }
+  .cork .cork__group:not(.is-first) .wticket .wticket__paper {
+    --tear: 34px;
+    min-height: 62px;
+  }
+  .cork .cork__group:not(.is-first) .wticket .wticket__name {
+    font-size: 13px;
+  }
+  .cork .cork__group:not(.is-first) .wticket .wticket__prize {
+    font-size: 11px;
+  }
+  .cork .cork__group:not(.is-first) .wticket .wticket__date {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .cork .cork__group:not(.is-first) .wticket .wticket__variant img,
+  .cork .cork__group:not(.is-first) .wticket .wticket__variant .zoomable,
+  .cork .cork__group:not(.is-first) .wticket .wticket__variant--blank {
+    width: 30px;
+    height: 30px;
+  }
+  /* 一張籤多個款式：手機只貼第一張，靠「×2」標記 */
+  .cork .cork__group:not(.is-first) .wticket .wticket__photos.is-stack .wticket__variant + .wticket__variant {
+    display: none;
   }
 }
 /* 點圖片放大 */
@@ -2676,7 +2756,8 @@
 .wticket__pcount {
   position: absolute;
   z-index: 5;
-  right: -6px;
+  /* 放左下：右下角太靠撕線的半圓缺口，會被切掉 */
+  left: -6px;
   bottom: -4px;
   padding: 0 4px;
   border-radius: 8px;
