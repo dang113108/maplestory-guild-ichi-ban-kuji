@@ -68,3 +68,17 @@ test('one-time create grants', async (t) => {
     assert.equal((w.d1.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n, logsBefore);
   });
 });
+
+test('grant: promotion clears it, no double log', async () => {
+  const w = await standardWorld();
+  ok(await w.as(P_HOST, OWNER, 'eventCreator.save', { discordId: ALICE, enabled: true }));
+  ok(await w.as(P_HOST, ALICE, 'createGrant.save', { discordId: DAVE, enabled: true }));
+  // 升成建立者再拿掉：之前的一次權限不會冒回來
+  ok(await w.as(P_HOST, OWNER, 'eventCreator.save', { discordId: DAVE, enabled: true }));
+  ok(await w.as(P_HOST, OWNER, 'eventCreator.save', { discordId: DAVE, enabled: false }));
+  const me = ok(await w.as(P_HOST, DAVE, 'me'));
+  assert.deepEqual([me.canCreateEvents, me.createOnce], [false, false]);
+  // 紀錄：給一次就一筆
+  const h = ok(await w.as(P_HOST, ALICE, 'createGrants.list')).history.filter((x: { kind: string; targetId: string }) => x.kind === 'grant' && x.targetId === DAVE);
+  assert.equal(h.length, 1);
+});

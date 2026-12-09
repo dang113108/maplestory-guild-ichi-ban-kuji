@@ -112,6 +112,9 @@ export async function liveRoles(ctx: Ctx, user: SessionUser, mode: RoleMode): Pr
     const until = ctx.now + m.retryAfterSec * 1000;
     await ctx.db.prepare('UPDATE sessions SET cooldown_until = ? WHERE jti = ? AND space_id = ?').bind(until, user.jti, ctx.space.id).run();
     user.cooldownUntil = until;
+  } else {
+    // 其他錯誤：這次請求內不再重問（活動一覽會對每個活動檢查一次，不然每個都打一次 Discord、記一次忙碌）
+    user.cooldownUntil = Math.max(user.cooldownUntil, ctx.now + 1);
   }
   await noteBusy(ctx, 'discord');
   return fallback();

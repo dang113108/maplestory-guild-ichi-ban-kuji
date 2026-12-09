@@ -2592,8 +2592,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bcast__card.is-first,
-  .bcast__card.is-second,
+  /* 權重要高過上面 :not(.has-bg)／.has-bg 的動畫規則 */
+  .bcast .bcast__card.is-first,
+  .bcast .bcast__card.is-second,
   .bcast__fx i,
   .bcast__shine {
     animation: none;

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { UserRef } from '../types';
 
 const ID_RE = /^\d{17,20}$/;
@@ -13,12 +13,18 @@ export function MemberPicker({ users, onChange, placeholder = '輸入名字或�
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const matches = useMemo(() => {
     const q = text.trim().toLowerCase();
     const list = q ? users.filter((u) => u.name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q) || u.discordId.includes(q)) : users;
     return list.slice(0, 50);
   }, [text, users]);
+
+  // 方向鍵移到清單外時跟著捲
+  useEffect(() => {
+    if (open) listRef.current?.children[hi]?.scrollIntoView({ block: 'nearest' });
+  }, [hi, open]);
 
   const type = (v: string) => {
     setText(v);
@@ -40,6 +46,13 @@ export function MemberPicker({ users, onChange, placeholder = '輸入名字或�
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
+          // 注音／拼音選字中的 Enter、方向鍵是給輸入法的
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === 'ArrowDown' && !open) {
+            e.preventDefault();
+            setOpen(true);
+            return;
+          }
           if (!open || !matches.length) return;
           if (e.key === 'ArrowDown') {
             e.preventDefault();
@@ -48,8 +61,9 @@ export function MemberPicker({ users, onChange, placeholder = '輸入名字或�
             e.preventDefault();
             setHi((h) => (h - 1 + matches.length) % matches.length);
           } else if (e.key === 'Enter' && !ID_RE.test(text.trim())) {
+            // 沒打字就按 Enter：不要默默選第一個人（連按兩下會直接送出）
             e.preventDefault();
-            pick(matches[hi]);
+            if (text.trim() && matches[hi]) pick(matches[hi]);
           } else if (e.key === 'Escape') setOpen(false);
         }}
         placeholder={placeholder}
@@ -58,12 +72,15 @@ export function MemberPicker({ users, onChange, placeholder = '輸入名字或�
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
+        aria-activedescendant={open && matches[hi] ? `${listId}-${hi}` : undefined}
       />
       {open && (
-        <ul className="mpick__list" id={listId} role="listbox">
+        // 點清單的捲軸不要讓輸入框失焦（會把清單關掉）
+        <ul className="mpick__list" id={listId} role="listbox" ref={listRef} onMouseDown={(e) => e.preventDefault()}>
           {matches.map((u, i) => (
             <li
               key={u.discordId}
+              id={`${listId}-${i}`}
               role="option"
               aria-selected={i === hi}
               className={i === hi ? 'is-hi' : ''}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { LogPage, Me, OwnerData } from '../types';
 import { useUI } from '../ui/AppUI';
@@ -137,9 +137,9 @@ function PeoplePanel({
         onSubmit={(e) => {
           e.preventDefault();
           const id = pick.trim();
-          if (!/^\d{17,20}$/.test(id)) return toast('請選擇成員或貼上 Discord ID');
-          if (id === me.user.id) return toast('擁有者本來就在名單上');
-          if (listed.has(id)) return toast('已在名單上');
+          if (!/^\d{17,20}$/.test(id)) return toast('請選擇成員或貼上 Discord ID', true);
+          if (id === me.user.id) return toast('擁有者本來就在名單上', true);
+          if (listed.has(id)) return toast('已在名單上', true);
           run(() =>
             save(id, true).then(() => {
               setPick('');
@@ -214,14 +214,17 @@ function OwnerLogs({ d }: { d: OwnerData }) {
   const toApi = (x: typeof f) => ({ eventId: x.eventId, actorId: x.actorId, actions: LOG_GROUPS.find((g) => g.key === x.group)?.actions || [] });
   const fetchPage = (x: typeof f, offset: number) => api<LogPage>('logs.list', { eventId: '', filter: toApi(x), offset });
 
+  // 連續換篩選：只採用最後一次的結果
+  const seq = useRef(0);
   const change = (p: Partial<typeof f>) => {
     const nf = { ...f, ...p };
     setF(nf);
     setLoading(true);
+    const n = ++seq.current;
     fetchPage(nf, 0)
-      .then(setPage)
-      .catch(showError)
-      .finally(() => setLoading(false));
+      .then((r) => n === seq.current && setPage(r))
+      .catch((e) => n === seq.current && showError(e))
+      .finally(() => n === seq.current && setLoading(false));
   };
 
   return (

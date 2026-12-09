@@ -84,8 +84,8 @@ export function GrantsPage() {
           onSubmit={(e) => {
             e.preventDefault();
             const id = pick.trim();
-            if (!/^\d{17,20}$/.test(id)) return toast('請選擇成員或貼上 Discord ID');
-            if (listed.has(id)) return toast('對方已經有了');
+            if (!/^\d{17,20}$/.test(id)) return toast('請選擇成員或貼上 Discord ID', true);
+            if (listed.has(id)) return toast('對方已經有了', true);
             run(async () => {
               setD(await api<CreateGrants>('createGrant.save', { discordId: id, enabled: true }));
               setPick('');

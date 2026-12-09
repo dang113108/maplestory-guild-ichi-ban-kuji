@@ -44,10 +44,23 @@ interface Control {
   touched: boolean;
 }
 
+function disposeTextures(t: StageTextures) {
+  for (const x of Object.values(t.faces)) x.dispose();
+  t.ticket.dispose();
+}
+
+// 卸載時釋放最後一份材質
+function useDisposeOnUnmount(tex: StageTextures | null) {
+  const last = useRef(tex);
+  last.current = tex;
+  useEffect(() => () => { if (last.current) disposeTextures(last.current); }, []);
+}
+
 export default function KujiStage({ count, title, onPick, onArrived, theme, hint, onTextureFail }: KujiStageProps) {
   const [tex, setTex] = useState<StageTextures | null>(null);
   // 貼好圖的籤箱真的畫出第一個畫面了（材質好了之後，上傳到顯示卡可能還要一段時間）
   const [shown, setShown] = useState(false);
+  useDisposeOnUnmount(tex);
   const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: performance.now() / 1000 - 4, touched: false });
   const drag = useRef<{ x: number; y: number; id: number; moved: boolean } | null>(null);
   const boxNet = safeImg(theme?.boxNet);
@@ -63,8 +76,12 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
       // 自訂圖出任何錯都退回預設籤箱，不要一直停在「準備中」
       .catch(() => makeStageTextures(title, {}).then((t) => ({ ...t, failed: [boxNet && 'boxNet', ticketUrl && 'ticket'].filter(Boolean) as StageTextures['failed'] })))
       .then((t) => {
-        if (!alive) return;
-        setTex(t);
+        if (!alive) return disposeTextures(t);
+        // 換圖（後台預覽打字時）：舊的材質從顯示卡釋放
+        setTex((old) => {
+          if (old && old !== t) setTimeout(() => disposeTextures(old), 0);
+          return t;
+        });
         failRef.current?.(t.failed);
       })
       .catch((e) => console.error('[stage] textures', e));

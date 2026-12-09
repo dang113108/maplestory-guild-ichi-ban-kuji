@@ -675,6 +675,8 @@ async function toggleSpaceRole(ctx: Ctx, user: SessionUser, kind: 'session' | 'c
       ? ctx.db.prepare('INSERT OR IGNORE INTO space_admins (space_id, kind, discord_id, name, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?)').bind(ctx.space.id, kind, target, targetName, user.id, ctx.now)
       : ctx.db.prepare('DELETE FROM space_admins WHERE space_id = ? AND kind = ? AND discord_id = ?').bind(ctx.space.id, kind, target),
     logStmt(ctx, user, '', action, { target, targetName, enabled }),
+    // 升成活動建立者：手上沒用掉的一次權限作廢（不然之後被拿掉建立者，又會冒出一次權限）
+    ...(kind === 'creator' && enabled ? [ctx.db.prepare('DELETE FROM create_grants WHERE space_id = ? AND discord_id = ?').bind(ctx.space.id, target)] : []),
   ]);
   return getOwnerData(ctx, user);
 }
@@ -762,6 +764,7 @@ export async function createEvent(ctx: Ctx, user: SessionUser, p: P) {
 
 export async function getCreateGrants(ctx: Ctx, user: SessionUser) {
   await requireFullCreator(ctx, user);
+  await liveRoles(ctx, user, 'admin'); // 被踢出公會的建立者不能再看成員名單
   const rows = await ctx.db
     .prepare(
       `SELECT g.discord_id, COALESCE(u.name, g.name) AS name, g.granted_by, COALESCE(b.name, '') AS by_name, g.granted_at FROM create_grants g
@@ -823,13 +826,14 @@ export async function saveCreateGrant(ctx: Ctx, user: SessionUser, discordId: un
     if (await hasCreateGrant(ctx, target)) throw err('BAD_REQUEST', '對方已經有一次建立權限了，用掉之後才能再給');
     await ctx.db.batch([
       ctx.db.prepare('INSERT OR IGNORE INTO create_grants (space_id, discord_id, name, granted_by, granted_at) VALUES (?, ?, ?, ?, ?)').bind(ctx.space.id, target, targetName, user.id, ctx.now),
-      logStmt(ctx, user, '', 'createGrant.save', { target, targetName, enabled: true }),
+      // 兩人同時給：只有真的寫進去的那次留紀錄
+      logStmtIf(ctx, user, '', 'createGrant.save', { target, targetName, enabled: true }, 'changes() > 0', []),
     ]);
   } else {
     if (!(await hasCreateGrant(ctx, target))) throw err('NOT_FOUND', '對方的建立權限已經用掉或被收回了');
     await ctx.db.batch([
       ctx.db.prepare('DELETE FROM create_grants WHERE space_id = ? AND discord_id = ?').bind(ctx.space.id, target),
-      logStmt(ctx, user, '', 'createGrant.save', { target, targetName, enabled: false }),
+      logStmtIf(ctx, user, '', 'createGrant.save', { target, targetName, enabled: false }, 'changes() > 0', []),
     ]);
   }
   return getCreateGrants(ctx, user);

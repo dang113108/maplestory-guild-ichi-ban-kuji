@@ -430,6 +430,8 @@ textarea {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* 無限循環的動畫只跑一次就停（不然每幀跳到隨機位置，變成閃爍） */
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
