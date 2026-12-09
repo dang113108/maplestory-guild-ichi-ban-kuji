@@ -48,7 +48,12 @@ export function CreateEventPage() {
     run(async () => {
       const r = await api<{ eventId: string }>('event.create', { ...draft, startAt: fromLocalInput(draft.startAt), endAt: fromLocalInput(draft.endAt) }).catch((e) => {
         // 一次權限已經被用掉／收回：更新登入者資料，再顯示錯誤
-        if (e?.code === 'FORBIDDEN' && currentMe()?.createOnce) window.dispatchEvent(new Event('kuji:reload-me'));
+        if (e?.code === 'FORBIDDEN' && currentMe()?.createOnce) {
+          // 已經不能建立了：表單不用再擋「還沒儲存」，回列表
+          clearDirty();
+          location.hash = '#/';
+          window.dispatchEvent(new Event('kuji:reload-me'));
+        }
         throw e;
       });
       clearDirty();

@@ -24,40 +24,57 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'closed', label: '已關閉' },
 ];
 
+const STALE = new Error('stale');
+
 export function EventListPage({ me }: { me: Me }) {
   const { showError } = useUI();
   const [page, setPage] = useState(0);
   // 篩選記在這次瀏覽（回到列表時保持）
-  const [filter, setFilter] = useState<Filter>(() => (sessionStorage.getItem('kuji_list_filter') as Filter) || 'all');
+  const [filter, setFilter] = useState<Filter>(() => {
+    const saved = sessionStorage.getItem('kuji_list_filter');
+    return FILTERS.some((f) => f.key === saved) ? (saved as Filter) : 'all';
+  });
   const [data, setData] = useState<EventPage | null>(null);
   const [busy, setBusy] = useState(false);
   // 抓過的頁先留著：切篩選／換頁直接顯示，背景再更新（不用等伺服器）
   const cache = useRef(new Map<string, EventPage>());
   const want = useRef('');
+  // 每個 key 最後一次發出的請求編號：慢回來的舊結果不寫進快取
+  const sent = useRef(new Map<string, number>());
+  const reqNo = useRef(0);
   // 卡片進場動畫只在第一次載入播，切篩選不重播
   const [entered, setEntered] = useState(false);
 
   useEffect(() => {
     const key = `${filter}:${page}`;
     want.current = key;
-    const load = (f: Filter, p: number) => api<EventPage>('events.list', { page: p, ...(f !== 'all' ? { filter: f } : {}) });
+    const load = (f: Filter, p: number) => {
+      const k = `${f}:${p}`;
+      const n = ++reqNo.current;
+      sent.current.set(k, n);
+      return api<EventPage>('events.list', { page: p, ...(f !== 'all' ? { filter: f } : {}) }).then((d) => {
+        if (sent.current.get(k) !== n) throw STALE;
+        cache.current.set(k, d);
+        return d;
+      });
+    };
     const hit = cache.current.get(key);
     if (hit) setData(hit);
     setBusy(!hit);
     load(filter, page)
       .then((d) => {
-        cache.current.set(key, d);
         if (want.current !== key) return;
+        // 活動變少、這頁已經不存在：回最後一頁
+        const last = Math.max(0, Math.ceil(d.total / d.pageSize) - 1);
+        if (page > last) return setPage(last);
         setData(d);
         // 第一次載入後，其他篩選的第一頁先抓好
         if (cache.current.size === 1 && d.counts)
           for (const f of FILTERS)
             if (f.key !== filter && (f.key === 'all' || d.counts[f.key] > 0))
-              load(f.key, 0)
-                .then((x) => cache.current.set(`${f.key}:0`, x))
-                .catch(() => {});
+              load(f.key, 0).catch(() => {});
       })
-      .catch((e) => want.current === key && showError(e))
+      .catch((e) => e !== STALE && want.current === key && showError(e))
       .finally(() => want.current === key && setBusy(false));
   }, [page, filter, showError]);
 
@@ -108,7 +125,7 @@ export function EventListPage({ me }: { me: Me }) {
       )}
 
       {!data.items.length ? (
-        <p className="empty">{filter === 'all' ? '目前沒有可參加的活動' : `沒有${FILTERS.find((f) => f.key === filter)!.label}的活動`}</p>
+        <p className="empty">{filter === 'all' ? '目前沒有可參加的活動' : `沒有${FILTERS.find((f) => f.key === filter)?.label || ''}的活動`}</p>
       ) : (
         <div className={`poster-grid ${busy ? 'is-busy' : ''} ${entered ? 'is-entered' : ''}`}>
           {data.items.map((ev, i) => (

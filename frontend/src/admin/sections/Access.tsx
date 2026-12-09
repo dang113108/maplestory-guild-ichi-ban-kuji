@@ -168,7 +168,8 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
           e.preventDefault();
           const v = Number(extra);
           if (!target || !v) return;
-          const name = users.find((u) => u.discordId === target)?.name || target;
+          // 已經在加抽名單上的人（貼 ID 進來的）也用名單上的名字
+          const name = users.find((u) => u.discordId === target)?.name || list.find((x) => x.discordId === target)?.name || target;
           run(async () => {
             if (await grant(target, name, v)) {
               setWho('');

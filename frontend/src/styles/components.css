@@ -377,8 +377,8 @@ textarea {
   position: absolute;
   z-index: 30;
   top: calc(100% + 6px);
-  right: 0;
-  /* 欄位窄時（例如篩選列）依內容撐寬，靠右對齊 */
+  left: 0;
+  /* 依內容撐寬，往右展開（新增列的輸入框在左邊）；篩選列在最右邊，改成往左展開（見下） */
   width: max-content;
   min-width: 100%;
   max-width: min(440px, 92vw);
@@ -392,6 +392,11 @@ textarea {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
 }
+.filters .mpick__list {
+  left: auto;
+  right: 0;
+}
+
 .mpick__list li {
   display: flex;
   align-items: baseline;

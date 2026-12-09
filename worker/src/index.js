@@ -110,9 +110,21 @@ async function upload(req, env) {
 
 /* ---------------- 代抓別站圖片 ---------------- */
 
-const FETCH_MAX_BYTES = 15 * 1024 * 1024;
+const FETCH_MAX_BYTES = 10 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
+const FETCH_MAX_HOPS = 3;
 const FETCH_TYPES = new Set(['image/webp', 'image/png', 'image/jpeg', 'image/gif']);
+const TOO_BIG = '圖片太大（上限 10 MB），請下載後用「選擇檔案」開啟';
+
+/** 代抓的網址（含每一次轉址）都要過這關：只要一般 https 網站，不碰本站、IP、localhost、非標準埠 */
+function checkFetchUrl(u, selfHost) {
+  if (u.protocol !== 'https:' || u.username || u.password) throw new HttpError(400, '只接受 https 開頭的圖片網址');
+  const h = u.hostname.replace(/\.$/, '').toLowerCase();
+  if (h === selfHost) throw new HttpError(400, '這已經是本站的圖片了');
+  if ((u.port && u.port !== '443') || !h.includes('.') || h.includes(':') || h.includes('[') || /^[\d.]+$/.test(h) || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) {
+    throw new HttpError(400, '這個網址不能代抓，請下載後用「選擇檔案」開啟');
+  }
+}
 
 async function fetchRemote(req, env, cors) {
   const ticket = await verifyTicket((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), String(env.UPLOAD_SECRET || '').trim());
@@ -122,8 +134,8 @@ async function fetchRemote(req, env, cors) {
   } catch {
     throw new HttpError(400, '網址格式不正確');
   }
-  if (target.protocol !== 'https:' || target.username || target.password) throw new HttpError(400, '只接受 https 開頭的圖片網址');
-  if (target.hostname === new URL(req.url).hostname) throw new HttpError(400, '這已經是本站的圖片了');
+  const selfHost = new URL(req.url).hostname.toLowerCase();
+  checkFetchUrl(target, selfHost);
 
   // 每人每天的代抓次數（同一個額度計數器，不佔上傳次數）
   const quota = env.QUOTA.get(env.QUOTA.idFromName('global'));
@@ -133,33 +145,51 @@ async function fetchRemote(req, env, cors) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch(target.toString(), { headers: { Accept: 'image/webp,image/png,image/jpeg,image/gif;q=0.9', 'User-Agent': 'Mozilla/5.0 (compatible; kuji-img/1.0)' }, redirect: 'follow', signal: ac.signal }).catch(() => {
-      throw new HttpError(502, '連不上那個網站');
-    });
+    // 轉址自己跟：每一跳都重新檢查網址（不讓別站把我們轉去不該去的地方）
+    let res;
+    let url = target;
+    for (let hop = 0; ; hop++) {
+      res = await fetch(url.toString(), { headers: { Accept: 'image/webp,image/png,image/jpeg,image/gif;q=0.9', 'User-Agent': 'Mozilla/5.0 (compatible; kuji-img/1.0)' }, redirect: 'manual', signal: ac.signal }).catch((e) => {
+        if (e && e.name === 'AbortError') throw e; // 逾時：外面回 504
+        throw new HttpError(502, '連不上那個網站');
+      });
+      if (res.status < 300 || res.status >= 400) break;
+      const loc = res.headers.get('Location');
+      if (!loc || hop >= FETCH_MAX_HOPS) throw new HttpError(502, '那個網站轉址太多次');
+      try {
+        url = new URL(loc, url);
+      } catch {
+        throw new HttpError(502, '那個網站轉址的網址不正確');
+      }
+      checkFetchUrl(url, selfHost);
+    }
     if (!res.ok) throw new HttpError(502, `那個網站回應 ${res.status}`);
-    if (Number(res.headers.get('Content-Length') || 0) > FETCH_MAX_BYTES) throw new HttpError(413, '圖片太大（上限 15 MB）');
-    // 邊讀邊算大小，超過就停
+    if (!res.body) throw new HttpError(502, '那個網站沒有回傳內容');
+    if (Number(res.headers.get('Content-Length') || 0) > FETCH_MAX_BYTES) throw new HttpError(413, TOO_BIG);
+    // 邊讀邊算大小；開頭幾個位元組就先看檔頭，不是圖片馬上停（不信任對方宣告的格式）
     const reader = res.body.getReader();
+    const stop = async (status, msg) => {
+      await reader.cancel().catch(() => {});
+      ac.abort();
+      throw new HttpError(status, msg);
+    };
     const parts = [];
     let size = 0;
+    let type = '';
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > FETCH_MAX_BYTES) {
-        await reader.cancel();
-        throw new HttpError(413, '圖片太大（上限 15 MB）');
-      }
+      if (size > FETCH_MAX_BYTES) await stop(413, TOO_BIG);
       parts.push(value);
+      if (!type && size >= 16) {
+        const head = parts.length === 1 ? parts[0] : joinParts(parts, size);
+        type = sniff(head) || sniffGif(head);
+        if (!FETCH_TYPES.has(type)) await stop(415, '這個網址不是圖片（或格式不支援）');
+      }
     }
-    const bytes = new Uint8Array(size);
-    let o = 0;
-    for (const p of parts) {
-      bytes.set(p, o);
-      o += p.length;
-    }
-    // 看檔頭，不信任對方宣告的格式
-    const type = sniff(bytes) || sniffGif(bytes);
+    const bytes = joinParts(parts, size);
+    if (!type) type = sniff(bytes) || sniffGif(bytes);
     if (!FETCH_TYPES.has(type)) throw new HttpError(415, '這個網址不是圖片（或格式不支援）');
     return new Response(bytes, { headers: { ...cors, 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   } catch (e) {
@@ -171,8 +201,19 @@ async function fetchRemote(req, env, cors) {
   }
 }
 
+function joinParts(parts, size) {
+  const out = new Uint8Array(size);
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+}
+
+/** GIF87a / GIF89a */
 function sniffGif(b) {
-  return b.length > 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 ? 'image/gif' : '';
+  return b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 && (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61 ? 'image/gif' : '';
 }
 
 function safeSeg(s) {

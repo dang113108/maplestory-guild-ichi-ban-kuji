@@ -84,18 +84,22 @@ export async function savedRoles(ctx: Ctx): Promise<Role[]> {
   return rows.results.map((r) => ({ id: r.role_id, label: r.label }));
 }
 
-function rememberRolesStmts(ctx: Ctx, roles: Role[]) {
+/** onlyIfEvent：建立活動時，活動真的寫進去了才記（一次權限被搶先用掉時不寫） */
+function rememberRolesStmts(ctx: Ctx, roles: Role[], onlyIfEvent = '') {
   if (!roles.length) return [];
+  const cond = onlyIfEvent ? ' AND EXISTS (SELECT 1 FROM events WHERE id = ?5)' : '';
+  const args = (...a: unknown[]) => (onlyIfEvent ? [...a, onlyIfEvent] : a);
   return [
     ...roles.map((r, i) =>
       ctx.db
-        .prepare('INSERT INTO saved_roles (space_id, role_id, label, used_at) VALUES (?, ?, ?, ?) ON CONFLICT (space_id, role_id) DO UPDATE SET label = excluded.label, used_at = excluded.used_at')
-        .bind(ctx.space.id, r.id, r.label, ctx.now + i),
+        // WHERE true：SQLite 的 INSERT … SELECT … ON CONFLICT 需要 WHERE 才能分辨語法
+        .prepare(`INSERT INTO saved_roles (space_id, role_id, label, used_at) SELECT ?1, ?2, ?3, ?4 WHERE true${cond} ON CONFLICT (space_id, role_id) DO UPDATE SET label = excluded.label, used_at = excluded.used_at`)
+        .bind(...args(ctx.space.id, r.id, r.label, ctx.now + i)),
     ),
     // 最多記 50 筆
     ctx.db
-      .prepare('DELETE FROM saved_roles WHERE space_id = ?1 AND role_id NOT IN (SELECT role_id FROM saved_roles WHERE space_id = ?1 ORDER BY used_at DESC LIMIT 50)')
-      .bind(ctx.space.id),
+      .prepare(`DELETE FROM saved_roles WHERE space_id = ?1 AND role_id NOT IN (SELECT role_id FROM saved_roles WHERE space_id = ?1 ORDER BY used_at DESC LIMIT 50)${onlyIfEvent ? ' AND EXISTS (SELECT 1 FROM events WHERE id = ?2)' : ''}`)
+      .bind(...(onlyIfEvent ? [ctx.space.id, onlyIfEvent] : [ctx.space.id])),
   ];
 }
 
@@ -735,7 +739,7 @@ export async function createEvent(ctx: Ctx, user: SessionUser, p: P) {
       )
       // 預設「手動關閉」，建立時勾選才直接依活動時間開放
       .bind(id, ctx.space.id, f.name, f.description, f.coverUrl, f.startAt, f.endAt, openNow ? 0 : 1, JSON.stringify(roles), showToAll ? 1 : 0, user.id, ctx.now),
-    ...rememberRolesStmts(ctx, roles),
+    ...rememberRolesStmts(ctx, roles, id),
   ];
   const addAdmin = (discordId: string, name: string, cp: boolean, ca: boolean) =>
     ctx.db
@@ -825,7 +829,10 @@ export async function saveCreateGrant(ctx: Ctx, user: SessionUser, discordId: un
     if (await canCreateEvents(ctx, { id: target })) throw err('BAD_REQUEST', '對方本來就是活動建立者，不需要給次數');
     if (await hasCreateGrant(ctx, target)) throw err('BAD_REQUEST', '對方已經有一次建立權限了，用掉之後才能再給');
     await ctx.db.batch([
-      ctx.db.prepare('INSERT OR IGNORE INTO create_grants (space_id, discord_id, name, granted_by, granted_at) VALUES (?, ?, ?, ?, ?)').bind(ctx.space.id, target, targetName, user.id, ctx.now),
+      // 同時被升為活動建立者：寫入時再確認一次，不留下多餘的一次權限
+      ctx.db
+        .prepare("INSERT OR IGNORE INTO create_grants (space_id, discord_id, name, granted_by, granted_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM space_admins WHERE space_id = ?1 AND kind = 'creator' AND discord_id = ?2)")
+        .bind(ctx.space.id, target, targetName, user.id, ctx.now),
       // 兩人同時給：只有真的寫進去的那次留紀錄
       logStmtIf(ctx, user, '', 'createGrant.save', { target, targetName, enabled: true }, 'changes() > 0', []),
     ]);
@@ -923,7 +930,10 @@ export async function uploadTicket(ctx: Ctx, user: SessionUser, eventId: string,
   if (!UPLOAD_KINDS.includes(String(kind))) throw err('BAD_REQUEST', '不支援的圖片種類');
   let ev: EventRow | null = null;
   if (eventId) ev = (await requirePerm(ctx, user, eventId, 'prize')).ev;
-  else if (!(await createAccess(ctx, user))) throw err('FORBIDDEN', '只有能建立活動的人可以上傳');
+  else {
+    if (!(await createAccess(ctx, user))) throw err('FORBIDDEN', '只有能建立活動的人可以上傳');
+    await liveRoles(ctx, user, 'admin'); // 已經不在伺服器的人不行（跟有 eventId 時一樣）
+  }
   if (!uploadConfigured(ctx)) throw err('NOT_SETUP', '圖片上傳尚未設定');
   // 每人 10 分鐘 30 張（同一個 Worker 執行個體內的粗略限制；正式限流靠 Cloudflare 規則）
   const key = ctx.space.id + ':' + user.id;

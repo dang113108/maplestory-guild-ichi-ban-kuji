@@ -65,7 +65,10 @@ function loadFromFile(file: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => resolve(img);
+    img.onload = () => {
+      URL.revokeObjectURL(url); // 解碼好了就不需要這個網址（不釋放會一直佔記憶體到關分頁）
+      resolve(img);
+    };
     img.onerror = () => {
       URL.revokeObjectURL(url);
       reject(new Error('decode'));
@@ -141,15 +144,24 @@ async function encode(c: HTMLCanvasElement): Promise<Blob> {
 /** 別站的圖不能直接讀像素：請圖片伺服器代抓（要有上傳權限） */
 async function fetchViaProxy(url: string, eventId: string, kind: string): Promise<Blob> {
   const { ticket, uploadUrl } = await api<{ ticket: string; uploadUrl: string }>('upload.ticket', { eventId, kind });
-  const res = await fetch(uploadUrl.replace(/\/+$/, '') + '/fetch', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + ticket, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
-  }).catch(() => {
-    throw new Error('連不上圖片伺服器');
-  });
-  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || '讀不到這張圖');
-  return res.blob();
+  // 圖片伺服器那邊最多等 15 秒；這邊多留一點，還是沒回應就放棄，不要一直卡在「讀取中」
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 30_000);
+  const fail = (e: unknown, msg: string): never => {
+    throw new Error((e as Error)?.name === 'AbortError' ? '那個網站太慢了，請下載後用「選擇檔案」開啟' : msg);
+  };
+  try {
+    const res = await fetch(uploadUrl.replace(/\/+$/, '') + '/fetch', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + ticket, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+      signal: ac.signal,
+    }).catch((e) => fail(e, '連不上圖片伺服器'));
+    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || '讀不到這張圖');
+    return await res.blob().catch((e) => fail(e, '下載到一半斷線了，請再試一次'));
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 interface View {
@@ -187,6 +199,15 @@ function ImageTool({ target, initialUrl, onClose, onUrl }: { target: ImageTarget
   const ph = Math.round((pw * H) / W);
   const uploadEnabled = !!currentMe()?.uploadEnabled;
 
+  const [fetching, setFetching] = useState(false);
+  // 每次開新圖都換號：還在代抓的舊網址回來時，不要蓋掉後來選的圖
+  const loadNo = useRef(0);
+  useEffect(
+    () => () => {
+      loadNo.current++;
+    },
+    [],
+  );
   const take = useCallback((i: HTMLImageElement) => {
     setImg(i);
     setView(fitView(i, W, H, 'cover'));
@@ -197,7 +218,11 @@ function ImageTool({ target, initialUrl, onClose, onUrl }: { target: ImageTarget
     (f: Blob | null | undefined) => {
       if (!f) return;
       if (!/^image\//.test(f.type)) return toast('請選擇圖片檔', true);
-      loadFromFile(f).then(take).catch(() => toast('讀不了這張圖', true));
+      const n = ++loadNo.current;
+      setFetching(false);
+      loadFromFile(f)
+        .then((i) => n === loadNo.current && take(i))
+        .catch(() => n === loadNo.current && toast('讀不了這張圖', true));
     },
     [take, toast],
   );
@@ -229,22 +254,23 @@ function ImageTool({ target, initialUrl, onClose, onUrl }: { target: ImageTarget
     ctx.drawImage(out, 0, 0);
   }, [img, view, keys, tol, soft, pw, ph]);
 
-  const [fetching, setFetching] = useState(false);
   const loadUrl = async () => {
     const u = urlIn.trim();
     if (!/^https:\/\//.test(u)) return setLoadErr('請輸入 https 開頭的圖片網址');
+    const n = ++loadNo.current;
     setLoadErr('');
     setFetching(true);
     try {
       // 對方允許跨網域就直接讀；不允許就請圖片伺服器代抓
-      take(await loadFromUrl(u).catch(async () => {
+      const i = await loadFromUrl(u).catch(async () => {
         if (!uploadEnabled) throw new Error('讀不到這張圖，請下載後用「選擇檔案」開啟');
         return loadFromFile(await fetchViaProxy(u, target.eventId, target.kind));
-      }));
+      });
+      if (n === loadNo.current) take(i);
     } catch (e) {
-      setLoadErr((e as Error).message === 'decode' ? '讀不了這張圖' : (e as Error).message || '讀不到這張圖');
+      if (n === loadNo.current) setLoadErr((e as Error).message === 'decode' ? '讀不了這張圖' : (e as Error).message || '讀不到這張圖');
     } finally {
-      setFetching(false);
+      if (n === loadNo.current) setFetching(false);
     }
   };
 

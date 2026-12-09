@@ -102,8 +102,12 @@ function PeoplePanel({
   const [busy, run] = useBusy();
   const listed = new Set(list.map((a) => a.discordId));
   const cands = d.users.filter((u) => !listed.has(u.discordId) && u.discordId !== me.user.id);
+  // 連續移除／新增：只套用最後送出的那次結果
+  const seq = useRef(0);
   const save = async (discordId: string, enabled: boolean) => {
-    onData(await api<OwnerData>(action, { discordId, enabled }));
+    const n = ++seq.current;
+    const r = await api<OwnerData>(action, { discordId, enabled });
+    if (n === seq.current) onData(r);
     toast(`已更新${title}`);
   };
   return (
@@ -214,17 +218,32 @@ function OwnerLogs({ d }: { d: OwnerData }) {
   const toApi = (x: typeof f) => ({ eventId: x.eventId, actorId: x.actorId, actions: LOG_GROUPS.find((g) => g.key === x.group)?.actions || [] });
   const fetchPage = (x: typeof f, offset: number) => api<LogPage>('logs.list', { eventId: '', filter: toApi(x), offset });
 
-  // 連續換篩選：只採用最後一次的結果
+  // 連續換篩選／換頁：只採用最後一次的結果；離開這頁後回來的結果不管
   const seq = useRef(0);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const latest = (n: number) => alive.current && n === seq.current;
   const change = (p: Partial<typeof f>) => {
     const nf = { ...f, ...p };
     setF(nf);
     setLoading(true);
     const n = ++seq.current;
     fetchPage(nf, 0)
-      .then((r) => n === seq.current && setPage(r))
-      .catch((e) => n === seq.current && showError(e))
-      .finally(() => n === seq.current && setLoading(false));
+      .then((r) => latest(n) && setPage(r))
+      .catch((e) => latest(n) && showError(e))
+      .finally(() => latest(n) && setLoading(false));
+  };
+  const turn = (off: number) => {
+    const n = ++seq.current;
+    setLoading(false);
+    return fetchPage(f, off).then((r) => {
+      if (latest(n)) setPage(r);
+    });
   };
 
   return (
@@ -257,7 +276,7 @@ function OwnerLogs({ d }: { d: OwnerData }) {
         </Field>
       </div>
       <div className={loading ? 'is-loading' : ''}>
-        <LogTable page={page} eventNames={eventNames} onPage={(off) => fetchPage(f, off).then(setPage)} />
+        <LogTable page={page} eventNames={eventNames} onPage={turn} />
       </div>
     </Panel>
   );

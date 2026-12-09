@@ -4,6 +4,7 @@ import type { Draw, Prize } from '../types';
 import { ZoomImg } from '../ui/ZoomImg';
 import { prizeCover, fmtTime, hash01, prizeColor, prizeRanks, RANK_CLASS, safeImg, shownPrizeName, tierMark } from '../lib/format';
 import { GuildLegend, GuildName } from '../ui/GuildName';
+import { guildOf } from '../space';
 
 /** 每一區一開始顯示幾張，多的按「再顯示」 */
 const PAGE = 12;
@@ -33,7 +34,8 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
   const groups: Group[] = prizes.map((p, i) => ({ key: p.id, idx: i, tier: p.tier, name: p.name, items: [] }));
   const other: Group = { key: '_other', idx: -1, tier: '其他', name: '已移除的獎品', items: [] };
   // 選單：抽過的人，抽最多的在前
-  const people = [...draws.reduce((m, d) => m.set(d.name, (m.get(d.name) || 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
+  // 有選公會時只列這個公會的人
+  const people = [...draws.filter((d) => !guild || d.guild === guild).reduce((m, d) => m.set(d.name, (m.get(d.name) || 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
   let hits = 0;
   draws.forEach((d, i) => {
     if (!match(d)) return;
@@ -55,7 +57,7 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
         {!draws.length ? (
           <p className="cork__empty">還沒有人抽獎，第一張籤等你來貼</p>
         ) : filtering && !hits ? (
-          <p className="cork__empty">{needle ? `找不到「${filter.q.trim()}」的籤` : '這個公會還沒有人抽到'}</p>
+          <p className="cork__empty">{needle ? `${guild ? `${guildOf(guild)?.label || '這個公會'}裡` : ''}找不到「${filter.q.trim()}」的籤` : '這個公會還沒有人抽到'}</p>
         ) : (
           // 篩選時只列出這個人有抽到的賞
           groups

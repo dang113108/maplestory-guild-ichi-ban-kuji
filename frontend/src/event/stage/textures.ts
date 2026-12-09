@@ -333,6 +333,7 @@ export function keyOutWindow(img: HTMLImageElement): HTMLCanvasElement | HTMLIma
   const L = netLayout(1);
   const W = img.naturalWidth;
   const H = img.naturalHeight;
+  if (!W || !H) throw new Error('empty image'); // 沒有尺寸的圖（例如部分 SVG）：交給外面退回預設展開圖
   const sx = W / L.width;
   const sy = H / L.height;
   const f = L.faces.front;

@@ -1,7 +1,7 @@
 import { setCurrentMe } from './lib/session';
 import { prefetchStage } from './lib/chunks';
 import { ChunkBoundary } from './ui/ChunkBoundary';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, getToken, handleOAuthCallback, logoutRemote, onRetryWaiting, setAuthLostHandler } from './api/client';
 import type { Me } from './types';
 import { guildOf } from './space';
@@ -32,17 +32,26 @@ export function App() {
 function Shell() {
   const { route, toast, showError } = useUI();
   const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
+  // 每次拿 me／登出都換號：慢回來的舊回應不能蓋掉新的（例如登出後又被拉回登入狀態）
+  const meSeq = useRef(0);
 
   useEffect(() => {
     setAuthLostHandler((message) => setBoot({ kind: 'login', message }));
     let cancelled = false;
-    const loadMe = () =>
-      api<Me>('me')
+    const loadMe = () => {
+      const n = ++meSeq.current;
+      return api<Me>('me')
         .then((me) => {
+          if (cancelled || n !== meSeq.current) return;
           setCurrentMe(me);
-          if (!cancelled) setBoot({ kind: 'ready', me });
+          setBoot({ kind: 'ready', me });
         })
-        .catch((e) => !cancelled && !/^AUTH_/.test(e.code) && setBoot({ kind: 'login', message: e.message }));
+        .catch((e) => {
+          if (cancelled || n !== meSeq.current || /^AUTH_/.test(e.code)) return;
+          // 已經在用的人背景重新整理失敗（網路閃一下）：維持現狀，不要踢回登入畫面
+          setBoot((b) => (b.kind === 'ready' ? b : { kind: 'login', message: e.message }));
+        });
+    };
 
     // 權限變了（例如用掉一次建立權限）：重新拿一次 me，「建立活動」按鈕跟著消失
     window.addEventListener('kuji:reload-me', loadMe);
@@ -100,6 +109,7 @@ function Shell() {
       <Masthead
         me={me}
         onLogout={() => {
+          meSeq.current++;
           logoutRemote();
           setBoot({ kind: 'login' });
         }}

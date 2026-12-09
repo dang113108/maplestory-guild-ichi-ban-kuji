@@ -16,6 +16,7 @@ const RETRY_MS = 30_000;
 export const PUSH_GAP_MS = 1000;
 /** 負責補推的請求這麼久沒回來（Worker 被中斷）就當作沒有，下一次變動自己推 */
 const PENDING_STALE_MS = 10_000;
+const PENDING_GRACE_MS = 2_000;
 
 /**
  * 推送節流閘：
@@ -37,7 +38,8 @@ export class PushGate {
       this.nextAt = now + this.gap;
       return { go: true };
     }
-    const pending = this.pendingSince > 0 && now - this.pendingSince < PENDING_STALE_MS;
+    // 補推的人應該在 nextAt 回來；超過一段寬限還沒回來（被中斷、失敗）就當作沒有，免得最後狀態一直推不出去
+    const pending = this.pendingSince > 0 && now - this.pendingSince < PENDING_STALE_MS && now < this.nextAt + PENDING_GRACE_MS;
     if (pending) return { go: false };
     if (now >= this.nextAt) {
       this.nextAt = now + this.gap;

@@ -125,12 +125,12 @@ test('即時更新', async (t) => {
   await t.test('burst of draws is merged: one push now, one trailing push with everything', async () => {
     const w = await standardWorld();
     const ev = await openEvent(w, P_HOST);
-    const rooms = fakeRooms(150);
+    const rooms = fakeRooms(500);
     w.env.ROOMS = rooms;
     for (const u of [ALICE, BOB, OWNER]) ok(await w.as(P_HOST, u, 'event.draw', { eventId: ev, reqId: rid() }));
     await tick();
     assert.equal(rooms.calls.length, 1, 'first push goes out right away');
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 650));
     assert.equal(rooms.calls.length, 2, 'the rest merged into one trailing push');
     const last = JSON.parse(rooms.calls[1].body);
     assert.equal(last.pub.prizes.reduce((s: number, p: { remaining: number }) => s + p.remaining, 0), 3, 'trailing push has all three draws');
@@ -143,6 +143,14 @@ test('即時更新', async (t) => {
     assert.deepEqual(g.ask(20, false), { go: false });
     // 補推的人沒回來：10 秒後的變動自己推
     assert.equal(g.ask(20_000, false).go, true);
+  });
+
+  await t.test('push gate: a lost trailing push stops blocking soon after it was due', () => {
+    const g = new PushGate(1000);
+    g.ask(0, false);
+    assert.equal(g.ask(10, false).later, true);
+    assert.deepEqual(g.ask(2_500, false), { go: false }, 'still within grace');
+    assert.equal(g.ask(3_100, false).go, true, 'past nextAt + grace: push again');
   });
 
   await t.test('websocket: needs same origin, login and event access', async () => {

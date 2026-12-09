@@ -62,7 +62,9 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, fil
     stmts.push(adminsStmt(ctx, x.ev.id), organizerStmt(ctx, x.ev.id));
     if (shownOf(x.ev.id).length) stmts.push(ctx.db.prepare('SELECT id, sp FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(x.ev.id));
   }
-  const res = stmts.length ? await ctx.db.batch(stmts) : [];
+  // 不分頁時活動可能很多：分批送，避免單次 batch 太大
+  const res: D1Result[] = [];
+  for (let i = 0; i < stmts.length; i += 60) res.push(...(await ctx.db.batch(stmts.slice(i, i + 60))));
   let k = 0;
 
   const items = [];

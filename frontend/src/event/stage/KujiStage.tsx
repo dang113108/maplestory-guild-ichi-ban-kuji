@@ -51,18 +51,20 @@ function disposeTextures(t: StageTextures) {
   t.ticket.dispose();
 }
 
-// 卸載時釋放最後一份材質
-function useDisposeOnUnmount(tex: StageTextures | null) {
-  const last = useRef(tex);
-  last.current = tex;
-  useEffect(() => () => { if (last.current) disposeTextures(last.current); }, []);
-}
 
 export default function KujiStage({ count, title, onPick, onArrived, theme, hint, onTextureFail }: KujiStageProps) {
   const [tex, setTex] = useState<StageTextures | null>(null);
   // 貼好圖的籤箱真的畫出第一個畫面了（材質好了之後，上傳到顯示卡可能還要一段時間）
   const [shown, setShown] = useState(false);
-  useDisposeOnUnmount(tex);
+  // 目前在用的材質（不靠 render 更新）：換圖時釋放舊的、卸載時釋放這份
+  const texRef = useRef<StageTextures | null>(null);
+  useEffect(
+    () => () => {
+      if (texRef.current) disposeTextures(texRef.current);
+      texRef.current = null;
+    },
+    [],
+  );
   const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: performance.now() / 1000 - 4, touched: false });
   const drag = useRef<{ x: number; y: number; id: number; moved: boolean } | null>(null);
   const boxNet = safeImg(theme?.boxNet);
@@ -80,10 +82,10 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
       .then((t) => {
         if (!alive) return disposeTextures(t);
         // 換圖（後台預覽打字時）：舊的材質從顯示卡釋放
-        setTex((old) => {
-          if (old && old !== t) setTimeout(() => disposeTextures(old), 0);
-          return t;
-        });
+        const old = texRef.current;
+        texRef.current = t;
+        setTex(t);
+        if (old && old !== t) setTimeout(() => disposeTextures(old), 0);
         failRef.current?.(t.failed);
       })
       .catch((e) => console.error('[stage] textures', e));
@@ -138,8 +140,12 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
           c.invalidate?.();
         }}
         onPointerCancel={() => {
+          // 被系統手勢打斷：跟放開一樣，之後慢慢回正
           drag.current = null;
-          control.current.dragging = false;
+          const c = control.current;
+          c.dragging = false;
+          c.releasedAt = performance.now() / 1000;
+          c.invalidate?.();
         }}
       >
         <Canvas frameloop="demand" dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
@@ -417,6 +423,7 @@ function Scene({
     const idx = sim.bodies.indexOf(body);
     if (!ok || idx < 0) {
       busy.current = false;
+      control.current.invalidate?.(); // 取消了：再畫一次，剛剛放大的籤縮回去
       return;
     }
     // 箱子座標 → 世界座標

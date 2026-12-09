@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { CreateGrants } from '../types';
 import { fmtTime } from '../lib/format';
@@ -17,14 +17,26 @@ export function GrantsPage() {
   const [pick, setPick] = useState('');
   const [reset, setReset] = useState(0);
   const [busy, run] = useBusy();
+  // 同時收回／給予好幾筆：只套用最後送出的那次結果（慢回來的舊名單不蓋掉新的）
+  const seq = useRef(0);
+  const save = async (discordId: string, enabled: boolean) => {
+    const n = ++seq.current;
+    const r = await api<CreateGrants>('createGrant.save', { discordId, enabled });
+    if (n === seq.current) setD(r);
+  };
 
   useEffect(() => {
+    let alive = true;
     api<CreateGrants>('createGrants.list')
-      .then(setD)
+      .then((r) => alive && setD(r))
       .catch((e) => {
+        if (!alive) return; // 已經離開這頁：不要再跳錯誤、把人拉回首頁
         showError(e);
         if (!/^AUTH_/.test(e.code)) location.hash = '#/';
       });
+    return () => {
+      alive = false;
+    };
   }, [showError]);
 
   if (!d) return <Loading />;
@@ -68,7 +80,7 @@ export function GrantsPage() {
                     tone="danger"
                     onClick={async () => {
                       if (!(await ask(`收回「${g.name || g.discordId}」的建立權限？`, [{ label: '收回', value: true, tone: 'danger' }]))) return;
-                      setD(await api<CreateGrants>('createGrant.save', { discordId: g.discordId, enabled: false }));
+                      await save(g.discordId, false);
                       toast('已收回');
                     }}
                   >
@@ -87,7 +99,7 @@ export function GrantsPage() {
             if (!/^\d{17,20}$/.test(id)) return toast('請選擇成員或貼上 Discord ID', true);
             if (listed.has(id)) return toast('對方已經有了', true);
             run(async () => {
-              setD(await api<CreateGrants>('createGrant.save', { discordId: id, enabled: true }));
+              await save(id, true);
               setPick('');
               setReset((n) => n + 1);
               toast('已給予');
