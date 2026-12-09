@@ -59,7 +59,7 @@ MAINTENANCE = "0"
 [env.test]
 name = "kuji-app-test"
 placement = { mode = "smart" }
-routes = [{ pattern = "penguin-test.common-cats-tail.fyi", custom_domain = true }]
+routes = [{ pattern = "penguin-test.common-cats-tail.fyi", custom_domain = true }, { pattern = "cat-test.common-cats-tail.fyi", custom_domain = true }]
 
 [env.test.assets]
 # 和正式版用同一份前端（npm run build:app），方便實際看畫面

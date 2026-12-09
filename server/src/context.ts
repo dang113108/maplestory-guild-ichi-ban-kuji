@@ -29,6 +29,8 @@ export interface SpaceConfig {
   description?: string; // OG 說明
   icons?: { ico?: string; png32?: string; png180?: string; og?: string };
   guildTags?: GuildTag[];
+  /** 只有這個空間維護中（擁有者以外不能登入） */
+  maintenance?: boolean;
 }
 
 export interface Space {

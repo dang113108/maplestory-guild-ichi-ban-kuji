@@ -272,3 +272,13 @@ test('維護模式：只有擁有者能登入、使用', async () => {
   w.env.MAINTENANCE = '0';
   ok(await w.raw(P_HOST, c, 'me'));
 });
+
+test('維護模式：只維護單一空間', async () => {
+  const w = await standardWorld();
+  w.spaces[C_HOST] = { ...w.spaces[C_HOST], config: { ...w.spaces[C_HOST].config, maintenance: true } };
+  const r = await w.oauth(C_HOST, ALICE);
+  assert.equal(r.cookie, null);
+  assert.match(decodeURIComponent(r.location), /維護中/);
+  assert.ok((await w.oauth(C_HOST, OWNER)).cookie, 'owner still gets in');
+  assert.ok((await w.oauth(P_HOST, ALICE)).cookie, 'other space unaffected');
+});

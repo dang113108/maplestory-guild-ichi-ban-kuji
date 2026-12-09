@@ -255,7 +255,8 @@ export const isOwner = (ctx: Ctx, user: { id: string }) => user.id === ctx.space
 
 /** 維護模式（wrangler vars MAINTENANCE = "1"）：只有擁有者能登入、使用 */
 export const MAINTENANCE_MSG = '網站維護中，暫時無法登入';
-export const inMaintenance = (ctx: Ctx) => ctx.env.MAINTENANCE === '1';
+/** 維護中：全部空間（wrangler 的 MAINTENANCE）或單一空間（spaces.config.maintenance，改完約 1 分鐘生效） */
+export const inMaintenance = (ctx: Ctx) => ctx.env.MAINTENANCE === '1' || ctx.space.config.maintenance === true;
 export const blockedByMaintenance = (ctx: Ctx, id: string) => inMaintenance(ctx) && id !== ctx.space.ownerId;
 
 async function spaceRole(ctx: Ctx, kind: 'creator' | 'session', discordId: string) {

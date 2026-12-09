@@ -10,6 +10,12 @@
  *   --roles guild：活動限定改成目標空間設定的全部公會身分組；--roles keep：保留原本的（ID 要存在目標伺服器）
  *   --guild-tag：舊抽獎紀錄的公會標示（例如 cat）
  *   --tz：試算表時區與 UTC 差幾小時（預設 8；會用操作紀錄自動核對）
+ *
+ * 整個網站搬家（例如貓尾草）：
+ *   node scripts/gas-import.ts --xlsx .migrate/kuji.xlsx --seed seed-cat.sql --space cat \
+ *     --all [--exclude <活動 ID>] --roles keep --out .migrate/import-cat.sql
+ *   --all：全部活動（依建立時間），另外搬使用者、預設管理員、登入管理員、全站操作紀錄、用過的身分組
+ *   活動建立者存在 GAS 指令碼屬性，不在試算表裡：搬完到擁有者頁面重新加
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { readXlsx, type SheetRows } from './xlsx.ts';
@@ -30,8 +36,10 @@ const die = (msg: string): never => {
 const xlsxPath = opt('xlsx') || die('缺少 --xlsx');
 const seedPath = opt('seed') || die('缺少 --seed');
 const spaceCode = opt('space') || die('缺少 --space');
-const eventIds = opts('event');
-if (!eventIds.length) die('缺少 --event');
+const all = args.includes('--all');
+const exclude = new Set(opts('exclude'));
+let eventIds = opts('event');
+if (!eventIds.length && !all) die('缺少 --event 或 --all');
 const rolesMode = opt('roles') || 'guild';
 const guildTag = opt('guild-tag') || '';
 const outPath = opt('out') || die('缺少 --out');
@@ -81,6 +89,12 @@ const json = (v: unknown, fallback: string) => {
 };
 const q = (v: string | number | null) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${v.replace(/'/g, "''")}'`);
 
+if (all) {
+  eventIds = events
+    .filter((e) => !exclude.has(S(e.id)))
+    .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0))
+    .map((e) => S(e.id));
+}
 /* ---------- 時區核對：活動建立紀錄裡的 ISO 時間 vs 試算表的日期 ---------- */
 for (const l of logs) {
   if (S(l.action) !== 'event.create') continue;
@@ -161,7 +175,7 @@ for (const eventId of eventIds) {
     const time = T(d.time)!;
     out.push(
       `INSERT INTO draws (id, space_id, event_id, time, discord_id, name, prize_id, tier, prize_name, req_id, guild_tag, message, message_at, variant_id, variant_img, revealed_at, redo_times) VALUES (` +
-        [q(S(d.id)), q(spaceId), q(eventId), time, q(S(d.discordId)), q(S(d.name)), q(S(d.prizeId)), q(S(d.tier)), q(S(d.prizeName)), q(S(d.reqId) || 'gas-' + S(d.id)), q(guildTag), q(S(d.message)), T(d.messageAt, false), q(S(d.variantId)), q(S(d.variantImg)), time, 0].join(', ') +
+        [q(S(d.id)), q(spaceId), q(eventId), time, q(S(d.discordId)), q(S(d.name)), q(S(d.prizeId)), q(S(d.tier)), q(S(d.prizeName)), q(S(d.reqId) || 'gas-' + S(d.id)), q(guildTag), q(S(d.message)), q(T(d.messageAt, false)), q(S(d.variantId)), q(S(d.variantImg)), time, 0].join(', ') +
         ');',
     );
   }
@@ -185,6 +199,49 @@ for (const eventId of eventIds) {
     `  建立者：${S(ev.createdBy)}；管理員 ${evAdmins.length} 位：${evAdmins.map((a) => S(a.name) || S(a.discordId)).join('、') || '（無）'}`,
     `  身分組：${oldRoles.map((r) => `${r.label}(${r.id})`).join('、') || '（未設定）'} → ${roles.map((r) => `${r.label}(${r.id})`).join('、')}`,
     `  獎品 ${evPrizes.length} 項（共 ${evPrizes.reduce((s, p) => s + N(p.remaining), 0)} 張剩餘）、抽獎紀錄 ${evDraws.length} 筆、操作紀錄 ${evLogs.length} 筆`,
+  );
+}
+
+/* ---------- 整個網站：使用者、空間管理員、全站紀錄、用過的身分組 ---------- */
+if (all) {
+  out.push('\n-- 使用者');
+  for (const u of sheet('Users')) {
+    if (!/^\d{15,22}$/.test(S(u.discordId))) continue;
+    out.push(
+      `INSERT INTO users (space_id, discord_id, name, username, avatar, last_login) VALUES (${[q(spaceId), q(S(u.discordId)), q(S(u.name)), q(S(u.username)), q(S(u.avatar)), T(u.lastLogin, false) ?? 0].join(', ')}) ON CONFLICT (space_id, discord_id) DO NOTHING;`,
+    );
+  }
+  out.push('\n-- 預設管理員、登入管理員');
+  for (const a of sheet('DefaultAdmins')) {
+    out.push(
+      `INSERT INTO space_admins (space_id, kind, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (${[q(spaceId), q('default'), q(S(a.discordId)), q(S(a.name)), B(a.canPrize), B(a.canAccess), q(S(a.addedBy)), T(a.addedAt, false) ?? 0].join(', ')});`,
+    );
+  }
+  for (const a of sheet('SessionAdmins')) {
+    out.push(
+      `INSERT INTO space_admins (space_id, kind, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (${[q(spaceId), q('session'), q(S(a.discordId)), q(S(a.name)), 0, 0, q(S(a.addedBy)), T(a.addedAt, false) ?? 0].join(', ')});`,
+    );
+  }
+  out.push('\n-- 全站操作紀錄（不屬於任何活動的）');
+  const global = logs.filter((l) => !S(l.eventId));
+  for (const l of global) {
+    out.push(
+      `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) VALUES (${[q(spaceId), T(l.time)!, q(S(l.actorId)), q(S(l.actorName)), q(''), q(S(l.action)), q(S(l.detail) || '{}'), 0].join(', ')});`,
+    );
+  }
+  out.push('\n-- 用過的身分組（建立活動時可直接勾選）');
+  const seen = new Map<string, string>();
+  for (const id of eventIds) {
+    const ev = events.find((e) => S(e.id) === id)!;
+    for (const r of JSON.parse(json(ev.allowedRoles, '[]')) as { id: string; label: string }[]) if (/^\d{15,22}$/.test(String(r.id))) seen.set(String(r.id), String(r.label || ''));
+  }
+  [...seen].forEach(([id, label], i) => {
+    out.push(`INSERT INTO saved_roles (space_id, role_id, label, used_at) VALUES (${[q(spaceId), q(id), q(label), Date.now() + i].join(', ')}) ON CONFLICT (space_id, role_id) DO NOTHING;`);
+  });
+  summary.push(
+    `網站：使用者 ${sheet('Users').length} 位、預設管理員 ${sheet('DefaultAdmins').length} 位、登入管理員 ${sheet('SessionAdmins').length} 位、全站紀錄 ${global.length} 筆、身分組 ${seen.size} 個`,
+    exclude.size ? `排除活動：${[...exclude].join('、')}` : '',
+    '活動建立者不在試算表裡（GAS 指令碼屬性）：搬完到擁有者頁面重新加',
   );
 }
 
