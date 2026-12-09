@@ -13,21 +13,32 @@ interface EventPage {
   total: number;
   page: number;
   pageSize: number;
+  counts?: Record<Filter, number>;
 }
+
+type Filter = 'all' | 'open' | 'upcoming' | 'closed';
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'open', label: '販售中' },
+  { key: 'upcoming', label: '即將開始' },
+  { key: 'closed', label: '已關閉' },
+];
 
 export function EventListPage({ me }: { me: Me }) {
   const { showError } = useUI();
   const [page, setPage] = useState(0);
+  // 篩選記在這次瀏覽（回到列表時保持）
+  const [filter, setFilter] = useState<Filter>(() => (sessionStorage.getItem('kuji_list_filter') as Filter) || 'all');
   const [data, setData] = useState<EventPage | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setBusy(true);
-    api<EventPage>('events.list', { page })
+    api<EventPage>('events.list', { page, ...(filter !== 'all' ? { filter } : {}) })
       .then(setData)
       .catch(showError)
       .finally(() => setBusy(false));
-  }, [page, showError]);
+  }, [page, filter, showError]);
 
   if (!data) return <Loading />;
   const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
@@ -47,8 +58,30 @@ export function EventListPage({ me }: { me: Me }) {
         )}
       </header>
 
+      {data.counts && data.counts.all > 0 && (
+        <div className="list-filter" role="group" aria-label="篩選活動">
+          {FILTERS.filter((f) => f.key === 'all' || f.key === filter || data.counts![f.key] > 0).map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              className={`list-filter__item ${f.key === filter ? 'is-on' : ''}`}
+              aria-pressed={f.key === filter}
+              disabled={busy}
+              onClick={() => {
+                setFilter(f.key);
+                setPage(0);
+                sessionStorage.setItem('kuji_list_filter', f.key);
+              }}
+            >
+              {f.label}
+              <small>{data.counts![f.key]}</small>
+            </button>
+          ))}
+        </div>
+      )}
+
       {!data.items.length ? (
-        <p className="empty">目前沒有可參加的活動</p>
+        <p className="empty">{filter === 'all' ? '目前沒有可參加的活動' : `沒有${FILTERS.find((f) => f.key === filter)!.label}的活動`}</p>
       ) : (
         <div className={`poster-grid ${busy ? 'is-busy' : ''}`}>
           {data.items.map((ev, i) => (

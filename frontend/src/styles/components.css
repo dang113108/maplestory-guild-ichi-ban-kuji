@@ -1399,3 +1399,51 @@ a.pcard:hover .pcard__cta {
   white-space: nowrap;
   font-weight: 700;
 }
+/* 活動一覽的篩選（販售中／即將開始／已關閉） */
+.list-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -6px 0 18px;
+}
+.list-filter__item {
+  position: relative;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #fffaf0;
+  box-shadow: 2px 2px 0 var(--ink);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 14px;
+  cursor: pointer;
+  transition: top 0.08s, left 0.08s, box-shadow 0.08s, background-color 0.15s;
+}
+.list-filter__item small {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+.list-filter__item:hover:not(:disabled) {
+  top: -1px;
+  left: -1px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.list-filter__item.is-on {
+  background: var(--ink);
+  color: var(--paper);
+}
+.list-filter__item.is-on small {
+  opacity: 0.75;
+}
+.list-filter__item:disabled {
+  cursor: progress;
+}

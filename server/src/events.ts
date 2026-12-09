@@ -19,8 +19,15 @@ export const POLL_IDLE_MS = 300_000;
 
 /* ---------------- 列表 ---------------- */
 
-export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
-  const evs = (await ctx.db.prepare('SELECT * FROM events WHERE space_id = ? ORDER BY start_at DESC, seq DESC').bind(ctx.space.id).all<EventRow>()).results;
+/** 活動一覽的篩選：open＝販售中、upcoming＝即將開始、closed＝已關閉（手動關閉或已結束） */
+export const LIST_FILTERS = ['open', 'upcoming', 'closed'] as const;
+type ListFilter = (typeof LIST_FILTERS)[number];
+const filterOf = (status: string): ListFilter => (status === 'open' ? 'open' : status === 'upcoming' ? 'upcoming' : 'closed');
+
+export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, filter?: unknown) {
+  // 照編號排，新的在前（改開始時間不會影響順序）
+  const evs = (await ctx.db.prepare('SELECT * FROM events WHERE space_id = ? ORDER BY seq DESC').bind(ctx.space.id).all<EventRow>()).results;
+  const only = LIST_FILTERS.includes(filter as ListFilter) ? (filter as ListFilter) : null;
   const adminRows = (
     await ctx.db
       .prepare(`SELECT a.event_id, a.can_prize, a.can_access FROM event_admins a JOIN events e ON e.id = a.event_id WHERE e.space_id = ?1 AND a.discord_id = ?2 AND ${ACTIVE_ADMIN(3, 'a.')}`)
@@ -30,12 +37,16 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
   const adminOf = new Map(adminRows.map((r) => [r.event_id, !!(r.can_prize || r.can_access)]));
   const owner = user.id === ctx.space.ownerId;
 
-  const visible: { ev: EventRow; isAdmin: boolean; hasRole: boolean }[] = [];
+  const all: { ev: EventRow; isAdmin: boolean; hasRole: boolean }[] = [];
+  const counts = { all: 0, open: 0, upcoming: 0, closed: 0 };
   for (const ev of evs) {
     const hasRole = await hasEventRoleLive(ctx, user, ev);
     if (!canSeeEvent(ctx, user, ev, hasRole)) continue;
-    visible.push({ ev, isAdmin: !!adminOf.get(ev.id), hasRole });
+    all.push({ ev, isAdmin: !!adminOf.get(ev.id), hasRole });
+    counts.all++;
+    counts[filterOf(eventStatus(ev, ctx.now))]++;
   }
+  const visible = only ? all.filter((x) => filterOf(eventStatus(x.ev, ctx.now)) === only) : all;
 
   const paged = page !== undefined && page !== null;
   const pageNo = paged ? Math.max(0, Math.floor(Number(page) || 0)) : 0;
@@ -84,7 +95,7 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
       drawsLeft: Math.max(0, drawQuota(ev, user.id) - my.length),
     });
   }
-  return paged ? { items, total: visible.length, page: pageNo, pageSize: EVENT_PAGE_SIZE } : items;
+  return paged ? { items, total: visible.length, page: pageNo, pageSize: EVENT_PAGE_SIZE, counts } : items;
 }
 
 /* ---------------- 開籤後才公開 ---------------- */

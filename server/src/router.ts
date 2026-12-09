@@ -82,7 +82,7 @@ export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): 
     case 'sessions.revoke': return A.revokeSessionById(ctx, user, p.jti);
     case 'sessions.revokeUser': return A.revokeUserSessions(ctx, user, p.discordId);
 
-    case 'events.list': return E.listEvents(ctx, user, p.page);
+    case 'events.list': return E.listEvents(ctx, user, p.page, p.filter);
     case 'event.get': return E.getEvent(ctx, user, p.eventId, p.version);
     case 'event.draw': return E.drawEvent(ctx, user, p.eventId, p.reqId);
     case 'draw.reveal': return E.revealDraw(ctx, user, p.eventId, p.drawId);

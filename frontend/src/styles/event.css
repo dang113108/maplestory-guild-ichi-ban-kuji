@@ -2484,7 +2484,7 @@
   box-shadow: 0 0 12px rgba(222, 160, 108, 0.8);
 }
 
-/* 前兩名與 SP 賞的特效：光暈脈動、進場光環、繞邊星星 */
+/* 前兩名與 SP 賞的特效：光暈脈動、亮光掃過、繞邊星星 */
 .bcast__card.is-first {
   --fx: #ffd24a;
 }
@@ -2529,9 +2529,7 @@
     filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 12px var(--fx)) drop-shadow(0 0 6px var(--fx));
   }
 }
-.bcast__card.has-bg.is-sp {
-  animation: bcast-aura-img 1.6s ease-in-out infinite;
-}
+
 /* 亮光掃過（遮罩是背景圖本身，只亮在圖上） */
 .bcast__shine {
   position: absolute;
@@ -2561,26 +2559,7 @@
   z-index: 2;
   pointer-events: none;
 }
-/* 進場時一圈光環往外擴散（只一次） */
-.bcast__fx::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 3px solid var(--fx);
-  border-radius: 14px;
-  opacity: 0;
-  animation: bcast-ring 0.9s ease-out 0.15s 1;
-}
-@keyframes bcast-ring {
-  0% {
-    opacity: 0.9;
-    transform: scale(0.92);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.18);
-  }
-}
+
 .bcast__fx i {
   position: absolute;
   translate: -50% -50%;
@@ -2615,7 +2594,6 @@
 @media (prefers-reduced-motion: reduce) {
   .bcast__card.is-first,
   .bcast__card.is-second,
-  .bcast__fx::before,
   .bcast__fx i,
   .bcast__shine {
     animation: none;
