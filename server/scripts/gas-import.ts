@@ -170,7 +170,7 @@ for (const eventId of eventIds) {
   }
   // 搬遷本身也記一筆（不公開）
   out.push(
-    `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) VALUES (${[q(spaceId), Date.now(), q('0'), q('系統（搬遷）'), q(eventId), q('event.migrate'), q(JSON.stringify({ from: 'gas', rolesBefore: oldRoles, rolesAfter: roles, guildTag, draws: evDraws.length })), 0].join(', ')});`,
+    `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) VALUES (${[q(spaceId), Date.now(), q('0'), q('系統（搬遷）'), q(eventId), q('event.migrate'), q(JSON.stringify({ from: 'gas', rolesBefore: oldRoles, rolesAfter: roles, guildTag, prizes: evPrizes.length, draws: evDraws.length, admins: evAdmins.length })), 0].join(', ')});`,
   );
 
   const fmt = (ms: number) => new Date(ms + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');

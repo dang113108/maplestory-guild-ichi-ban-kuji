@@ -81,6 +81,16 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
     case 'event.create':
       return `「${d.name || ''}」${fmtTime(d.startAt)} ～ ${fmtTime(d.endAt)}`;
     case 'event.migrate':
+      // 從 GAS 版（貓尾草）搬到 Cloudflare 版
+      if (d.from === 'gas') {
+        const roles = Array.isArray(d.rolesAfter) ? (d.rolesAfter as { label?: string }[]).map((r) => r.label || '').filter(Boolean) : [];
+        const parts = ['從貓尾草搬過來'];
+        if (d.prizes !== undefined) parts.push(`獎品 ${d.prizes} 項`);
+        parts.push(`抽獎紀錄 ${d.draws ?? 0} 筆`);
+        if (d.admins !== undefined) parts.push(`管理員 ${d.admins} 位`);
+        if (roles.length) parts.push(`參加身分組：${roles.join('、')}`);
+        return parts.join('、');
+      }
       return `獎品 ${d.prizes} 項、抽獎紀錄 ${d.draws} 筆、管理員 ${d.admins} 位`;
     case 'event.update': {
       const parts: string[] = [];
