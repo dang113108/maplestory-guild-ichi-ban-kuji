@@ -245,10 +245,28 @@ export async function logout(ctx: Ctx, user: SessionUser) {
 /* ---------------- 權限 ---------------- */
 
 export interface Perms {
+  /** 擁有者：所有活動的後台都能唯讀檢視（不代表能改；能不能改看 prize / access） */
   owner: boolean;
   prize: boolean;
   access: boolean;
+  /** 可以改東西（prize 或 access） */
   any: boolean;
+  /** 可以進後台看（管理員，或擁有者唯讀） */
+  view: boolean;
+  /** 臨時管理員到期時間（ms）；不是臨時的 = null */
+  tempUntil: number | null;
+}
+
+/** event_admins 的「還有效」條件（臨時管理員過期就不算）；?N 是現在時間 */
+export const ACTIVE_ADMIN = (n: number, alias = '') => `(${alias}temp_until IS NULL OR ${alias}temp_until > ?${n})`;
+
+export type AdminPermRow = { can_prize: number; can_access: number; temp_until: number | null } | null | undefined;
+
+export function makePerms(ctx: Ctx, user: { id: string }, r: AdminPermRow): Perms {
+  const owner = user.id === ctx.space.ownerId;
+  const prize = !!r?.can_prize, access = !!r?.can_access;
+  const any = prize || access;
+  return { owner, prize, access, any, view: any || owner, tempUntil: r?.temp_until ?? null };
 }
 
 export const isOwner = (ctx: Ctx, user: { id: string }) => user.id === ctx.space.ownerId;

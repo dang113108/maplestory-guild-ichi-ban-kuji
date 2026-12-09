@@ -1,6 +1,6 @@
 /* 活動（一般使用者）：列表、活動頁、抽獎、留言 */
 import type { Ctx, SessionUser } from './context.ts';
-import { liveRoles } from './auth.ts';
+import { ACTIVE_ADMIN, type AdminPermRow, liveRoles, makePerms } from './auth.ts';
 import { bumpStmt, logStmtIf, mapPublicLog, publicLog, publicLogStmts } from './log.ts';
 import {
   type DrawRow, type EventRow, type Organizer, type PrizeRow, adminsStmt, eventOrganizer, mapOrganizer, organizerStmt, attachChoices, canSeeEvent, drawQuota, eventStatus, guildAllowed, guildTagOf, hasEventRole, hasEventRoleLive,
@@ -23,8 +23,8 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
   const evs = (await ctx.db.prepare('SELECT * FROM events WHERE space_id = ? ORDER BY start_at DESC, seq DESC').bind(ctx.space.id).all<EventRow>()).results;
   const adminRows = (
     await ctx.db
-      .prepare('SELECT a.event_id, a.can_prize, a.can_access FROM event_admins a JOIN events e ON e.id = a.event_id WHERE e.space_id = ? AND a.discord_id = ?')
-      .bind(ctx.space.id, user.id)
+      .prepare(`SELECT a.event_id, a.can_prize, a.can_access FROM event_admins a JOIN events e ON e.id = a.event_id WHERE e.space_id = ?1 AND a.discord_id = ?2 AND ${ACTIVE_ADMIN(3, 'a.')}`)
+      .bind(ctx.space.id, user.id, ctx.now)
       .all<{ event_id: string; can_prize: number; can_access: number }>()
   ).results;
   const adminOf = new Map(adminRows.map((r) => [r.event_id, !!(r.can_prize || r.can_access)]));
@@ -34,7 +34,7 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
   for (const ev of evs) {
     const hasRole = await hasEventRoleLive(ctx, user, ev);
     if (!canSeeEvent(ctx, user, ev, hasRole)) continue;
-    visible.push({ ev, isAdmin: owner || !!adminOf.get(ev.id), hasRole });
+    visible.push({ ev, isAdmin: !!adminOf.get(ev.id), hasRole });
   }
 
   const paged = page !== undefined && page !== null;
@@ -72,7 +72,9 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
       startAt: iso(ev.start_at),
       endAt: iso(ev.end_at),
       status,
-      canEnter: status !== 'upcoming' || x.isAdmin,
+      // 擁有者：所有活動都能進（還沒開始的也能看、後台唯讀）
+      canEnter: status !== 'upcoming' || x.isAdmin || owner,
+      canView: x.isAdmin || owner,
       hasRole: x.hasRole,
       isAdmin: x.isAdmin,
       admins: await listEventAdmins(ctx, ev.id),
@@ -177,7 +179,7 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
     names,
     // 剩餘張數即時扣（抽到還沒開也算抽走了）；中獎牆等開籤才公開
     prizes: mapPrizes(prizesRes.results, rows),
-    admins: mapAdmins(adminsRes.results),
+    admins: mapAdmins(adminsRes.results, ctx.space.ownerId),
     organizer: mapOrganizer(orgRes.results),
     publicLog: mapPublicLog(logRes, 0),
     publicDraws,
@@ -196,17 +198,14 @@ async function loadForUser(ctx: Ctx, user: SessionUser, eventId: unknown) {
   if (!id) throw err('NOT_FOUND', '找不到這個活動');
   const [evRes, admRes, myRes, heldRes] = await ctx.db.batch([
     ctx.db.prepare('SELECT * FROM events WHERE id = ? AND space_id = ?').bind(id, ctx.space.id),
-    ctx.db.prepare('SELECT can_prize, can_access FROM event_admins WHERE event_id = ? AND discord_id = ?').bind(id, user.id),
+    ctx.db.prepare(`SELECT can_prize, can_access, temp_until FROM event_admins WHERE event_id = ?1 AND discord_id = ?2 AND ${ACTIVE_ADMIN(3)}`).bind(id, user.id, ctx.now),
     ctx.db.prepare('SELECT * FROM draws WHERE event_id = ? AND discord_id = ? ORDER BY time DESC, id DESC').bind(id, user.id),
     // 有沒有超過時間還沒公開的籤（走 draws_held 部分索引，平常 0 列）
     ctx.db.prepare('SELECT 1 FROM draws WHERE event_id = ? AND revealed_at IS NULL AND time < ? LIMIT 1').bind(id, ctx.now - REVEAL_HOLD_MS),
   ]);
   const ev = evRes.results[0] as EventRow | undefined;
   if (!ev) throw err('NOT_FOUND', '找不到這個活動');
-  const a = admRes.results[0] as { can_prize: number; can_access: number } | undefined;
-  const owner = user.id === ctx.space.ownerId;
-  const prize = owner || !!a?.can_prize, access = owner || !!a?.can_access;
-  return { ev, perms: { owner, prize, access, any: prize || access }, mine: myRes.results as DrawRow[], heldExpired: heldRes.results.length > 0 };
+  return { ev, perms: makePerms(ctx, user, admRes.results[0] as AdminPermRow), mine: myRes.results as DrawRow[], heldExpired: heldRes.results.length > 0 };
 }
 
 /** 進入活動頁的權限檢查。這裡不主動問 Discord，除非手上的身分組不符合 */
@@ -216,7 +215,7 @@ export async function enterEvent(ctx: Ctx, user: SessionUser, eventId: unknown) 
   const hasRole = await hasEventRoleLive(ctx, user, ev);
   if (!canSeeEvent(ctx, user, ev, hasRole)) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
   // 尚未開始：管理員以外不能進入。已結束／已關閉：可唯讀查看結果與公開紀錄
-  if (!perms.any && status === 'upcoming') throw err('EVENT_CLOSED', statusMessage(status));
+  if (!perms.view && status === 'upcoming') throw err('EVENT_CLOSED', statusMessage(status));
   return { ev, perms, status, hasRole, mine, heldExpired };
 }
 
@@ -260,7 +259,8 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
     canDraw: status === 'open' && hasRole && drawsLeft > 0,
     hasRole,
     requiredRoles: hasRole ? [] : parseRoles(ev.allowed_roles).map((r) => r.label),
-    perms: { prize: perms.prize, access: perms.access },
+    // view：擁有者唯讀時也是 true（活動頁顯示「管理後台」按鈕）
+    perms: { prize: perms.prize, access: perms.access, view: perms.view },
     publicLog: pub.publicLog,
     publicDraws: pub.publicDraws,
   };

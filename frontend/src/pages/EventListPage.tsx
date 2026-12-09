@@ -92,8 +92,10 @@ function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
         ? count
           ? `再抽 ${left}`
           : '去抽獎'
-        : ev.isAdmin && ev.status !== 'open'
-          ? '管理'
+        : (ev.isAdmin || ev.canView) && ev.status !== 'open'
+          ? ev.isAdmin
+            ? '管理'
+            : '檢視'
           : '看結果';
   const body = (
     <>

@@ -13,6 +13,7 @@ import { DrawsSection } from './sections/Draws';
 import { AccessSection } from './sections/Access';
 import { AdminsSection } from './sections/Admins';
 import { LogsSection } from './sections/Logs';
+import { OwnerBanner } from './TempAdmin';
 
 export type AdminCall = (action: string, payload: Record<string, unknown>, okMsg?: string, dirtyKey?: string) => Promise<AdminData>;
 
@@ -42,7 +43,7 @@ export function ManagePage({ eventId, section, me }: { eventId: string; section:
   const { toast, showError, confirmLeave, clearDirty } = useUI();
   const [data, setData] = useState<AdminData | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api<AdminData>('event.adminData', { eventId })
       .then(setData)
       .catch((e) => {
@@ -50,6 +51,7 @@ export function ManagePage({ eventId, section, me }: { eventId: string; section:
         if (!/^AUTH_/.test(e.code)) location.hash = `#/event/${eventId}`;
       });
   }, [eventId, showError]);
+  useEffect(load, [load]);
 
   const call = useCallback<AdminCall>(
     async (action, payload, okMsg, dirtyKey) => {
@@ -65,14 +67,17 @@ export function ManagePage({ eventId, section, me }: { eventId: string; section:
 
   if (!data) return <Loading />;
 
-  const allowed = SECTIONS.filter((s) => s.need === 'any' || data.perms[s.need]);
+  // 擁有者：每一頁都看得到（唯讀檢視，或只有部分正式權限時），沒有權限的頁面整頁停用
+  const owner = !!data.perms.owner || !!data.perms.readOnly;
+  const can = (need: 'any' | 'prize' | 'access') => need === 'any' || data.perms[need];
+  const allowed = SECTIONS.filter((s) => can(s.need) || owner);
   const active = allowed.find((s) => s.key === section) || allowed[0];
   const nav: NavItem[] = allowed.map((s) => ({
     key: s.key,
     label: s.label,
     group: s.group,
     href: `#/event/${eventId}/manage/${s.key}`,
-    note: s.need === 'any' ? undefined : <PermTag kind={s.need} />,
+    note: s.need === 'any' || data.perms.readOnly ? undefined : <PermTag kind={s.need} />,
   }));
   const props: SectionProps = { data, me, call, setData };
 
@@ -100,14 +105,18 @@ export function ManagePage({ eventId, section, me }: { eventId: string; section:
         </>
       }
     >
+      <OwnerBanner data={data} call={call} reload={load} />
       {active.key === 'overview' && <OverviewSection {...props} />}
-      {active.key === 'info' && <InfoSection {...props} />}
-      {active.key === 'look' && <LookSection {...props} />}
-      {active.key === 'prizes' && <PrizesSection {...props} />}
       {active.key === 'draws' && <DrawsSection {...props} />}
-      {active.key === 'access' && <AccessSection {...props} />}
-      {active.key === 'admins' && <AdminsSection {...props} />}
       {active.key === 'logs' && <LogsSection {...props} />}
+      {/* 會改到東西的頁面：唯讀時整頁停用（伺服器也會擋） */}
+      <fieldset className="ro-fieldset" disabled={!can(active.need)} key={active.key}>
+        {active.key === 'info' && <InfoSection {...props} />}
+        {active.key === 'look' && <LookSection {...props} />}
+        {active.key === 'prizes' && <PrizesSection {...props} />}
+        {active.key === 'access' && <AccessSection {...props} />}
+        {active.key === 'admins' && <AdminsSection {...props} />}
+      </fieldset>
     </Workspace>
   );
 }

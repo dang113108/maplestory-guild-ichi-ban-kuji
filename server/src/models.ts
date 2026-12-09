@@ -1,6 +1,6 @@
 /* 資料讀取與組裝（全部限定空間） */
 import type { Ctx, SessionUser } from './context.ts';
-import { isOwner, liveRoles, type Perms, type RoleMode } from './auth.ts';
+import { ACTIVE_ADMIN, type AdminPermRow, isOwner, liveRoles, makePerms, type Perms, type RoleMode } from './auth.ts';
 import { DISCORD_ID_RE, LIMITS, bool, dateMs, err, iso, parseJson, str, url } from './util.ts';
 import { VARIANT_PENDING, drawVariantIds, drawVariantImgs, isDistinct, parseVariants, perDraw } from './variants.ts';
 
@@ -100,20 +100,23 @@ export function publicEvent(ev: EventRow, status: string) {
 }
 
 export async function permsFor(ctx: Ctx, user: { id: string }, eventId: string): Promise<Perms> {
-  if (isOwner(ctx, user)) return { owner: true, prize: true, access: true, any: true };
-  const r = await ctx.db.prepare('SELECT can_prize, can_access FROM event_admins WHERE event_id = ? AND discord_id = ?').bind(eventId, user.id).first<{ can_prize: number; can_access: number }>();
-  const prize = !!r?.can_prize, access = !!r?.can_access;
-  return { owner: false, prize, access, any: prize || access };
+  const r = await ctx.db
+    .prepare(`SELECT can_prize, can_access, temp_until FROM event_admins WHERE event_id = ?1 AND discord_id = ?2 AND ${ACTIVE_ADMIN(3)}`)
+    .bind(eventId, user.id, ctx.now)
+    .first<AdminPermRow>();
+  return makePerms(ctx, user, r);
 }
 
 /**
  * 管理操作的權限檢查。管理操作一律先確認仍是伺服器成員（身分組快取 5 分鐘，Discord 限流時最多沿用到 10 分鐘），
  * 所以被踢出伺服器的管理員會在幾分鐘內失去權限。
+ * view：進後台看（管理員或擁有者唯讀）；viewAccess：看權限類資料（紀錄、名單），access 權限或擁有者唯讀
  */
-export async function requirePerm(ctx: Ctx, user: SessionUser, eventId: unknown, kind: 'any' | 'prize' | 'access') {
+export async function requirePerm(ctx: Ctx, user: SessionUser, eventId: unknown, kind: 'any' | 'prize' | 'access' | 'view' | 'viewAccess') {
   const ev = await requireEvent(ctx, eventId);
   const perms = await permsFor(ctx, user, ev.id);
-  if (kind === 'any' ? !perms.any : !perms[kind]) throw err('FORBIDDEN', '你沒有這個活動的此項權限');
+  const ok = kind === 'viewAccess' ? perms.access || perms.owner : perms[kind];
+  if (!ok) throw err('FORBIDDEN', perms.owner ? '你在這個活動是唯讀檢視，要修改請先開「臨時管理員」' : '你沒有這個活動的此項權限');
   await liveRoles(ctx, user, 'admin');
   return { ev, perms };
 }
@@ -160,22 +163,24 @@ export async function userName(ctx: Ctx, id: string) {
 }
 
 /* 管理員清單（擁有者排第一）。查詢與組裝分開，方便放進同一個 batch */
-type AdminRow = { discord_id: string; name: string; can_prize: number; can_access: number; is_owner: number; avatar: string | null };
+type AdminRow = { discord_id: string; name: string; can_prize: number; can_access: number; avatar: string | null; temp_until: number | null };
 
 export function adminsStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
   return ctx.db
     .prepare(
-      `SELECT ?3 AS discord_id, COALESCE((SELECT name FROM users WHERE space_id = ?1 AND discord_id = ?3), '擁有者') AS name, 1 AS can_prize, 1 AS can_access, 1 AS is_owner, 0 AS added_at,
-         (SELECT avatar FROM users WHERE space_id = ?1 AND discord_id = ?3) AS avatar
-       UNION ALL
-       SELECT * FROM (SELECT a.discord_id, COALESCE(u.name, a.name), a.can_prize, a.can_access, 0, a.added_at, u.avatar FROM event_admins a
-         LEFT JOIN users u ON u.space_id = ?1 AND u.discord_id = a.discord_id WHERE a.event_id = ?2 ORDER BY a.added_at, a.discord_id)`,
+      `SELECT a.discord_id, COALESCE(u.name, a.name) AS name, a.can_prize, a.can_access, u.avatar, a.temp_until FROM event_admins a
+       LEFT JOIN users u ON u.space_id = ?1 AND u.discord_id = a.discord_id
+       WHERE a.event_id = ?2 AND ${ACTIVE_ADMIN(3, 'a.')} ORDER BY a.added_at, a.discord_id`,
     )
-    .bind(ctx.space.id, eventId, ctx.space.ownerId);
+    .bind(ctx.space.id, eventId, ctx.now);
 }
 
-export function mapAdmins(rows: unknown[]) {
-  return (rows as AdminRow[]).map((r) => ({ discordId: r.discord_id, name: r.name, canPrize: !!r.can_prize, canAccess: !!r.can_access, isOwner: !!r.is_owner, avatar: r.avatar || '' }));
+/** 管理員名單（擁有者只有真的被加進名單才會出現；isOwner 只是標記這個人是擁有者） */
+export function mapAdmins(rows: unknown[], ownerId: string) {
+  return (rows as AdminRow[]).map((r) => ({
+    discordId: r.discord_id, name: r.name, canPrize: !!r.can_prize, canAccess: !!r.can_access, isOwner: r.discord_id === ownerId, avatar: r.avatar || '',
+    ...(r.temp_until ? { tempUntil: iso(r.temp_until) } : {}),
+  }));
 }
 
 /** 主辦者（建立活動的人）：名字、頭像從登入資料拿，沒登入過就用管理員名單上的名字 */
@@ -205,7 +210,7 @@ export async function eventOrganizer(ctx: Ctx, eventId: string): Promise<Organiz
 }
 
 export async function listEventAdmins(ctx: Ctx, eventId: string) {
-  return mapAdmins((await adminsStmt(ctx, eventId).all()).results);
+  return mapAdmins((await adminsStmt(ctx, eventId).all()).results, ctx.space.ownerId);
 }
 
 export type PrizeSumRow = PrizeRow & { drawn: number; pending: number };

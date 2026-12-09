@@ -1,6 +1,6 @@
 /* 活動管理、擁有者設定、登入憑證管理、圖片上傳票 */
 import type { Ctx, SessionUser } from './context.ts';
-import { canCreateEvents, canManageSessions, isOwner, liveRoles, requireCreator, requireOwner } from './auth.ts';
+import { ACTIVE_ADMIN, canCreateEvents, canManageSessions, isOwner, liveRoles, requireCreator, requireOwner } from './auth.ts';
 import { secretPrint, signUploadTicket } from './crypto.ts';
 import { DISCORD_API } from './discord.ts';
 import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
@@ -18,7 +18,8 @@ type P = Record<string, unknown>;
 /* ---------------- 活動管理頁 ---------------- */
 
 export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: unknown) {
-  const { ev, perms } = await requirePerm(ctx, user, eventId, 'any');
+  // 管理員，或擁有者唯讀檢視
+  const { ev, perms } = await requirePerm(ctx, user, eventId, 'view');
   const [dr, pr] = await ctx.db.batch([
     ctx.db.prepare('SELECT * FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
     ctx.db.prepare('SELECT variants FROM prizes WHERE event_id = ?').bind(ev.id),
@@ -28,12 +29,13 @@ export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: un
   const data: Record<string, unknown> = {
     version: ev.version,
     event: { ...publicEvent(ev, eventStatus(ev, ctx.now)), allowedRoles: parseRoles(ev.allowed_roles), showToAll: !!ev.show_to_all, closed: !!ev.closed },
-    perms: { prize: perms.prize, access: perms.access },
+    // readOnly：擁有者唯讀檢視（什麼都看得到、什麼都不能改）；tempUntil：擁有者開了臨時管理員，到期時間
+    perms: { prize: perms.prize, access: perms.access, readOnly: !perms.any, owner: perms.owner, tempUntil: perms.tempUntil ? iso(perms.tempUntil) : null },
     prizes: await prizeSummary(ctx, ev.id, true), // 管理頁：保密的款式也給
     draws,
     admins: await listEventAdmins(ctx, ev.id),
   };
-  if (perms.access) {
+  if (perms.access || perms.owner) {
     data.users = await listUsers(ctx);
     data.logs = await readLogs(ctx, 'event_id = ?', [ev.id], 0);
     data.guildRoles = await guildRoles(ctx);
@@ -148,7 +150,7 @@ export async function listLogs(ctx: Ctx, user: SessionUser, eventId: unknown, of
     if (fActions.length) { where.push(`action IN (${fActions.map(() => '?').join(',')})`); params.push(...fActions); }
     return readLogs(ctx, where.join(' AND '), params, offset);
   }
-  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  const { ev } = await requirePerm(ctx, user, eventId, 'viewAccess');
   return readLogs(ctx, 'event_id = ?', [ev.id], offset);
 }
 
@@ -553,11 +555,18 @@ export async function resetDraws(ctx: Ctx, user: SessionUser, eventId: unknown, 
 export async function saveEventAdmin(ctx: Ctx, user: SessionUser, p: P) {
   const target = String(p.discordId || '').trim();
   if (!DISCORD_ID_RE.test(target)) throw err('BAD_REQUEST', 'Discord user ID 格式不正確');
-  if (target === ctx.space.ownerId) throw err('BAD_REQUEST', '擁有者的權限不能修改');
+  // 擁有者也可以被加入／移除（擁有者不再自動是每個活動的管理員）
   if (target === user.id && !isOwner(ctx, user)) throw err('BAD_REQUEST', '不能修改自己的權限');
   const canPrize = p.canPrize === true, canAccess = p.canAccess === true;
   const { ev, perms } = await requirePerm(ctx, user, p.eventId, 'access');
-  const row = await ctx.db.prepare('SELECT can_prize, can_access FROM event_admins WHERE event_id = ? AND discord_id = ?').bind(ev.id, target).first<{ can_prize: number; can_access: number }>();
+  const cur = await ctx.db
+    .prepare('SELECT can_prize, can_access, temp_until FROM event_admins WHERE event_id = ?1 AND discord_id = ?2')
+    .bind(ev.id, target)
+    .first<{ can_prize: number; can_access: number; temp_until: number | null }>();
+  const tempActive = !!cur && cur.temp_until !== null && cur.temp_until > ctx.now;
+  // 擁有者臨時管理員期間不能改自己（要結束請用「結束臨時管理員」，才會留下公開紀錄）
+  if (target === user.id && tempActive) throw err('BAD_REQUEST', '臨時管理員期間不能修改自己的權限，要結束請按「結束臨時管理員」');
+  const row = cur && (cur.temp_until === null || tempActive) ? cur : null;
   const before = row ? { canPrize: !!row.can_prize, canAccess: !!row.can_access } : null;
   // 只能給予／拿掉「自己也擁有」的權限
   if (!!before?.canPrize !== canPrize && !perms.prize) throw err('FORBIDDEN', '你沒有獎項權限，不能給予或移除別人的獎項權限');
@@ -567,13 +576,60 @@ export async function saveEventAdmin(ctx: Ctx, user: SessionUser, p: P) {
       ? ctx.db.prepare('DELETE FROM event_admins WHERE event_id = ? AND discord_id = ?').bind(ev.id, target)
       : ctx.db
           .prepare(
-            `INSERT INTO event_admins (event_id, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (event_id, discord_id) DO UPDATE SET can_prize = excluded.can_prize, can_access = excluded.can_access`,
+            `INSERT INTO event_admins (event_id, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT (event_id, discord_id) DO UPDATE SET can_prize = excluded.can_prize, can_access = excluded.can_access,
+               -- 經由「設定管理員」存的一律是正式管理員（別人把臨時中的擁有者轉正、或過期的臨時列重新加入）；
+               -- 擁有者臨時期間改自己已在上面擋掉
+               temp_until = NULL`,
           )
           .bind(ev.id, target, targetName, canPrize ? 1 : 0, canAccess ? 1 : 0, user.id, ctx.now),
     logStmt(ctx, user, ev.id, 'eventAdmin.save', { target, targetName, before, after: { canPrize, canAccess } }),
     bumpStmt(ctx, ev.id),
   ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/* ---------------- 擁有者：臨時管理員 ---------------- */
+
+/** 臨時管理員可以開多久（分鐘） */
+export const TEMP_ADMIN_MINUTES = [30, 60, 120] as const;
+
+/**
+ * 擁有者在唯讀的活動裡暫時取得完整管理權限（只有擁有者能用）。會留下公開紀錄，時間到自動失效。
+ * enable=false：提早結束（只刪臨時的那一列；正式管理員身分不受影響）
+ */
+export async function setTempAdmin(ctx: Ctx, user: SessionUser, p: P) {
+  requireOwner(ctx, user);
+  const ev = await requireEvent(ctx, p.eventId);
+  await liveRoles(ctx, user, 'admin');
+  const cur = await ctx.db
+    .prepare('SELECT can_prize, can_access, temp_until FROM event_admins WHERE event_id = ? AND discord_id = ?')
+    .bind(ev.id, user.id)
+    .first<{ can_prize: number; can_access: number; temp_until: number | null }>();
+  const name = await userName(ctx, user.id) || user.name;
+  if (p.enable === true) {
+    const minutes = Number(p.minutes);
+    if (!(TEMP_ADMIN_MINUTES as readonly number[]).includes(minutes)) throw err('BAD_REQUEST', '時間只能選 30 分鐘、1 小時或 2 小時');
+    if (cur && cur.temp_until === null) throw err('BAD_REQUEST', '你已經是這個活動的管理員，不需要臨時管理員');
+    const until = ctx.now + minutes * 60_000;
+    await ctx.db.batch([
+      ctx.db
+        .prepare(
+          `INSERT INTO event_admins (event_id, discord_id, name, can_prize, can_access, added_by, added_at, temp_until) VALUES (?1, ?2, ?3, 1, 1, ?2, ?4, ?5)
+           ON CONFLICT (event_id, discord_id) DO UPDATE SET can_prize = 1, can_access = 1, temp_until = ?5 WHERE temp_until IS NOT NULL`,
+        )
+        .bind(ev.id, user.id, name, ctx.now, until),
+      logStmt(ctx, user, ev.id, 'eventAdmin.temp', { name, minutes, until: iso(until) }),
+      bumpStmt(ctx, ev.id),
+    ]);
+  } else {
+    if (!cur || cur.temp_until === null) throw err('BAD_REQUEST', '你沒有開臨時管理員');
+    await ctx.db.batch([
+      ctx.db.prepare('DELETE FROM event_admins WHERE event_id = ? AND discord_id = ? AND temp_until IS NOT NULL').bind(ev.id, user.id),
+      logStmt(ctx, user, ev.id, 'eventAdmin.tempEnd', { name, early: cur.temp_until > ctx.now }),
+      bumpStmt(ctx, ev.id),
+    ]);
+  }
   return getEventAdminData(ctx, user, ev.id);
 }
 
@@ -631,7 +687,6 @@ export async function saveDefaultAdmin(ctx: Ctx, user: SessionUser, p: P) {
   requireOwner(ctx, user);
   const target = String(p.discordId || '').trim();
   if (!DISCORD_ID_RE.test(target)) throw err('BAD_REQUEST', 'Discord user ID 格式不正確');
-  if (target === ctx.space.ownerId) throw err('BAD_REQUEST', '擁有者本來就有全部權限');
   await liveRoles(ctx, user, 'admin');
   const canPrize = p.canPrize === true, canAccess = p.canAccess === true;
   const row = await ctx.db.prepare("SELECT can_prize, can_access FROM space_admins WHERE space_id = ? AND kind = 'default' AND discord_id = ?").bind(ctx.space.id, target).first<{ can_prize: number; can_access: number }>();
@@ -660,7 +715,7 @@ export async function createEvent(ctx: Ctx, user: SessionUser, p: P) {
   const openNow = p.openNow === true;
   const id = uuid();
   const owner = isOwner(ctx, user);
-  const defaults = (await spaceAdmins(ctx, 'default')).filter((d) => d.discord_id !== ctx.space.ownerId && d.discord_id !== user.id);
+  const defaults = (await spaceAdmins(ctx, 'default')).filter((d) => d.discord_id !== user.id);
   const copied: Record<string, unknown>[] = [];
   const stmts: D1PreparedStatement[] = [
     ctx.db
@@ -674,11 +729,9 @@ export async function createEvent(ctx: Ctx, user: SessionUser, p: P) {
   ];
   const addAdmin = (discordId: string, name: string, cp: boolean, ca: boolean) =>
     ctx.db.prepare('INSERT INTO event_admins (event_id, discord_id, name, can_prize, can_access, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, discordId, name, cp ? 1 : 0, ca ? 1 : 0, user.id, ctx.now);
-  // 非擁有者建立的活動：建立者自動成為這個活動的完整管理員
-  if (!owner) {
-    stmts.push(addAdmin(user.id, user.name, true, true));
-    copied.push({ discordId: user.id, canPrize: true, canAccess: true, creator: true });
-  }
+  // 建立者（含擁有者）自動成為這個活動的完整管理員
+  stmts.push(addAdmin(user.id, user.name, true, true));
+  copied.push({ discordId: user.id, canPrize: true, canAccess: true, creator: true });
   for (const d of defaults) {
     stmts.push(addAdmin(d.discord_id, d.name, !!d.can_prize, !!d.can_access));
     copied.push({ discordId: d.discord_id, canPrize: !!d.can_prize, canAccess: !!d.can_access });

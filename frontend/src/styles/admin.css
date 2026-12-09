@@ -1415,3 +1415,102 @@
 .pedit__secretname input {
   width: 100%;
 }
+
+/* ---------------- 擁有者：唯讀檢視／臨時管理員 ---------------- */
+.ro-fieldset {
+  display: contents;
+}
+.ro-fieldset:disabled .prize-row__grip {
+  pointer-events: none;
+  opacity: 0.3;
+}
+.ro-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+  padding: 8px 10px;
+  border: 2px solid var(--ink);
+  background: repeating-linear-gradient(-45deg, #f4ead4 0 10px, #efe2c4 10px 20px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.ro-banner__tag {
+  padding: 3px 8px;
+  background: var(--indigo);
+  color: #fff8ec;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 0.15em;
+}
+.ro-banner__text {
+  flex: 1 1 260px;
+  font-size: 14px;
+}
+.ro-banner.is-temp {
+  background: repeating-linear-gradient(-45deg, #fff1d6 0 10px, #fbe3b8 10px 20px);
+}
+.ro-banner.is-temp .ro-banner__tag {
+  background: var(--vermilion);
+}
+.temp-dialog__title {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 900;
+}
+.temp-dialog .modal__msg {
+  font-size: 15px;
+  font-weight: 500;
+}
+.temp-dialog__dur {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+.temp-dialog__dur legend {
+  margin-bottom: 6px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.temp-dialog__dur label {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 8px 4px;
+  border: 2px solid var(--ink);
+  background: #fffaf0;
+  font-weight: 700;
+  cursor: pointer;
+}
+.temp-dialog__dur label.is-on {
+  background: var(--ink);
+  color: #fff8ec;
+}
+.temp-dialog__dur input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.temp-dialog__dur label:has(input:focus-visible) {
+  outline: 3px solid var(--mustard);
+  outline-offset: 2px;
+}
+.temp-dialog__ack {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+  padding: 10px;
+  border: 1.5px dashed var(--vermilion);
+  background: #fff6ea;
+  font-size: 14px;
+  cursor: pointer;
+}
+.temp-dialog__ack input {
+  margin-top: 3px;
+  flex: none;
+}

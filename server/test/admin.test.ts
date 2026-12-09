@@ -8,7 +8,9 @@ test('活動管理權限', async (t) => {
   await t.test('owner sets default admin; copied to new events', async () => {
     fails(await w.as(P_HOST, ALICE, 'defaultAdmin.save', { discordId: BOB, canAccess: true }), 'FORBIDDEN');
     fails(await w.as(P_HOST, ALICE, 'owner.data'), 'FORBIDDEN');
-    fails(await w.as(P_HOST, OWNER, 'defaultAdmin.save', { discordId: OWNER, canAccess: true }), 'BAD_REQUEST');
+    // 擁有者不再自動有全部權限：也可以被設成預設管理員（這裡設了再拿掉）
+    ok(await w.as(P_HOST, OWNER, 'defaultAdmin.save', { discordId: OWNER, canAccess: true }));
+    ok(await w.as(P_HOST, OWNER, 'defaultAdmin.save', { discordId: OWNER }));
     const d = ok(await w.as(P_HOST, OWNER, 'defaultAdmin.save', { discordId: BOB, canAccess: true }));
     assert.equal(d.defaultAdmins[0].discordId, BOB);
   });
@@ -30,9 +32,10 @@ test('活動管理權限', async (t) => {
     fails(await w.as(P_HOST, BOB, 'eventAdmin.save', { eventId: ev, discordId: CAROL, canPrize: true }), 'FORBIDDEN');
     ok(await w.as(P_HOST, BOB, 'eventAdmin.save', { eventId: ev, discordId: CAROL, canAccess: true }));
   });
-  await t.test('cannot self-escalate; cannot modify owner', async () => {
+  await t.test('cannot self-escalate; owner is modifiable like anyone (within own perms)', async () => {
     fails(await w.as(P_HOST, BOB, 'eventAdmin.save', { eventId: ev, discordId: BOB, canPrize: true, canAccess: true }), 'BAD_REQUEST');
-    fails(await w.as(P_HOST, BOB, 'eventAdmin.save', { eventId: ev, discordId: OWNER, canAccess: false }), 'BAD_REQUEST');
+    // 擁有者是這個活動的建立者（完整管理員）；BOB 沒有獎項權限，不能拿掉別人的獎項權限
+    fails(await w.as(P_HOST, BOB, 'eventAdmin.save', { eventId: ev, discordId: OWNER, canAccess: false }), 'FORBIDDEN');
   });
   await t.test('prize validations', async () => {
     const p = { eventId: ev, tier: 'A', name: '=HYPERLINK("x")' };
@@ -240,7 +243,7 @@ test('活動建立者', async (t) => {
     assert.ok(g.admins.every((a: { avatar?: unknown }) => typeof a.avatar === 'string'));
   });
   await t.test('admin without role: hidden from list, manage page works', async () => {
-    ok(await w.as(P_HOST, OWNER, 'eventAdmin.save', { eventId: ev, discordId: CAROL, canAccess: true }));
+    ok(await w.as(P_HOST, BOB, 'eventAdmin.save', { eventId: ev, discordId: CAROL, canAccess: true }));
     assert.equal(ok(await w.as(P_HOST, CAROL, 'events.list', {})).length, 0);
     fails(await w.as(P_HOST, CAROL, 'event.get', { eventId: ev }), 'FORBIDDEN');
     ok(await w.as(P_HOST, CAROL, 'event.adminData', { eventId: ev }));

@@ -104,6 +104,7 @@ export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): 
     case 'roles.forget': return A.forgetRole(ctx, user, p.id, p.eventId);
     case 'event.setTheme': return A.setEventTheme(ctx, user, p.eventId, p.theme);
     case 'eventAdmin.save': return A.saveEventAdmin(ctx, user, p);
+    case 'owner.tempAdmin': return A.setTempAdmin(ctx, user, p);
     case 'logs.list': return A.listLogs(ctx, user, p.eventId, p.offset, p.filter);
 
     case 'owner.data': return A.getOwnerData(ctx, user);

@@ -12,6 +12,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'event.setRoles': '設定參加身分組',
   'eventAdmin.save': '設定活動管理員',
   'defaultAdmin.save': '設定預設管理員',
+  'eventAdmin.temp': '擁有者開啟臨時管理員',
+  'eventAdmin.tempEnd': '擁有者結束臨時管理員',
   'prize.create': '新增獎品',
   'prize.update': '修改獎品',
   'draw.choose': '挑選款式',
@@ -40,7 +42,7 @@ export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
   { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
   { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant'] },
   { key: 'message', label: '留言', actions: ['draw.message', 'draw.clearMessage'] },
-  { key: 'perm', label: '權限', actions: ['event.setRoles', 'eventAdmin.save', 'defaultAdmin.save', 'sessionAdmin.save', 'roles.forget', 'eventCreator.save'] },
+  { key: 'perm', label: '權限', actions: ['event.setRoles', 'eventAdmin.save', 'eventAdmin.temp', 'eventAdmin.tempEnd', 'defaultAdmin.save', 'sessionAdmin.save', 'roles.forget', 'eventCreator.save'] },
   { key: 'session', label: '登入憑證', actions: ['session.revoke', 'session.revokeUser'] },
 ];
 
@@ -113,6 +115,10 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
     case 'eventAdmin.save':
     case 'defaultAdmin.save':
       return `${who()}：${d.before ? permText(d.before) : '新增'} → ${permText(d.after)}`;
+    case 'eventAdmin.temp':
+      return `${d.minutes} 分鐘，到 ${fmtTime(d.until)} 自動失效`;
+    case 'eventAdmin.tempEnd':
+      return d.early ? '提前結束' : '已結束';
     case 'sessionAdmin.save':
       return who() + (d.enabled ? ' 設為登入管理員' : ' 移除登入管理員');
     case 'eventCreator.save':
@@ -197,6 +203,7 @@ export function logLevel(l: LogItem): LogLevel {
     case 'event.setDrawsPerUser':
     case 'draws.reset':
     case 'draws.reset.item':
+    case 'eventAdmin.temp':
     case 'prize.delete':
     case 'event.setRoles':
       return 'high';
