@@ -30,7 +30,7 @@ export function SessionsPage(_props: { me: Me }) {
           <PermTag kind="owner" /> <PermTag kind="session" />
         </VisibleTo>
       </header>
-      <Panel title="有效的登入" desc={`共 ${list.length} 個，撤銷後立即登出。`}>
+      <Panel title="有效的登入" desc={`共 ${list.length} 個，撤銷後，對方下次操作或頁面自動更新時就會被登出。`}>
         <table className="table">
           <thead>
             <tr>
@@ -64,7 +64,7 @@ export function SessionsPage(_props: { me: Me }) {
                         small
                         tone="danger"
                         onClick={async () => {
-                          if (!(await ask('確定撤銷？該裝置會立刻登出。', [{ label: '撤銷', value: true, tone: 'danger' }]))) return;
+                          if (!(await ask('確定撤銷？該裝置下次操作時會被登出。', [{ label: '撤銷', value: true, tone: 'danger' }]))) return;
                           setList(await api<SessionRow[]>('sessions.revoke', { jti: s.jti }));
                           toast('已撤銷');
                         }}

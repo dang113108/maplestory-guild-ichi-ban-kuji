@@ -109,8 +109,6 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     let refetchTimer = 0;
     const live = connectLive(eventId, (m) => {
       if (!alive) return;
-      // 登入被撤銷：問一次伺服器，確認失效就照常登出（回登入頁並顯示原因）
-      if (m?.kick) return void api('me').catch(() => {});
       // 有人抽了沒開、時間到了：讀一次（就算在背景），伺服器公開後會推給大家。剛打開還在載入就不用（載入本身就會公開）
       if (m?.poke) {
         if (version.current === undefined) return;

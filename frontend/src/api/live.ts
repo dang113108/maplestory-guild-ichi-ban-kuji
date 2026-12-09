@@ -5,8 +5,6 @@ import type { AdminEntry, Draw, LogPage, Prize } from '../types';
 export interface LiveMsg {
   v: number;
   refetch: boolean;
-  /** 這個登入被撤銷了 */
-  kick?: boolean;
   /** 請讀一次活動（伺服器會順便公開超過時間沒開的籤） */
   poke?: boolean;
   pub?: { prizes: Prize[]; publicDraws: Draw[]; publicLog: LogPage; admins: AdminEntry[] };
@@ -62,14 +60,9 @@ export function connectLive(eventId: string, onMsg: (m: LiveMsg) => void): LiveC
         // 格式不對就略過
       }
     };
-    sock.onclose = (e) => {
+    sock.onclose = () => {
       clearInterval(ping);
       if (closed || ws !== sock) return;
-      // 登入被撤銷：不再重連
-      if (e.code === 4001) {
-        closed = true;
-        return;
-      }
       ws = null;
       if (++fails > (everOpened ? MAX_FAILS : MAX_FAILS_NEVER)) {
         gaveUp = Date.now();

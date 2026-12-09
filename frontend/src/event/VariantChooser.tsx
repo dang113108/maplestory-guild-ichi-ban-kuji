@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import type { ApiError } from '../api/client';
 import { safeImg } from '../lib/format';
 
 type Choice = { id: string; imageUrl: string; remaining: number; name?: string };
@@ -20,7 +19,7 @@ export function VariantChooser({
   count?: number;
   distinct?: boolean;
   onChoose: (variantIds: string[] | 'random') => Promise<void>;
-  /** 款式被別人挑走了：重讀清單 */
+  /** 挑選失敗（多半是被別人先挑）：重讀清單 */
   onRefresh?: () => Promise<void>;
 }) {
   const [picked, setPicked] = useState<string[]>([]);
@@ -94,8 +93,8 @@ export function VariantChooser({
           } catch (e) {
             setErr(e instanceof Error ? e.message : '挑選失敗');
             setPicked([]);
-            // 被別人挑走了：重讀款式清單（數量、已挑完）
-            if ((e as ApiError | null)?.code === 'VARIANT_GONE') await onRefresh?.().catch(() => {});
+            // 多半是別人先挑了（挑完、或剩下的湊不齊）：重讀款式清單（數量、已挑完）
+            await onRefresh?.().catch(() => {});
           } finally {
             setBusy(false);
           }

@@ -4,7 +4,6 @@ import { decryptToken, encryptToken, signJson, verifyJson } from './crypto.ts';
 import { avatarUrl, displayName, exchangeCode, fetchMe, fetchMember } from './discord.ts';
 import { noteBusy } from './log.ts';
 import { LIMITS_RL, allow } from './ratelimit.ts';
-import { kickSessions } from './realtime.ts';
 import { err, parseJson, randomHex } from './util.ts';
 
 export const SESSION_COOKIE = '__Host-kuji';
@@ -124,12 +123,10 @@ function tokenAad(ctx: Ctx, discordId: string, jti: string) {
 
 /** 讓一個登入失效（清掉加密的 Discord token） */
 export async function revokeJti(ctx: Ctx, jti: string, by: string) {
-  const r = await ctx.db
+  await ctx.db
     .prepare('UPDATE sessions SET revoked_at = ?, revoked_by = ?, token_enc = NULL WHERE jti = ? AND space_id = ? AND revoked_at IS NULL')
     .bind(ctx.now, by, jti, ctx.space.id)
     .run();
-  // 這次才失效的才踢（重複登出不會一直叫醒房間）
-  if (r.meta.changes) kickSessions(ctx, [jti]);
 }
 
 /* ---------------- Discord OAuth ---------------- */
