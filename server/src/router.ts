@@ -63,6 +63,7 @@ export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): 
     case 'event.get': return E.getEvent(ctx, user, p.eventId, p.version);
     case 'event.draw': return E.drawEvent(ctx, user, p.eventId, p.reqId);
     case 'draw.message': return E.postDrawMessage(ctx, user, p.eventId, p.drawId, p.message);
+    case 'draw.chooseVariant': return E.chooseVariant(ctx, user, p.eventId, p.drawId, p.variantIds !== undefined ? p.variantIds : p.variantId);
     case 'event.publicLog': return E.getPublicLogPage(ctx, user, p.eventId, p.offset);
 
     case 'draw.clearMessage': return A.clearDrawMessage(ctx, user, p.eventId, p.drawId);

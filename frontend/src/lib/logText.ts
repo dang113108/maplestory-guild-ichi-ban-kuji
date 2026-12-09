@@ -14,6 +14,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'prize.create': '新增獎品',
   'prize.update': '修改獎品',
   'draw.choose': '挑選款式',
+  'draw.variant': '給款式',
   'prize.delete': '刪除獎品',
   'draw.delete': '刪除抽獎紀錄',
   'draw.redo': '重抽結果',
@@ -33,7 +34,7 @@ export const ACTION_LABELS: Record<string, string> = {
 
 /** 系統設定 Log 篩選用的分類 */
 export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
-  { key: 'draw', label: '抽獎', actions: ['draw'] },
+  { key: 'draw', label: '抽獎', actions: ['draw', 'draw.variant', 'draw.choose'] },
   { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.update', 'event.close', 'event.reopen'] },
   { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
   { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant'] },
@@ -113,6 +114,8 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
     }
     case 'prize.create':
       return `${p(d)} ×${d.remaining}` + (d.variants?.length ? `（${d.variants.length} 款：${variantCounts(d.variants)}）` : '');
+    case 'draw.variant':
+      return `${d.tier || ''} ${d.prizeName || ''}`;
     case 'draw.choose':
       return `${d.tier || ''} ${d.prizeName || ''}${d.random ? '（沒挑，隨機給）' : ''}`;
     case 'prize.update': {

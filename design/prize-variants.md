@@ -152,6 +152,19 @@
 - 中獎牆：每張籤貼一疊紙膠帶小照片（最多 3 張，右下 ×N）。
 - 後台：新增／編輯獎品改成置中對話框；有未儲存的變更時關閉（✕、Esc、點背景、取消）會先問。內容分區：基本（賞別、名稱、SP）→ 封面（大縮圖本身就是上傳按鈕）→ 獎品內容（只有一種／有多種款式，款式是卡片）→ 抽到時（一張籤給幾個、隨機／自己挑、可以同款／每個不同款）→ 獎池怎麼顯示款式（公開／不公開／不公開顯示問號）。底部即時顯示「共 X 張籤，每張 n 個」。
 
+## D1 實作（2026-12-09 完成）
+
+- migration 0004：prizes 加 `variants`（JSON，同 GAS）、`sp`、`hidden`、`teaser`、`choose`、`per_draw`、`is_distinct`；draws 加 `variant_id`、`variant_img`（格式同 GAS）；部分索引 `draws_pending (event_id, prize_id) WHERE variant_id = '?'`。
+- 抽獎分兩步：
+  1. 原本的單一 batch 只挑獎項、扣獎項張數；有款式的獎，紀錄先寫 `variant_id = '?'`（待定）。
+  2. 不是「自己挑」的獎，接著用 `resolvePending`（server/src/events.ts）隨機給款式。這跟「自己挑」的「隨機給我」走同一條路。
+- `resolvePending` 用樂觀鎖：款式 JSON 沒被改過、這張籤仍是待定，才寫入；有衝突就重讀，最多試 8 次。
+  - 一張待定的籤定下來時，湊得出的張數和待挑張數各少 1，所以獎項剩餘張數不用改。
+  - 第 2 步失敗時，這張籤會先留著待定。之後有幾種方式補上：同一個 reqId 重送時補給；超過 10 分鐘，下一個人抽時隨機給；前端打開活動頁時自動送 `random`。
+- 一般隨機款式記 `draw.variant`（給款式），自己挑的記 `draw.choose`。GAS 版把款式寫在 `draw` 紀錄裡，不會有 `draw.variant`。
+- 刪除／全部重來：放回和不放回的規則同 GAS。寫入時帶條件（款式 JSON、籤數、待挑數沒變），衝突就重來。
+- 測試：server/test/variants.test.ts。
+
 ## 追加 3：當場挑、款式名字
 
 - **一定要當場挑**：開籤畫面上挑；按「隨機給我」或沒挑就離開（會先問「離開的話會隨機給，之後不能換」）→ `draw.chooseVariant {variantIds: 'random'}`，伺服器用 `pickVariants_`（need = 剩餘＋其他待挑）隨機給。不能之後再挑，側欄也沒有待挑區。

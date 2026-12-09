@@ -2,6 +2,7 @@
 import type { Ctx, SessionUser } from './context.ts';
 import { isOwner, liveRoles, type Perms, type RoleMode } from './auth.ts';
 import { DISCORD_ID_RE, LIMITS, bool, dateMs, err, iso, parseJson, str, url } from './util.ts';
+import { VARIANT_PENDING, drawVariantIds, drawVariantImgs, isDistinct, parseVariants, perDraw } from './variants.ts';
 
 export const THEME_KEYS = ['boxNet', 'ticket', 'seal', 'posterHead', 'boardBg', 'stageBg'];
 
@@ -11,11 +12,15 @@ export interface EventRow {
   draws_per_user: number; extra_draws: string; theme: string; created_by: string; created_at: number; version: number;
 }
 
-export interface PrizeRow { id: string; event_id: string; sort: number; tier: string; name: string; remaining: number; image_url: string }
+export interface PrizeRow {
+  id: string; event_id: string; sort: number; tier: string; name: string; remaining: number; image_url: string;
+  variants: string; sp: number; hidden: number; teaser: number; choose: number; per_draw: number; is_distinct: number;
+}
 
 export interface DrawRow {
   id: string; space_id: string; event_id: string; time: number; discord_id: string; name: string; prize_id: string;
   tier: string; prize_name: string; req_id: string; guild_tag: string; message: string; message_at: number | null;
+  variant_id: string; variant_img: string;
 }
 
 export type Role = { id: string; label: string };
@@ -174,26 +179,79 @@ export async function listEventAdmins(ctx: Ctx, eventId: string) {
   return mapAdmins((await adminsStmt(ctx, eventId).all()).results);
 }
 
-type PrizeSumRow = { id: string; tier: string; name: string; remaining: number; image_url: string; drawn: number };
+export type PrizeSumRow = PrizeRow & { drawn: number; pending: number };
 
+/** 獎品＋已抽籤數＋待挑張數（待挑走 draws_pending 部分索引） */
 export function prizeSummaryStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
   return ctx.db
     .prepare(
-      `SELECT p.id, p.tier, p.name, p.remaining, p.image_url, (SELECT COUNT(*) FROM draws d WHERE d.event_id = p.event_id AND d.prize_id = p.id) AS drawn
-       FROM prizes p WHERE p.event_id = ? ORDER BY p.sort, p.id`,
+      `SELECT p.*, (SELECT COUNT(*) FROM draws d WHERE d.event_id = p.event_id AND d.prize_id = p.id) AS drawn,
+         (SELECT COUNT(*) FROM draws d WHERE d.event_id = p.event_id AND d.prize_id = p.id AND d.variant_id = '?') AS pending
+       FROM prizes p WHERE p.event_id = ? ORDER BY p.sp, p.sort, p.id`,
     )
     .bind(eventId);
 }
 
-export function mapPrizes(rows: unknown[]) {
-  return (rows as PrizeSumRow[]).map((p) => ({ id: p.id, tier: p.tier, name: p.name, remaining: p.remaining, total: p.remaining + p.drawn, imageUrl: p.image_url || '' }));
+/** 各款式已抽出幾個（只讀有款式的紀錄） */
+export function variantDrawsStmt(ctx: Ctx, eventId: string): D1PreparedStatement {
+  return ctx.db.prepare("SELECT variant_id FROM draws WHERE event_id = ? AND variant_id NOT IN ('', '?')").bind(eventId);
 }
 
-export async function prizeSummary(ctx: Ctx, eventId: string) {
-  return mapPrizes((await prizeSummaryStmt(ctx, eventId).all()).results);
+export function countVariants(rows: unknown[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows as { variant_id: string }[]) for (const id of drawVariantIds(r)) out[id] = (out[id] || 0) + 1;
+  return out;
 }
 
-export function serializeDraw(d: DrawRow) {
+/**
+ * 回傳給前端的獎項（SP 已由 SQL 排到最後）。
+ * full = false（一般成員）且不公開款式時不給款式圖：teaser 只給每款的預覽圖與數量，否則只給款式數。
+ * 款式的 total = 剩餘 + 已抽出（待挑的不算在任何一款）。
+ */
+export function mapPrizes(rows: unknown[], variantRows: unknown[] = [], full = false) {
+  const byVariant = countVariants(variantRows);
+  return (rows as PrizeSumRow[]).map((p) => {
+    const vs = parseVariants(p.variants);
+    const hidden = !!p.hidden && vs.length > 0;
+    const teaser = hidden && !!p.teaser;
+    const view = (v: (typeof vs)[number]) => {
+      const o: { id: string; imageUrl: string; remaining: number; total: number; teaserUrl?: string; name?: string } = {
+        id: v.id, imageUrl: v.imageUrl, remaining: v.remaining, total: v.remaining + (byVariant[v.id] || 0),
+      };
+      if (v.teaserUrl) o.teaserUrl = v.teaserUrl;
+      if (v.name) o.name = v.name;
+      return o;
+    };
+    const out: Record<string, unknown> & { id: string; imageUrl: string; remaining: number } = {
+      id: p.id,
+      tier: p.tier,
+      name: p.name,
+      remaining: p.remaining,
+      total: p.remaining + p.drawn,
+      imageUrl: p.image_url || '',
+      sp: !!p.sp,
+      hidden,
+      teaser,
+      choose: !!p.choose && vs.length > 0,
+      perDraw: perDraw(p),
+      distinct: isDistinct(p, vs),
+      variantCount: vs.length,
+      variants: !hidden || full ? vs.map(view) : teaser ? vs.map((v) => { const o = view(v); o.imageUrl = ''; delete o.name; return o; }) : [],
+    };
+    if (full) out.pending = p.pending || 0;
+    return out;
+  });
+}
+
+export async function prizeSummary(ctx: Ctx, eventId: string, full = false) {
+  const [pr, vr] = await ctx.db.batch([prizeSummaryStmt(ctx, eventId), variantDrawsStmt(ctx, eventId)]);
+  return mapPrizes(pr.results, vr.results, full);
+}
+
+/** names：款式名字（選填，有就附上每個款式的名字） */
+export function serializeDraw(d: DrawRow, names?: Record<string, string>) {
+  const ids = drawVariantIds(d);
+  const imgs = drawVariantImgs(d);
   return {
     id: d.id,
     eventId: d.event_id,
@@ -205,7 +263,29 @@ export function serializeDraw(d: DrawRow) {
     prizeName: d.prize_name,
     message: d.message || '',
     guild: d.guild_tag || '',
+    variantId: ids[0] || '',
+    variantIds: ids,
+    imageUrl: imgs[0] || '',
+    imageUrls: imgs,
+    variantNames: names ? ids.map((id) => names[id] || '') : undefined,
+    variantPending: d.variant_id === VARIANT_PENDING,
   };
+}
+
+export type SerializedDraw = ReturnType<typeof serializeDraw> & {
+  choices?: { id: string; imageUrl: string; remaining: number; name: string }[];
+  chooseCount?: number;
+  chooseDistinct?: boolean;
+};
+
+/** 還沒挑款式的籤：附上可以挑的款式（只給本人，不管是否保密都給圖）、要挑幾個、能不能重複 */
+export function attachChoices(draw: SerializedDraw, prize: PrizeRow | undefined | null): SerializedDraw {
+  if (!prize) return draw;
+  const vs = parseVariants(prize.variants);
+  draw.choices = vs.filter((v) => v.remaining > 0).map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: v.remaining, name: v.name || '' }));
+  draw.chooseCount = perDraw(prize);
+  draw.chooseDistinct = isDistinct(prize, vs);
+  return draw;
 }
 
 export async function listUsers(ctx: Ctx) {

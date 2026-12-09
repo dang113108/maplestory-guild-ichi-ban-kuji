@@ -8,6 +8,9 @@ import {
   type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, drawQuota, drawsPerUser, eventStatus, extraDraws, listEventAdmins, listUsers,
   parseRoles, parseTheme, prizeSummary, publicEvent, requireEvent, requirePerm, serializeDraw, userName, userNames, validateEventFields,
 } from './models.ts';
+import {
+  VARIANT_LIMITS, VARIANT_PENDING, type Variant, consumePending, drawVariantIds, isDistinct, parseVariants, perDraw, variantCapacity, variantNames,
+} from './variants.ts';
 import { DISCORD_ID_RE, LIMITS, clip, cleanText, err, int, iso, str, url, uuid } from './util.ts';
 
 type P = Record<string, unknown>;
@@ -16,13 +19,17 @@ type P = Record<string, unknown>;
 
 export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: unknown) {
   const { ev, perms } = await requirePerm(ctx, user, eventId, 'any');
-  const drawRows = (await ctx.db.prepare('SELECT * FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id).all<DrawRow>()).results;
-  const draws = drawRows.map(serializeDraw);
+  const [dr, pr] = await ctx.db.batch([
+    ctx.db.prepare('SELECT * FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
+    ctx.db.prepare('SELECT variants FROM prizes WHERE event_id = ?').bind(ev.id),
+  ]);
+  const names = variantNames(pr.results as { variants: string }[]);
+  const draws = (dr.results as DrawRow[]).map((d) => serializeDraw(d, names));
   const data: Record<string, unknown> = {
     version: ev.version,
     event: { ...publicEvent(ev, eventStatus(ev, ctx.now)), allowedRoles: parseRoles(ev.allowed_roles), showToAll: !!ev.show_to_all, closed: !!ev.closed },
     perms: { prize: perms.prize, access: perms.access },
-    prizes: await prizeSummary(ctx, ev.id),
+    prizes: await prizeSummary(ctx, ev.id, true), // 管理頁：保密的款式也給
     draws,
     admins: await listEventAdmins(ctx, ev.id),
   };
@@ -240,31 +247,101 @@ export async function grantDraws(ctx: Ctx, user: SessionUser, eventId: unknown, 
 
 /* ---------------- 獎品 ---------------- */
 
+/** 前端送來的款式：[{ id?, imageUrl, remaining, teaserUrl?, name? }]。沒有 id 的是新款式 */
+function cleanVariants(input: unknown): Variant[] {
+  if (input === undefined || input === null || input === '') return [];
+  if (!Array.isArray(input)) throw err('BAD_REQUEST', '款式格式不正確');
+  if (input.length > VARIANT_LIMITS.maxVariants) throw err('BAD_REQUEST', '款式最多 ' + VARIANT_LIMITS.maxVariants + ' 種');
+  const seen = new Set<string>();
+  return (input as Record<string, unknown>[]).map((v, i) => {
+    const label = '第 ' + (i + 1) + ' 款';
+    const img = url(v && v.imageUrl, label + '的圖片');
+    if (!img) throw err('BAD_REQUEST', '請上傳' + label + '的圖片');
+    const id = v && typeof v.id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(v.id) && !seen.has(v.id) ? v.id : uuid();
+    seen.add(id);
+    const out: Variant = { id, imageUrl: img, remaining: int(v && v.remaining, 0, LIMITS.maxRemaining, label + '的數量') };
+    const teaser = url(v && v.teaserUrl, label + '的預覽圖');
+    if (teaser) out.teaserUrl = teaser;
+    const vname = v && v.name ? str(v.name, VARIANT_LIMITS.variantName, label + '的名字', true) : '';
+    if (vname) out.name = vname;
+    return out;
+  });
+}
+
+type Flags = { sp: boolean; hidden: boolean; choose: boolean; perDraw: number; distinct: boolean; teaser: boolean };
+
+const rowFlags = (r: PrizeRow): Flags => ({ sp: !!r.sp, hidden: !!r.hidden, choose: !!r.choose, perDraw: perDraw(r), distinct: !!r.is_distinct, teaser: !!r.teaser });
+const logVariants = (vs: Variant[]) => vs.map((v) => ({ imageUrl: v.imageUrl, remaining: v.remaining }));
+
+/** 待挑張數（SQL 片段；?1 = 活動、?2 = 獎品） */
+const PENDING_SQL = "(SELECT COUNT(*) FROM draws WHERE event_id = ?1 AND prize_id = ?2 AND variant_id = '?')";
+
 export async function savePrize(ctx: Ctx, user: SessionUser, p: P) {
   const tier = str(p.tier, LIMITS.tier, '賞別');
   const name = str(p.name, LIMITS.prizeName, '獎品名稱');
-  const remaining = int(p.remaining, 0, LIMITS.maxRemaining, '剩餘數量');
   const imageUrl = url(p.imageUrl, '圖片網址');
+  const variants = cleanVariants(p.variants);
+  const n = int(p.perDraw === undefined || p.perDraw === '' ? 1 : p.perDraw, 1, VARIANT_LIMITS.maxPerDraw, '每張籤給幾個');
+  const has = variants.length > 0;
+  const hidden = has && p.hidden === true;
+  const flags: Flags = {
+    sp: p.sp === true, // SP 賞：固定排最後
+    hidden, // 抽到前不公開款式
+    choose: has && p.choose === true, // 抽到的人自己挑款式
+    perDraw: n,
+    distinct: has && n > 1 && p.distinct === true, // 一張籤的多個不能同款
+    teaser: hidden && p.teaser === true, // 不公開時仍展示每款的問號預覽
+  };
+  if (flags.distinct && variants.length < n) throw err('BAD_REQUEST', '每個都要不同款時，款式至少要 ' + n + ' 種');
+  if (!flags.teaser) for (const v of variants) delete v.teaserUrl;
+  const plain = has ? 0 : int(p.remaining, 0, LIMITS.maxRemaining, '剩餘數量');
+  const cap = has ? variantCapacity(variants, n, flags.distinct) : 0;
+  const vjson = JSON.stringify(variants);
+  const flagCols = [flags.sp ? 1 : 0, flags.hidden ? 1 : 0, flags.teaser ? 1 : 0, flags.choose ? 1 : 0, n, flags.distinct ? 1 : 0];
   const { ev } = await requirePerm(ctx, user, p.eventId, 'prize');
   if (p.prizeId) {
     const row = await ctx.db.prepare('SELECT * FROM prizes WHERE id = ? AND event_id = ?').bind(String(p.prizeId), ev.id).first<PrizeRow>();
     if (!row) throw err('NOT_FOUND', '找不到這個獎品');
+    // 還沒挑款式的籤：款式數量要留給他們，所以獎項剩餘 = 湊得出的張數 − 待挑
+    const pending = (await ctx.db.prepare(`SELECT ${PENDING_SQL} AS n`).bind(ev.id, row.id).first<{ n: number }>())?.n || 0;
+    if (pending && !has) throw err('BAD_REQUEST', '還有 ' + pending + ' 人還沒挑款式，不能移除全部款式');
+    if (pending && row.choose && !flags.choose) throw err('BAD_REQUEST', '還有 ' + pending + ' 人還沒挑款式，等他們挑完才能改成隨機');
+    if (pending && n !== perDraw(row)) throw err('BAD_REQUEST', '還有 ' + pending + ' 人還沒挑款式，不能改每張籤給幾個');
+    if (pending && cap < pending) throw err('BAD_REQUEST', '還有 ' + pending + ' 人還沒挑款式，款式數量不夠留給他們');
+    const remaining = has ? cap - pending : plain;
+    if (remaining > LIMITS.maxRemaining) throw err('BAD_REQUEST', '剩餘數量太多了（最多 ' + LIMITS.maxRemaining + '）');
+    const oldVariants = parseVariants(row.variants);
+    const before: Record<string, unknown> = { tier: row.tier, name: row.name, remaining: row.remaining, imageUrl: row.image_url, ...rowFlags(row) };
+    const after: Record<string, unknown> = { tier, name, remaining, imageUrl, ...flags };
+    if (oldVariants.length || has) {
+      before.variants = logVariants(oldVariants);
+      after.variants = logVariants(variants);
+    }
     await ctx.db.batch([
-      ctx.db.prepare('UPDATE prizes SET tier = ?, name = ?, remaining = ?, image_url = ? WHERE id = ? AND event_id = ?').bind(tier, name, remaining, imageUrl, row.id, ev.id),
-      logStmt(ctx, user, ev.id, 'prize.update', {
-        prizeId: row.id,
-        before: { tier: row.tier, name: row.name, remaining: row.remaining, imageUrl: row.image_url },
-        after: { tier, name, remaining, imageUrl },
-      }),
+      // 有款式：剩餘張數用寫入當下的待挑張數算（同時有人抽也不會算錯）
+      ctx.db
+        .prepare(
+          `UPDATE prizes SET tier = ?3, name = ?4, image_url = ?5, variants = ?6, sp = ?7, hidden = ?8, teaser = ?9, choose = ?10, per_draw = ?11, is_distinct = ?12,
+             remaining = CASE WHEN ?13 THEN MAX(0, ?14 - ${PENDING_SQL}) ELSE ?15 END
+           WHERE id = ?2 AND event_id = ?1`,
+        )
+        .bind(ev.id, row.id, tier, name, imageUrl, vjson, ...flagCols, has ? 1 : 0, cap, plain),
+      logStmt(ctx, user, ev.id, 'prize.update', { prizeId: row.id, before, after }),
       bumpStmt(ctx, ev.id),
     ]);
   } else {
     const count = (await ctx.db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(sort), -1) AS m FROM prizes WHERE event_id = ?').bind(ev.id).first<{ n: number; m: number }>())!;
     if (count.n >= LIMITS.maxPrizes) throw err('BAD_REQUEST', '獎品種類太多了');
+    const rem = has ? cap : plain;
+    if (rem > LIMITS.maxRemaining) throw err('BAD_REQUEST', '剩餘數量太多了（最多 ' + LIMITS.maxRemaining + '）');
     const id = uuid();
+    const created: Record<string, unknown> = { prizeId: id, tier, name, remaining: rem, imageUrl, ...flags };
+    if (has) created.variants = logVariants(variants);
     await ctx.db.batch([
-      ctx.db.prepare('INSERT INTO prizes (id, event_id, sort, tier, name, remaining, image_url) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, ev.id, count.m + 1, tier, name, remaining, imageUrl),
-      logStmt(ctx, user, ev.id, 'prize.create', { prizeId: id, tier, name, remaining, imageUrl }),
+      ctx.db
+        .prepare('INSERT INTO prizes (id, event_id, sort, tier, name, remaining, image_url, variants, sp, hidden, teaser, choose, per_draw, is_distinct) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, ev.id, count.m + 1, tier, name, rem, imageUrl, vjson, ...flagCols),
+      logStmt(ctx, user, ev.id, 'prize.create', created),
       bumpStmt(ctx, ev.id),
     ]);
   }
@@ -290,6 +367,8 @@ export async function reorderPrizes(ctx: Ctx, user: SessionUser, eventId: unknow
   const sameSet = ids.length === rows.length && new Set(ids).size === ids.length && rows.every((r) => ids.includes(r.id));
   if (!sameSet) throw err('BAD_REQUEST', '獎品清單已變動，請重新整理後再試');
   const byId = new Map(rows.map((r) => [r.id, r]));
+  // SP 賞固定排最後
+  ids.sort((a, b) => (byId.get(a)!.sp ? 1 : 0) - (byId.get(b)!.sp ? 1 : 0));
   await ctx.db.batch([
     ...ids.map((id, i) => ctx.db.prepare('UPDATE prizes SET sort = ? WHERE id = ? AND event_id = ?').bind(i, id, ev.id)),
     logStmt(ctx, user, ev.id, 'prize.reorder', {
@@ -314,15 +393,71 @@ export async function deleteDraw(ctx: Ctx, user: SessionUser, eventId: unknown, 
       .prepare("SELECT COUNT(*) AS n FROM audit_log WHERE space_id = ? AND event_id = ? AND action = 'draw.delete' AND json_extract(detail, '$.draw.discordId') = ?")
       .bind(ctx.space.id, ev.id, row.discord_id)
       .first<{ n: number }>())?.n || 0) + 1;
-  const prizeExists = !!(await ctx.db.prepare('SELECT 1 AS x FROM prizes WHERE id = ? AND event_id = ?').bind(row.prize_id, ev.id).first());
-  const restocked = restock && prizeExists;
-  await ctx.db.batch([
-    ctx.db.prepare('DELETE FROM draws WHERE id = ? AND event_id = ?').bind(row.id, ev.id),
-    ...(restocked ? [ctx.db.prepare('UPDATE prizes SET remaining = remaining + 1 WHERE id = ? AND event_id = ? AND changes() > 0').bind(row.prize_id, ev.id)] : []),
-    logStmtIf(ctx, user, ev.id, 'draw.delete', { draw: serializeDraw(row), restocked, reason: why, times }, 'NOT EXISTS (SELECT 1 FROM draws WHERE id = ?)', [row.id]),
-    bumpStmt(ctx, ev.id),
-  ]);
-  return getEventAdminData(ctx, user, ev.id);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const prize = await ctx.db.prepare('SELECT * FROM prizes WHERE id = ? AND event_id = ?').bind(row.prize_id, ev.id).first<PrizeRow>();
+    // 要寫回獎項的內容：variants = null 時只把剩餘張數 +1
+    let upd: { variants: Variant[] | null; pendingAfter: number } | null = null;
+    let restocked = false;
+    if (restock) {
+      const t = restockTarget(prize, row);
+      if (t) {
+        if (t.variants) for (const i of t.idx) t.variants[i].remaining += 1;
+        upd = { variants: t.variants, pendingAfter: 0 };
+        restocked = true;
+      }
+    }
+    // 待挑的籤刪掉但不放回：保留給他的份當作送出
+    if (!restocked && row.variant_id === VARIANT_PENDING && prize && parseVariants(prize.variants).length) {
+      const vs = parseVariants(prize.variants);
+      upd = { variants: consumePending(vs, perDraw(prize), isDistinct(prize, vs), 1), pendingAfter: -1 };
+    }
+    const stmts: D1PreparedStatement[] = [];
+    if (upd && prize) {
+      const exists = 'AND EXISTS (SELECT 1 FROM draws WHERE id = ?3)';
+      if (upd.variants) {
+        // 有款式：剩餘張數依款式重算 = 湊得出的張數 − 待挑（這張還沒刪，所以待挑的籤要再減掉自己）
+        const cap = variantCapacity(upd.variants, perDraw(prize), isDistinct(prize, upd.variants));
+        stmts.push(
+          ctx.db
+            .prepare(`UPDATE prizes SET variants = ?4, remaining = MAX(0, ?5 - (${PENDING_SQL} + ?6)) WHERE id = ?2 AND event_id = ?1 AND variants = ?7 ${exists}`)
+            .bind(ev.id, prize.id, row.id, JSON.stringify(upd.variants), cap, upd.pendingAfter, prize.variants),
+        );
+      } else {
+        stmts.push(ctx.db.prepare(`UPDATE prizes SET remaining = remaining + 1 WHERE id = ?2 AND event_id = ?1 ${exists}`).bind(ev.id, prize.id, row.id));
+      }
+    }
+    stmts.push(
+      ctx.db.prepare(`DELETE FROM draws WHERE id = ? AND event_id = ?${stmts.length ? ' AND changes() > 0' : ''}`).bind(row.id, ev.id),
+      logStmtIf(ctx, user, ev.id, 'draw.delete', { draw: serializeDraw(row), restocked, reason: why, times }, 'changes() > 0', []),
+      bumpStmt(ctx, ev.id),
+    );
+    const res = await ctx.db.batch(stmts);
+    if (res[stmts.length - 3].meta.changes) return getEventAdminData(ctx, user, ev.id);
+    const still = await ctx.db.prepare('SELECT 1 AS x FROM draws WHERE id = ?').bind(row.id).first();
+    if (!still) throw err('NOT_FOUND', '找不到這筆紀錄');
+    // 款式剛被別人改過（同時有人抽到）：重讀再試
+  }
+  throw err('BUSY', '同時有人在抽這個獎，請再試一次', 'conflict');
+}
+
+/**
+ * 放回籤池時要加回的地方：待挑 → 只加獎項；紀錄有款式且那幾款都還在 → 那幾款各 +1；
+ * 紀錄沒款式且獎項也沒款式 → 只加獎項；其他（款式被刪、後來才加款式）→ 不放回
+ */
+function restockTarget(prize: PrizeRow | null, d: DrawRow): { variants: Variant[] | null; idx: number[] } | null {
+  if (!prize) return null;
+  if (d.variant_id === VARIANT_PENDING) return { variants: null, idx: [] };
+  const vs = parseVariants(prize.variants);
+  const ids = drawVariantIds(d);
+  if (!vs.length) return ids.length ? null : { variants: null, idx: [] };
+  if (!ids.length) return null;
+  const idx: number[] = [];
+  for (const id of ids) {
+    const i = vs.findIndex((v) => v.id === id);
+    if (i < 0) return null;
+    idx.push(i);
+  }
+  return { variants: vs, idx };
 }
 
 /** 刪除某張籤的留言（特效廣播）。原本的內容會留在管理紀錄裡 */
@@ -343,27 +478,74 @@ export async function clearDrawMessage(ctx: Ctx, user: SessionUser, eventId: unk
 /** 清空活動所有抽獎紀錄；restock 時把抽出的獎品全部放回籤池。每一筆都寫進公開紀錄 */
 export async function resetDraws(ctx: Ctx, user: SessionUser, eventId: unknown, restock: boolean) {
   const { ev } = await requirePerm(ctx, user, eventId, 'prize');
-  const n = (await ctx.db.prepare('SELECT COUNT(*) AS n FROM draws WHERE event_id = ?').bind(ev.id).first<{ n: number }>())?.n || 0;
   const isoSql = (col: string) => `strftime('%Y-%m-%dT%H:%M:%fZ', ${col} / 1000.0, 'unixepoch')`;
-  await ctx.db.batch([
-    logStmt(ctx, user, ev.id, 'draws.reset', { count: n, restock }),
-    // 每筆被清掉的紀錄各寫一行（在刪除之前，同一個交易）
-    ctx.db
-      .prepare(
-        `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public)
-         SELECT ?1, ?2, ?3, ?4, ?5, 'draws.reset.item', json_object('draw', json_object(
-           'id', id, 'eventId', event_id, 'time', ${isoSql('time')}, 'discordId', discord_id, 'name', name,
-           'prizeId', prize_id, 'tier', tier, 'prizeName', prize_name, 'message', message), 'restock', json(?6)), 1
-         FROM draws WHERE event_id = ?5 ORDER BY time, id`,
-      )
-      .bind(ctx.space.id, ctx.now, user.id, user.name, ev.id, restock ? 'true' : 'false'),
-    ...(restock
-      ? [ctx.db.prepare('UPDATE prizes SET remaining = remaining + (SELECT COUNT(*) FROM draws d WHERE d.event_id = prizes.event_id AND d.prize_id = prizes.id) WHERE event_id = ?').bind(ev.id)]
-      : []),
-    ctx.db.prepare('DELETE FROM draws WHERE event_id = ?').bind(ev.id),
-    bumpStmt(ctx, ev.id),
-  ]);
-  return getEventAdminData(ctx, user, ev.id);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const [dr, pr] = await ctx.db.batch([
+      ctx.db.prepare('SELECT * FROM draws WHERE event_id = ?').bind(ev.id),
+      ctx.db.prepare('SELECT * FROM prizes WHERE event_id = ?').bind(ev.id),
+    ]);
+    const draws = dr.results as DrawRow[];
+    const prizes = pr.results as PrizeRow[];
+    const n = draws.length;
+    const pendingN = draws.filter((d) => d.variant_id === VARIANT_PENDING).length;
+    // 讀到之後有人抽／挑過就整批不做，重來（每一句都帶這個條件）
+    const guard = `(SELECT COUNT(*) FROM draws WHERE event_id = ?) = ? AND (SELECT COUNT(*) FROM draws WHERE event_id = ? AND variant_id = '?') = ?`;
+    const gp = [ev.id, n, ev.id, pendingN];
+    // 每個獎項要寫回的內容（全部清掉後沒有待挑的籤：有款式的剩餘張數 = 湊得出的張數）
+    const writes: D1PreparedStatement[] = [];
+    for (const p of prizes) {
+      const vs = parseVariants(p.variants);
+      const mine = draws.filter((d) => d.prize_id === p.id);
+      if (!mine.length) continue;
+      let next: Variant[] | null = null;
+      let add = 0;
+      if (restock) {
+        const work = vs.map((v) => ({ ...v }));
+        let changed = false;
+        for (const d of mine) {
+          const t = restockTarget({ ...p, variants: JSON.stringify(work) }, d);
+          if (!t) continue;
+          add += 1;
+          if (t.variants) {
+            for (const i of t.idx) work[i].remaining += 1;
+            changed = true;
+          }
+        }
+        if (changed) next = work;
+      } else {
+        const pend = mine.filter((d) => d.variant_id === VARIANT_PENDING).length;
+        if (pend && vs.length) next = consumePending(vs, perDraw(p), isDistinct(p, vs), pend);
+      }
+      if (next) {
+        const cap = variantCapacity(next, perDraw(p), isDistinct(p, next));
+        writes.push(ctx.db.prepare(`UPDATE prizes SET variants = ?, remaining = ? WHERE id = ? AND variants = ? AND ${guard}`).bind(JSON.stringify(next), cap, p.id, p.variants, ...gp));
+      } else if (add) {
+        // 只有待挑的籤（款式本來就沒扣）或沒款式的獎：直接加回張數
+        writes.push(ctx.db.prepare(`UPDATE prizes SET remaining = remaining + ? WHERE id = ? AND ${guard}`).bind(add, p.id, ...gp));
+      }
+    }
+    const res = await ctx.db.batch([
+      logStmtIf(ctx, user, ev.id, 'draws.reset', { count: n, restock }, guard, gp),
+      // 每筆被清掉的紀錄各寫一行（在刪除之前，同一個交易）
+      ctx.db
+        .prepare(
+          `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public)
+           SELECT ?1, ?2, ?3, ?4, ?5, 'draws.reset.item', json_object('draw', json_object(
+             'id', id, 'eventId', event_id, 'time', ${isoSql('time')}, 'discordId', discord_id, 'name', name,
+             'prizeId', prize_id, 'tier', tier, 'prizeName', prize_name, 'message', message, 'variantId', variant_id), 'restock', json(?6)), 1
+           FROM draws WHERE event_id = ?5 AND (SELECT COUNT(*) FROM draws WHERE event_id = ?5) = ?7
+             AND (SELECT COUNT(*) FROM draws WHERE event_id = ?5 AND variant_id = '?') = ?8 ORDER BY time, id`,
+        )
+        .bind(ctx.space.id, ctx.now, user.id, user.name, ev.id, restock ? 'true' : 'false', n, pendingN),
+      ...writes,
+      ctx.db.prepare(`DELETE FROM draws WHERE event_id = ? AND ${guard}`).bind(ev.id, ...gp),
+      bumpStmt(ctx, ev.id),
+      ctx.db.prepare('SELECT COUNT(*) AS n FROM draws WHERE event_id = ?').bind(ev.id),
+    ]);
+    const left = (res[res.length - 1].results[0] as { n: number }).n;
+    if (!left) return getEventAdminData(ctx, user, ev.id);
+  }
+  throw err('BUSY', '有人正在抽獎，請再試一次', 'conflict');
 }
 
 /* ---------------- 活動管理員 ---------------- */

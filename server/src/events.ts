@@ -3,10 +3,12 @@ import type { Ctx, SessionUser } from './context.ts';
 import { liveRoles } from './auth.ts';
 import { bumpStmt, logStmtIf, mapPublicLog, publicLog, publicLogStmts } from './log.ts';
 import {
-  type DrawRow, type EventRow, adminsStmt, canSeeEvent, drawQuota, eventStatus, guildChoices, guildTagOf, hasEventRole, hasEventRoleLive, listEventAdmins,
-  mapAdmins, mapPrizes, parseRoles, prizeSummary, prizeSummaryStmt, publicEvent, serializeDraw, statusMessage,
+  type DrawRow, type EventRow, type PrizeRow, adminsStmt, attachChoices, canSeeEvent, drawQuota, eventStatus, guildChoices, guildTagOf, hasEventRole, hasEventRoleLive,
+  listEventAdmins, mapAdmins, mapPrizes, parseRoles, prizeSummary, prizeSummaryStmt, publicEvent, serializeDraw, statusMessage, variantDrawsStmt,
 } from './models.ts';
-import { REQ_ID_RE, err, iso, random52, uuid } from './util.ts';
+import { type Actor } from './log.ts';
+import { VARIANT_PENDING, drawVariantIds, drawVariantImgs, isDistinct, parseVariants, perDraw, pickVariants, variantCapacity, variantNames } from './variants.ts';
+import { type ApiError, REQ_ID_RE, err, iso, random52, uuid } from './util.ts';
 
 export const EVENT_PAGE_SIZE = 12;
 export const MESSAGE_WINDOW_MIN = 30;
@@ -49,8 +51,12 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown) {
     let best = null;
     if (my.length) {
       // 抽到過的最大獎：獎品清單越前面越大；獎品已被刪掉的排最後
-      const order = (await ctx.db.prepare('SELECT id FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(ev.id).all<{ id: string }>()).results.map((p) => p.id);
-      const rank = (d: { prize_id: string }) => (order.includes(d.prize_id) ? order.indexOf(d.prize_id) : 1e9);
+      // 1 獎、2 獎、SP 賞（和 2 獎同級，排在 2 獎後面）、其他
+      const ps = (await ctx.db.prepare('SELECT id, sp FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(ev.id).all<{ id: string; sp: number }>()).results;
+      const order = new Map<string, number>();
+      let k = 0;
+      for (const p of ps) order.set(p.id, p.sp ? 1.5 : k++);
+      const rank = (d: { prize_id: string }) => order.get(d.prize_id) ?? 1e9;
       best = my.reduce((b, d) => (rank(d) < rank(b) ? d : b));
     }
     items.push({
@@ -81,12 +87,14 @@ type PublicData = {
   prizes: Awaited<ReturnType<typeof prizeSummary>>;
   admins: Awaited<ReturnType<typeof listEventAdmins>>;
   publicLog: Awaited<ReturnType<typeof publicLog>>;
-  publicDraws: { time: string; name: string; tier: string; prizeName: string; message?: string; guild?: string }[];
+  publicDraws: { time: string; name: string; tier: string; prizeName: string; message?: string; guild?: string; imageUrl?: string; imageUrls?: string[]; variantNames?: string[] }[];
+  /** 款式名字（只在伺服器端用） */
+  names: Record<string, string>;
 };
 
 function cacheKey(ctx: Ctx, eventId: string, version: number) {
   // 合成的 GET 網址當快取鍵；只在這個 Worker 內使用，不會真的對外請求
-  return new Request(`https://${ctx.space.host}/__cache/ev/${eventId}/v${version}`);
+  return new Request(`https://${ctx.space.host}/__cache/ev2/${eventId}/v${version}`);
 }
 
 /**
@@ -100,21 +108,31 @@ async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicData> {
   }
   const [verRes, drawsRes, prizesRes, adminsRes, ...logRes] = await ctx.db.batch([
     ctx.db.prepare('SELECT version FROM events WHERE id = ? AND space_id = ?').bind(ev.id, ctx.space.id),
-    ctx.db.prepare('SELECT time, name, tier, prize_name, message, guild_tag FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
+    ctx.db.prepare('SELECT time, name, tier, prize_name, message, guild_tag, variant_id, variant_img FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
     prizeSummaryStmt(ctx, ev.id),
     adminsStmt(ctx, ev.id),
     ...publicLogStmts(ctx, ev.id, 0),
   ]);
   const version = (verRes.results[0] as { version: number } | undefined)?.version ?? ev.version;
-  const publicDraws = (drawsRes.results as { time: number; name: string; tier: string; prize_name: string; message: string; guild_tag: string }[]).map((d) => {
+  const names = variantNames(prizesRes.results as PrizeRow[]);
+  type Row = { time: number; name: string; tier: string; prize_name: string; message: string; guild_tag: string; variant_id: string; variant_img: string };
+  const publicDraws = (drawsRes.results as Row[]).map((d) => {
     const pd: PublicData['publicDraws'][number] = { time: iso(d.time), name: d.name, tier: d.tier, prizeName: d.prize_name };
     if (d.message) pd.message = d.message;
     if (d.guild_tag) pd.guild = d.guild_tag;
+    const imgs = drawVariantImgs(d);
+    if (imgs.length) {
+      // 抽到的款式
+      pd.imageUrl = imgs[0];
+      pd.imageUrls = imgs;
+      pd.variantNames = drawVariantIds(d).map((id) => names[id] || '');
+    }
     return pd;
   });
   const data: PublicData = {
     version,
-    prizes: mapPrizes(prizesRes.results),
+    names,
+    prizes: mapPrizes(prizesRes.results, drawsRes.results),
     admins: mapAdmins(adminsRes.results),
     publicLog: mapPublicLog(logRes, 0),
     publicDraws,
@@ -162,7 +180,12 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
     return { unchanged: true, version: ev.version, pollMs };
   }
   const pub = await eventPublicData(ctx, ev);
-  const myDraws = mine.map(serializeDraw);
+  const myDraws = mine.map((d) => serializeDraw(d, pub.names || {}));
+  // 還沒挑款式的籤：附上可以挑的款式（只給本人）
+  if (myDraws.some((d) => d.variantPending)) {
+    const rows = (await ctx.db.prepare('SELECT * FROM prizes WHERE event_id = ?').bind(ev.id).all<PrizeRow>()).results;
+    for (const d of myDraws) if (d.variantPending) attachChoices(d, rows.find((p) => p.id === d.prizeId));
+  }
   const quota = drawQuota(ev, user.id);
   const drawsLeft = Math.max(0, quota - myDraws.length);
   return {
@@ -194,16 +217,34 @@ export async function getPublicLogPage(ctx: Ctx, user: SessionUser, eventId: unk
 const DRAW_BY_REQ = 'SELECT * FROM draws WHERE event_id = ? AND discord_id = ? AND req_id = ?';
 const COUNT_MINE = 'SELECT COUNT(*) AS n FROM draws WHERE event_id = ? AND discord_id = ?';
 
-function drawResult(row: DrawRow, ev: EventRow, prizeRows: unknown[], used: number) {
-  const prizes = mapPrizes(prizeRows);
+function drawResult(row: DrawRow, ev: EventRow, prizeRows: unknown[], variantRows: unknown[], used: number) {
+  const prizes = mapPrizes(prizeRows, variantRows);
+  const raw = (prizeRows as PrizeRow[]).find((x) => x.id === row.prize_id);
   const p = prizes.find((x) => x.id === row.prize_id);
-  return { draw: serializeDraw(row), imageUrl: p ? p.imageUrl : '', drawsLeft: Math.max(0, drawQuota(ev, row.discord_id) - used), prizes };
+  const draw = serializeDraw(row, variantNames(prizeRows as PrizeRow[]));
+  if (draw.variantPending) attachChoices(draw, raw);
+  return { draw, imageUrl: draw.imageUrl || (p ? p.imageUrl : ''), drawsLeft: Math.max(0, drawQuota(ev, row.discord_id) - used), prizes };
 }
 
-/** 已經抽過的那一次（同一個 reqId 重送）：一趟讀完回傳需要的資料 */
-async function replayResult(ctx: Ctx, row: DrawRow, ev: EventRow) {
-  const [pr, cnt] = await ctx.db.batch([prizeSummaryStmt(ctx, ev.id), ctx.db.prepare(COUNT_MINE).bind(ev.id, row.discord_id)]);
-  return drawResult(row, ev, pr.results, (cnt.results[0] as { n: number }).n);
+/** 已經抽過的那一次（同一個 reqId 重送）：一趟讀完回傳需要的資料。隨機款式還沒給（上次中途失敗）就補給 */
+async function replayResult(ctx: Ctx, rowIn: DrawRow, ev: EventRow) {
+  const row = await settleRandom(ctx, rowIn);
+  const [pr, vr, cnt] = await ctx.db.batch([prizeSummaryStmt(ctx, ev.id), variantDrawsStmt(ctx, ev.id), ctx.db.prepare(COUNT_MINE).bind(ev.id, row.discord_id)]);
+  return drawResult(row, ev, pr.results, vr.results, (cnt.results[0] as { n: number }).n);
+}
+
+/** 剛抽到、款式還沒定，而且獎項不是「自己挑」→ 隨機給。失敗就先留著（之後會自動隨機給） */
+async function settleRandom(ctx: Ctx, row: DrawRow): Promise<DrawRow> {
+  if (row.variant_id !== VARIANT_PENDING) return row;
+  const prize = await ctx.db.prepare('SELECT choose, variants FROM prizes WHERE id = ? AND event_id = ?').bind(row.prize_id, row.event_id).first<{ choose: number; variants: string }>();
+  if (!prize || (prize.choose && parseVariants(prize.variants).length)) return row;
+  try {
+    return await resolvePending(ctx, row.event_id, row.id, null, { id: row.discord_id, name: row.name });
+  } catch (e) {
+    if ((e as ApiError).code === 'ALREADY_SET') return (await ctx.db.prepare('SELECT * FROM draws WHERE id = ?').bind(row.id).first<DrawRow>()) || row;
+    console.warn('settleRandom failed:', (e as Error).message);
+    return row;
+  }
 }
 
 function noDrawsLeft(ev: EventRow, discordId: string) {
@@ -226,12 +267,13 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   const db = ctx.db;
   const sp = ctx.space.id;
 
-  // 檢查用的資料一趟讀完：活動、同一個 reqId 是否已抽、已抽幾次、被刪過幾次（重抽紀錄用）
-  const [evRes, replayRes, usedRes, delRes] = await db.batch([
+  // 檢查用的資料一趟讀完：活動、同一個 reqId 是否已抽、已抽幾次、被刪過幾次（重抽紀錄用）、超過時間還沒挑款式的籤
+  const [evRes, replayRes, usedRes, delRes, expiredRes] = await db.batch([
     db.prepare('SELECT * FROM events WHERE id = ? AND space_id = ?').bind(id, sp),
     db.prepare(DRAW_BY_REQ).bind(id, user.id, reqId),
     db.prepare(COUNT_MINE).bind(id, user.id),
     db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE space_id = ? AND event_id = ? AND action = 'draw.delete' AND json_extract(detail, '$.draw.discordId') = ?").bind(sp, id, user.id),
+    db.prepare("SELECT * FROM draws WHERE event_id = ? AND variant_id = '?' AND time < ? LIMIT 5").bind(id, ctx.now - CHOOSE_WINDOW_MIN * 60000),
   ]);
   const ev = evRes.results[0] as EventRow | undefined;
   if (!ev) throw err('NOT_FOUND', '找不到這個活動');
@@ -248,6 +290,10 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   const roles = await liveRoles(ctx, user, 'draw');
   if (!hasEventRole(roles, ev)) throw err('FORBIDDEN', '你目前沒有參加這個活動所需的身分組');
   const deletes = (delRes.results[0] as { n: number }).n;
+  // 抽到的人離開後沒回來挑的籤：隨機給（湊不齊就留著給管理員處理）
+  for (const d of expiredRes.results as DrawRow[]) {
+    await resolvePending(ctx, d.event_id, d.id, null, { id: d.discord_id, name: d.name }).catch(() => {});
+  }
 
   const drawId = uuid();
   const r = random52();
@@ -269,8 +315,10 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
     ).bind(ev.id, user.id, drawId, r, sp, ctx.now, reqId),
     // 2. 依第 1 句的標記寫入抽獎紀錄；第 1 句沒扣到就什麼都不寫
     db.prepare(
-      `INSERT INTO draws (id, space_id, event_id, time, discord_id, name, prize_id, tier, prize_name, req_id, guild_tag)
+      `INSERT INTO draws (id, space_id, event_id, time, discord_id, name, prize_id, tier, prize_name, req_id, variant_id, guild_tag)
        SELECT ?3, ?5, event_id, ?6, ?2, ?8, id, tier, name, ?7,
+         -- 有款式：先標成待定，下一步再給（自己挑的等本人挑）
+         CASE WHEN json_array_length(variants) > 0 THEN '?' ELSE '' END,
          -- 公會標示：自己選的（仍有該身分組才算），否則預設
          COALESCE((SELECT u.guild_pref FROM users u WHERE u.space_id = ?5 AND u.discord_id = ?2 AND u.guild_pref IN (SELECT value FROM json_each(?10))), ?9)
        FROM prizes WHERE event_id = ?1 AND last_draw_id = ?3`,
@@ -300,6 +348,7 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
     db.prepare('SELECT * FROM events WHERE id = ?').bind(ev.id),
     db.prepare(COUNT_MINE).bind(ev.id, user.id),
     prizeSummaryStmt(ctx, ev.id),
+    variantDrawsStmt(ctx, ev.id),
   ];
   let res: D1Result[];
   try {
@@ -315,8 +364,12 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   const fresh = (res[7].results[0] as EventRow | undefined) || ev;
   const usedNow = (res[8].results[0] as { n: number }).n;
   const prizeRows = res[9].results;
-  if (mineNow) return drawResult(mineNow, fresh, prizeRows, usedNow);
-  if (dup) return drawResult(dup, fresh, prizeRows, usedNow);
+  const got = mineNow || dup;
+  if (got) {
+    // 有款式（不是自己挑）：再給款式，給完重讀獎品數量
+    if (got.variant_id === VARIANT_PENDING) return replayResult(ctx, got, fresh);
+    return drawResult(got, fresh, prizeRows, res[10].results, usedNow);
+  }
 
   // 沒抽到：判斷原因（用同一個 now、同一個快照）
   const st = eventStatus(fresh, ctx.now);
@@ -324,6 +377,106 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   if (usedNow >= drawQuota(fresh, user.id)) throw noDrawsLeft(fresh, user.id);
   if (mapPrizes(prizeRows).every((p) => p.remaining <= 0)) throw err('SOLD_OUT', '獎品已全部抽完');
   throw err('BUSY', '抽獎人數眾多，請再試一次', 'conflict');
+}
+
+/* ---------------- 款式：當場挑、隨機給 ---------------- */
+
+/** 抽到「自己挑款式」後要當場挑：超過這個時間還沒挑就隨機給 */
+export const CHOOSE_WINDOW_MIN = 10;
+
+/**
+ * 把一張待定款式的籤定下款式（ids = null 時隨機）。款式數量在這時才扣（獎項剩餘張數抽的時候已經扣過，
+ * 一張待定的籤定下來，湊得出的張數和待定張數各少 1，剩餘張數不變）。
+ * 用樂觀鎖：款式 JSON 沒被別人改過、這張籤仍是待定才寫入；衝突就重讀再試。
+ * 已經有款式 → ALREADY_SET。
+ */
+export async function resolvePending(ctx: Ctx, eventId: string, drawId: string, variantIds: string[] | null, actor: Actor): Promise<DrawRow> {
+  const db = ctx.db;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const [dRes, pRes] = await db.batch([
+      db.prepare('SELECT * FROM draws WHERE id = ? AND event_id = ?').bind(drawId, eventId),
+      db.prepare(
+        `SELECT p.*, (SELECT COUNT(*) FROM draws d WHERE d.event_id = p.event_id AND d.prize_id = p.id AND d.variant_id = '?') AS pending
+         FROM prizes p WHERE p.event_id = ?1 AND p.id = (SELECT prize_id FROM draws WHERE id = ?2)`,
+      ).bind(eventId, drawId),
+    ]);
+    const row = dRes.results[0] as DrawRow | undefined;
+    if (!row) throw err('NOT_FOUND', '找不到這張籤');
+    if (row.variant_id !== VARIANT_PENDING) throw err('ALREADY_SET', '這張籤已經有款式了');
+    const prize = pRes.results[0] as (PrizeRow & { pending: number }) | undefined;
+    if (!prize) throw err('NOT_FOUND', '找不到這個獎品');
+    const variants = parseVariants(prize.variants);
+    const n = perDraw(prize);
+    const distinct = isDistinct(prize, variants);
+    const owed = Math.max(0, prize.remaining) + prize.pending - 1; // 這張之外還要留的籤
+    let picked: typeof variants;
+    if (variantIds === null) {
+      const idx = pickVariants(variants, n, distinct, owed);
+      if (!idx) throw err('BUSY', '獎品資料不一致，請管理員重新儲存這個獎項', 'data');
+      picked = idx.map((i) => variants[i]);
+    } else {
+      const ids = variantIds.map((x) => String(x || ''));
+      if (ids.length !== n) throw err('BAD_REQUEST', '請挑 ' + n + ' 個');
+      if (distinct && new Set(ids).size !== ids.length) throw err('BAD_REQUEST', '這個獎項每個都要不同款');
+      picked = ids.map((id) => {
+        const v = variants.find((x) => x.id === id);
+        if (!v) throw err('NOT_FOUND', '找不到這個款式，請重新整理');
+        return v;
+      });
+      const need: Record<string, number> = {};
+      for (const v of picked) need[v.id] = (need[v.id] || 0) + 1;
+      if (picked.some((v) => need[v.id] > v.remaining)) throw err('BAD_REQUEST', '有款式已經被挑完了，請重新挑');
+    }
+    const after = variants.map((v) => ({ ...v }));
+    for (const v of picked) after.find((x) => x.id === v.id)!.remaining -= 1;
+    if (variantIds !== null && variantCapacity(after, n, distinct) < owed) throw err('BAD_REQUEST', '這樣挑會讓後面的人湊不齊，請換一個組合');
+    const vid = picked.map((v) => v.id).join(',');
+    const vimg = picked.map((v) => v.imageUrl).join(' ');
+    // 自己挑的獎記「挑選款式」，一般隨機款式記「給款式」
+    const action = prize.choose ? 'draw.choose' : 'draw.variant';
+    const detail: Record<string, unknown> = { drawId: row.id, tier: row.tier, prizeName: row.prize_name, variantId: vid, variantImg: vimg };
+    if (prize.choose) detail.random = variantIds === null;
+    const res = await db.batch([
+      db.prepare(
+        `UPDATE prizes SET variants = ?1 WHERE id = ?2 AND event_id = ?3 AND variants = ?4
+         AND EXISTS (SELECT 1 FROM draws WHERE id = ?5 AND variant_id = '?')`,
+      ).bind(JSON.stringify(after), prize.id, eventId, prize.variants, row.id),
+      db.prepare("UPDATE draws SET variant_id = ?, variant_img = ? WHERE id = ? AND variant_id = '?' AND changes() > 0").bind(vid, vimg, row.id),
+      logStmtIf(ctx, actor, eventId, action, detail, 'changes() > 0', []),
+      db.prepare('UPDATE events SET version = version + 1 WHERE id = ? AND space_id = ? AND EXISTS (SELECT 1 FROM draws WHERE id = ? AND variant_id = ?)').bind(eventId, ctx.space.id, row.id, vid),
+    ]);
+    if (res[1].meta.changes) return { ...row, variant_id: vid, variant_img: vimg };
+    // 款式剛被別人改過（同時有人抽到同一個獎）：重讀再試
+  }
+  throw err('BUSY', '抽獎人數眾多，請再試一次', 'conflict');
+}
+
+/**
+ * 本人當場挑款式：一張籤給幾個就挑幾個，每張籤一次。
+ * variantIds = 'random'：不挑了，隨機給。超過時間才送來的也改成隨機（回傳 auto: true）。
+ */
+export async function chooseVariant(ctx: Ctx, user: SessionUser, eventId: unknown, drawId: unknown, variantIds: unknown) {
+  const evId = String(eventId || '');
+  const row = await ctx.db.prepare('SELECT * FROM draws WHERE id = ? AND event_id = ? AND space_id = ?').bind(String(drawId || ''), evId, ctx.space.id).first<DrawRow>();
+  if (!row || row.discord_id !== user.id) throw err('NOT_FOUND', '找不到這張籤');
+  if (row.variant_id !== VARIANT_PENDING) throw err('BAD_REQUEST', '這張籤已經有款式了');
+  const expired = ctx.now - row.time > CHOOSE_WINDOW_MIN * 60000;
+  const random = variantIds === 'random' || expired;
+  let ids: string[] | null = null;
+  if (!random) {
+    if (Array.isArray(variantIds)) ids = (variantIds as unknown[]).slice(0, 20).map(String);
+    else if (typeof variantIds === 'string') ids = [variantIds];
+    else throw err('BAD_REQUEST', '請挑款式');
+  }
+  let updated: DrawRow;
+  try {
+    updated = await resolvePending(ctx, evId, row.id, ids, user);
+  } catch (e) {
+    if ((e as ApiError).code === 'ALREADY_SET') throw err('BAD_REQUEST', '這張籤已經有款式了');
+    throw e;
+  }
+  const [pr, vr] = await ctx.db.batch([prizeSummaryStmt(ctx, evId), variantDrawsStmt(ctx, evId)]);
+  return { draw: serializeDraw(updated, variantNames(pr.results as PrizeRow[])), prizes: mapPrizes(pr.results, vr.results), auto: random && variantIds !== 'random' };
 }
 
 /* ---------------- 抽完留言（特效廣播） ---------------- */
