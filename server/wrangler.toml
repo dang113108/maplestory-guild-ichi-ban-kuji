@@ -4,17 +4,18 @@ compatibility_date = "2025-12-01"
 # 只從自訂網域進入
 workers_dev = false
 preview_urls = false
-# 每次 deploy 前寫出版本資訊（commit、建置時間）→ src/version.gen.ts，網頁最下方顯示
-[build]
-command = "node ../scripts/gen-server-version.mjs"
-# 預設會監看 src/，而這個指令會寫 src/version.gen.ts → wrangler dev 會無限重建；改成只看腳本資料夾
-watch_dir = "../scripts"
-
 # 讓 Worker 跑在靠近資料庫的機房（每個請求要和資料庫來回好幾趟，比靠近使用者更重要）
 placement = { mode = "smart" }
 
 # 每個空間一個網域（空間設定在資料庫 spaces 表，依 Host 對應）
 routes = [{ pattern = "penguin.common-cats-tail.fyi", custom_domain = true }, { pattern = "kuji.common-cats-tail.fyi", custom_domain = true }]
+
+# 每次 deploy 前寫出版本資訊（commit、建置時間）→ src/version.gen.ts，網頁最下方顯示
+# （[build] 是 TOML 表格，一定要放在所有頂層設定之後，否則後面的 placement、routes 會被吃進來）
+[build]
+command = "node ../scripts/gen-server-version.mjs"
+# 預設會監看 src/，而這個指令會寫 src/version.gen.ts → wrangler dev 會無限重建；改成只看腳本資料夾
+watch_dir = "../scripts"
 
 # 前端（建置到 ../frontend/dist-app）。/assets/* 直接由靜態層回應，不進 Worker、不計請求數；
 # 只有 HTML 與 /api、/auth 進 Worker（HTML 依空間注入名稱、favicon、OG）
