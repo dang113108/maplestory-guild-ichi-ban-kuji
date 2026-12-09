@@ -780,7 +780,7 @@ export async function getCreateGrants(ctx: Ctx, user: SessionUser) {
     .prepare(
       `SELECT l.time, l.actor_id, l.actor_name, l.action, l.detail, COALESCE(e.name, '') AS event_name FROM audit_log l
        LEFT JOIN events e ON e.id = l.event_id
-       WHERE l.space_id = ? AND (l.action = 'createGrant.save' OR (l.action = 'event.create' AND l.detail LIKE '%"viaGrant"%'))
+       WHERE l.space_id = ? AND l.action IN ('createGrant.save', 'event.create') AND (l.action = 'createGrant.save' OR l.detail LIKE '%"viaGrant"%')
        ORDER BY l.id DESC LIMIT 50`,
     )
     .bind(ctx.space.id)

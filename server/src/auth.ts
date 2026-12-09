@@ -120,6 +120,25 @@ export async function liveRoles(ctx: Ctx, user: SessionUser, mode: RoleMode): Pr
   return fallback();
 }
 
+const refreshing = new WeakSet<SessionUser>();
+
+/**
+ * 只影響畫面顯示的地方（me、活動看不看得到）：手上的身分組還在可接受範圍內就先用，
+ * 同時在背景向 Discord 更新，下一次請求就是新的。抽獎、管理等操作仍用 liveRoles 嚴格確認。
+ * 超過可接受範圍、或沒有背景執行的環境，就照 liveRoles 等 Discord。
+ */
+export async function rolesForDisplay(ctx: Ctx, user: SessionUser, mode: 'me' | 'view'): Promise<string[]> {
+  const ttl = ROLE_TTL[mode];
+  const age = ctx.now - user.rolesCheckedAt;
+  if (age < ttl.fresh) return user.roles;
+  if (age > ttl.fallback || !ctx.waitUntil) return liveRoles(ctx, user, mode);
+  if (!refreshing.has(user)) {
+    refreshing.add(user);
+    ctx.waitUntil(liveRoles(ctx, user, mode).catch(() => {}));
+  }
+  return user.roles;
+}
+
 function tokenAad(ctx: Ctx, discordId: string, jti: string) {
   return `${ctx.space.id}:${discordId}:${jti}`;
 }

@@ -1,6 +1,6 @@
 /* 資料讀取與組裝（全部限定空間） */
 import type { Ctx, SessionUser } from './context.ts';
-import { ACTIVE_ADMIN, type AdminPermRow, isOwner, liveRoles, makePerms, type Perms, type RoleMode } from './auth.ts';
+import { ACTIVE_ADMIN, type AdminPermRow, isOwner, liveRoles, makePerms, type Perms, type RoleMode, rolesForDisplay } from './auth.ts';
 import { DISCORD_ID_RE, LIMITS, bool, dateMs, err, iso, parseJson, str, url } from './util.ts';
 import { VARIANT_PENDING, drawVariantIds, drawVariantImgs, isDistinct, parseVariants, perDraw } from './variants.ts';
 
@@ -132,7 +132,8 @@ export async function hasEventRoleLive(ctx: Ctx, user: SessionUser, ev: EventRow
   if (hasEventRole(user.roles, ev)) return true;
   if (ctx.now - user.rolesCheckedAt < 60_000) return false;
   try {
-    return hasEventRole(await liveRoles(ctx, user, mode), ev);
+    // 只是要不要顯示：先用手上的，背景更新（抽獎時 mode='draw' 仍會等 Discord 確認）
+    return hasEventRole(mode === 'view' ? await rolesForDisplay(ctx, user, 'view') : await liveRoles(ctx, user, mode), ev);
   } catch (e) {
     if ((e as { code?: string }).code === 'BUSY') return false; // 確認不了就用手上的結果
     throw e;

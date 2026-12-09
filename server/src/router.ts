@@ -1,7 +1,7 @@
 /* API 動作分派。身分一律由 cookie 驗證，不相信前端傳來的身分或權限 */
 import type { Ctx, SessionUser } from './context.ts';
 import * as A from './admin.ts';
-import { blockedByMaintenance, canManageSessions, createAccess, currentUser, isOwner, liveRoles, logout, MAINTENANCE_MSG, requireCreator } from './auth.ts';
+import { blockedByMaintenance, canManageSessions, createAccess, currentUser, isOwner, liveRoles, logout, MAINTENANCE_MSG, requireCreator, rolesForDisplay } from './auth.ts';
 import * as E from './events.ts';
 import { noteBusy } from './log.ts';
 import { guildChoices, guildTagOf } from './models.ts';
@@ -57,7 +57,7 @@ export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): 
       // 開頁時順便確認身分組（超過一段時間沒確認才問 Discord），之後抽獎就不必再問
       let roles = user.roles;
       try {
-        roles = await liveRoles(ctx, user, 'me');
+        roles = await rolesForDisplay(ctx, user, 'me');
       } catch (e) {
         if ((e as ApiError).code !== 'BUSY') throw e;
       }

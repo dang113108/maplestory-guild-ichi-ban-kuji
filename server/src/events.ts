@@ -26,14 +26,15 @@ const filterOf = (status: string): ListFilter => (status === 'open' ? 'open' : s
 
 export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, filter?: unknown) {
   // 照編號排，新的在前（改開始時間不會影響順序）
-  const evs = (await ctx.db.prepare('SELECT * FROM events WHERE space_id = ? ORDER BY seq DESC').bind(ctx.space.id).all<EventRow>()).results;
+  // 活動、我是哪些活動的管理員、我抽過的籤：一趟查完（每多一趟資料庫來回就多等一次）
+  const [evRes, admRes, mineRes] = await ctx.db.batch([
+    ctx.db.prepare('SELECT * FROM events WHERE space_id = ? ORDER BY seq DESC').bind(ctx.space.id),
+    ctx.db.prepare(`SELECT a.event_id, a.can_prize, a.can_access FROM event_admins a JOIN events e ON e.id = a.event_id WHERE e.space_id = ?1 AND a.discord_id = ?2 AND ${ACTIVE_ADMIN(3, 'a.')}`).bind(ctx.space.id, user.id, ctx.now),
+    ctx.db.prepare('SELECT event_id, prize_id, tier, prize_name, revealed_at, time FROM draws WHERE space_id = ? AND discord_id = ? ORDER BY time').bind(ctx.space.id, user.id),
+  ]);
+  const evs = evRes.results as EventRow[];
   const only = LIST_FILTERS.includes(filter as ListFilter) ? (filter as ListFilter) : null;
-  const adminRows = (
-    await ctx.db
-      .prepare(`SELECT a.event_id, a.can_prize, a.can_access FROM event_admins a JOIN events e ON e.id = a.event_id WHERE e.space_id = ?1 AND a.discord_id = ?2 AND ${ACTIVE_ADMIN(3, 'a.')}`)
-      .bind(ctx.space.id, user.id, ctx.now)
-      .all<{ event_id: string; can_prize: number; can_access: number }>()
-  ).results;
+  const adminRows = admRes.results as { event_id: string; can_prize: number; can_access: number }[];
   const adminOf = new Map(adminRows.map((r) => [r.event_id, !!(r.can_prize || r.can_access)]));
   const owner = user.id === ctx.space.ownerId;
 
@@ -52,9 +53,7 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, fil
   const pageNo = paged ? Math.max(0, Math.floor(Number(page) || 0)) : 0;
   const slice = paged ? visible.slice(pageNo * EVENT_PAGE_SIZE, pageNo * EVENT_PAGE_SIZE + EVENT_PAGE_SIZE) : visible;
 
-  const mine = (
-    await ctx.db.prepare('SELECT event_id, prize_id, tier, prize_name, revealed_at, time FROM draws WHERE space_id = ? AND discord_id = ? ORDER BY time').bind(ctx.space.id, user.id).all<{ event_id: string; prize_id: string; tier: string; prize_name: string; revealed_at: number | null; time: number }>()
-  ).results;
+  const mine = mineRes.results as { event_id: string; prize_id: string; tier: string; prize_name: string; revealed_at: number | null; time: number }[];
 
   // 這一頁要的管理員、主辦、獎品順序一次查完（不要每個活動各來回好幾趟）
   const shownOf = (id: string) => mine.filter((d) => d.event_id === id && (d.revealed_at !== null || d.time < ctx.now - REVEAL_HOLD_MS));
@@ -379,7 +378,8 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
 
   const status = eventStatus(ev, ctx.now);
   if (status !== 'open') throw err('EVENT_CLOSED', statusMessage(status));
-  if (!(await hasEventRoleLive(ctx, user, ev))) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
+  // 抽獎：嚴格向 Discord 確認（不用畫面顯示用的背景更新）
+  if (!(await hasEventRoleLive(ctx, user, ev, 'draw'))) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
   const used = (usedRes.results[0] as { n: number }).n;
   if (used >= drawQuota(ev, user.id)) throw noDrawsLeft(ev, user.id);
   // 抽太快（同一個 reqId 重送在上面就回放了，不算次數）
