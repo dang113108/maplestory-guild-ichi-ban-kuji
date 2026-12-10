@@ -1,7 +1,9 @@
 # 圖片上傳服務（Cloudflare Worker + R2）
 
 管理員在後台用「上傳／編輯圖片」裁切、去背後，圖片會轉成 WebP 存到 R2，網址是
-`https://img.common-cats-tail.fyi/e/<活動>/<種類>/<uuid>.webp`。
+`https://<圖片網址>/e/<活動>/<種類>/<uuid>.webp`。另外提供 `/fetch`：別的網站不允許跨網域讀取時，由這裡代抓圖片給後台編輯。
+
+這個 Worker 可以不裝：不裝的話管理員還是能貼圖片網址，只是不能上傳、裁切、去背。
 
 ## 費用防護
 
@@ -34,11 +36,19 @@ R2 只能透過這個 Worker 存取，所以每一次 R2 操作都先算一次 W
 2. R2 bucket **不開公開存取**：不開 r2.dev 網址，也不直接幫 bucket 綁網域。只能經過 Worker。
 3. 同一個 Cloudflare 帳號不要拿 R2 做別的事。
 
-被惡意大量請求時，最壞情況是當天圖片讀不到（台灣時間早上 8 點重置），不會產生費用。抽獎本身在 GitHub Pages + Apps Script，不受影響。
+被惡意大量請求時，最壞情況是當天圖片讀不到（台灣時間早上 8 點重置），不會產生費用。抽獎在另一個 Worker（`../server`），不受影響。
 
 建議再加一層：Cloudflare 後台 → Billing → Notifications 設定帳單提醒（例如超過 US$1 就寄信）。這只會通知，不會阻擋，但萬一前提被改掉了，你會第一時間知道。
 
 ## 第一次設定（約 10 分鐘）
+
+先改 `wrangler.toml`（目前是原作者的網址）：
+
+| 欄位 | 改成 |
+|---|---|
+| `routes` | 圖片網址，例：`[{ pattern = "img.example.com", custom_domain = true }]` |
+| `ALLOWED_ORIGINS` | 網站網址，多個用逗號分開，例：`https://kuji.example.com` |
+| `PUBLIC_BASE` | 圖片網址，例：`https://img.example.com` |
 
 在 `worker/` 資料夾：
 
@@ -49,17 +59,19 @@ npx wrangler r2 bucket create kuji-images  # 第一次用 R2 需先在後台開�
 npx wrangler deploy
 ```
 
-部署完後產生密碼並設定（不會顯示在畫面上，會複製到剪貼簿）：
+部署完後產生上傳金鑰，**兩個 Worker 設一樣的值**（不會顯示在畫面上）：
 
 ```powershell
-$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $s = [Convert]::ToBase64String($b); Set-Clipboard $s; $s | npx wrangler secret put UPLOAD_SECRET; "已設定並複製到剪貼簿"
+$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $s = [Convert]::ToBase64String($b)
+$s | npx wrangler secret put UPLOAD_SECRET
+cd ..\server; $s | npx wrangler secret put UPLOAD_SECRET --env=""
 ```
 
 接著：
 
-1. **Apps Script → 專案設定 → 指令碼屬性**：新增 `UPLOAD_SECRET`，值直接 Ctrl+V 貼上（上一步已複製到剪貼簿）。
-2. **backend/Config.js**：`UPLOAD_URL: 'https://img.common-cats-tail.fyi'`，然後重新部署後端。
-3. 重新整理網站，後台的按鈕會從「編輯圖片」變成「上傳／編輯圖片」。
+1. `server/wrangler.toml` 的 `[vars] UPLOAD_URL` 改成圖片網址。
+2. `frontend/vite.config.ts` 的 `IMG` 改成圖片網址。
+3. 重新建置前端、部署 server（見最外層 README）。後台的圖片欄位會出現「上傳／編輯圖片」。
 
 ## 本機測試
 

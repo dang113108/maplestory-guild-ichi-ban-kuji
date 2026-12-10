@@ -1,4 +1,6 @@
-# 後端（Google Apps Script）
+# 後端（Google Apps Script）— 舊架構，已不採用
+
+> **這是舊的後端，已不使用，也不需要部署。** 2026-12 起網站改成 Cloudflare Worker + D1（`../server`），這裡和 `../docs`（舊前端的 GitHub Pages 建置）只留作紀錄。架站請看最外層的 [README.md](../README.md)。
 
 Apps Script 會把所有 `.js` 檔載入同一個全域範圍，資料夾只是為了整理，檔案之間不需要 import。
 

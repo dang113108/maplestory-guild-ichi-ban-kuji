@@ -2129,8 +2129,15 @@
   overflow: hidden;
 }
 .bcast__panel .bcast__who {
+  /* 蓋過 .bcast__panel > span 的 flex-end：公會 icon、賞別圓章和名字垂直置中 */
+  align-items: center;
   gap: calc(var(--px) * 3);
   font-size: inherit;
+}
+.bcast__panel .bcast__guild {
+  width: calc(var(--px) * 14);
+  height: calc(var(--px) * 14);
+  margin-right: 0;
 }
 .bcast__panel .bcast__who b {
   font-family: inherit;
