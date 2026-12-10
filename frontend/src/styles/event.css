@@ -2129,15 +2129,15 @@
   overflow: hidden;
 }
 .bcast__panel .bcast__who {
-  /* 蓋過 .bcast__panel > span 的 flex-end：公會 icon、賞別圓章和名字垂直置中 */
-  align-items: center;
   gap: calc(var(--px) * 3);
   font-size: inherit;
 }
+/* 名字貼齊格線底部（跟其他行一樣）；公會 icon 也貼底，再往下超出一點，中心對齊名字（名字高 1em） */
 .bcast__panel .bcast__guild {
-  width: calc(var(--px) * 14);
-  height: calc(var(--px) * 14);
-  margin-right: 0;
+  align-self: flex-end;
+  width: 1.2em;
+  height: 1.2em;
+  margin: 0 0 -0.1em;
 }
 .bcast__panel .bcast__who b {
   font-family: inherit;
