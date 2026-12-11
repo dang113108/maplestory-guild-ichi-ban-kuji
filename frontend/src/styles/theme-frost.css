@@ -29,7 +29,7 @@ html[data-theme='frost'] {
   --dots: radial-gradient(circle at 1px 1px, rgba(20, 34, 58, 0.2) 1px, transparent 1.3px);
 }
 
-html[data-theme='frost'] body {
+html[data-theme='frost'] body::before {
   background-image: var(--grain), linear-gradient(180deg, #dde8f0 0%, var(--kraft) 40%, #bfd0dc 100%);
 }
 

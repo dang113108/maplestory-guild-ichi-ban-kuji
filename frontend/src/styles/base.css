@@ -56,8 +56,16 @@ body {
   font-size: 15px;
   line-height: 1.65;
   background-color: var(--kraft);
+}
+/* 固定在畫面上的底紋：用一層固定的元素墊底，不用 background-attachment: fixed
+   （那個寫法每次捲動都要整頁重畫背景，手機捲動會卡；iOS 本來就不支援） */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background-image: var(--grain), linear-gradient(180deg, #e3d3b2 0%, var(--kraft) 40%, #d5c29c 100%);
-  background-attachment: fixed;
 }
 
 #root {
