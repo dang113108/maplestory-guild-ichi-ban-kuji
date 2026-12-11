@@ -50,6 +50,8 @@ interface Control {
   touched: boolean;
   /** 籤箱在畫面內（捲出畫面就不晃、不畫） */
   visible: boolean;
+  /** 剛捲回畫面：下一幀重新給物理 1.5 秒落定（捲走時中斷的） */
+  woke: boolean;
 }
 
 function disposeTextures(t: StageTextures) {
@@ -87,7 +89,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
     },
     [],
   );
-  const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: -100, nudgeAsk: false, nudges: 0, touched: false, visible: true });
+  const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: -100, nudgeAsk: false, nudges: 0, touched: false, visible: true, woke: false });
   // 籤箱捲出畫面：閒置提示不晃（晃一次要連畫 2 秒多、算物理，手機上很吃效能）
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -98,7 +100,10 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
       const c = control.current;
       c.visible = es[es.length - 1].isIntersecting;
       // 捲回畫面：捲走前還沒停下來的轉動、物理接著畫完
-      if (c.visible) c.invalidate?.();
+      if (c.visible) {
+        c.woke = true;
+        c.invalidate?.();
+      }
     });
     io.observe(el);
     return () => io.disconnect();
@@ -370,7 +375,7 @@ function Scene({
       roll = 0.14 * Math.sin(w * ts + 0.7) * fall;
     } else if (!c.touched && !busy.current && !REDUCE_MOTION) {
       // 閒置提示：每 7 秒自己輕輕晃一下（幅度約搖一搖的 1/4），讓人知道可以拖、可以點（由上面的計時器要求）
-      if (c.nudgeAsk) {
+      if (c.nudgeAsk && c.visible) {
         c.nudgeAsk = false;
         c.nudgeAt = now;
         c.nudges++;
@@ -464,8 +469,10 @@ function Scene({
       !!flight.current ||
       busy.current ||
       sim.settleLeft > 0;
-    if (acting) quietSince.current = now;
-    // 捲出畫面就先不畫（抽籤動畫例外，要等它跑完才會顯示結果）；捲回來時會再叫醒
+    if (acting || c.woke) quietSince.current = now;
+    c.woke = false;
+    // 捲出畫面就先不畫；捲回來時會再叫醒。
+    // 抽籤例外（busy：確認視窗、等伺服器回應、籤飛出來）：要一路畫到飛完才會跳出開籤畫面，不能停
     if (!c.visible && !flight.current && !busy.current) return;
     if (acting || (now - quietSince.current < 1.5 && sim.anyAwake())) state.invalidate();
   });
