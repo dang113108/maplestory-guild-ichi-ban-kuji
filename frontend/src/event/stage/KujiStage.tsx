@@ -254,14 +254,23 @@ function Scene({
     // 閒置提示每 7 秒晃一下；晃 5 次還沒人碰就不再晃。
     // 只由這個計時器要求晃（其他原因重畫時不會順便晃），分頁在背景或籤箱不在畫面內就跳過。
     // 次數在下一幀真的開始晃時才算（手機剛載入很卡時，要求了卻沒畫到，不會白白用掉次數）
-    const id = window.setInterval(() => {
+    // 第一次在出現後約 3 秒（跟以前一樣），之後每 7 秒
+    let id = 0;
+    const ask = () => {
       const c = control.current;
       if (c.touched || c.nudges >= 5) return clearInterval(id);
       if (document.hidden || !c.visible || REDUCE_MOTION) return;
       c.nudgeAsk = true;
       invalidate();
-    }, 7200);
-    return () => clearInterval(id);
+    };
+    const first = window.setTimeout(() => {
+      ask();
+      id = window.setInterval(ask, 7200);
+    }, 3000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, [invalidate, control]);
   const group = useRef<THREE.Group>(null!);
   const inst = useRef<THREE.InstancedMesh>(null!);
