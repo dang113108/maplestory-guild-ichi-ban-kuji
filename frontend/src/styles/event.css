@@ -560,10 +560,12 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.75) 48%, transparent 60%) no-repeat;
-  background-size: 250% 100%;
-  background-position: 160% 0;
-  /* 一直掃會讓整塊一直重繪：剛出現時掃 3 次，滑過再掃 */
+  /* 光帶是 2.5 倍寬的漸層，用 transform 移動（不重繪；位置和原本 background-position 160% → -60% 相同） */
+  right: auto;
+  width: 250%;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.75) 48%, transparent 60%);
+  transform: translateX(-96%);
+  /* 剛出現時掃 3 次，滑過再掃 */
   animation: prize-sweep 5s ease-in-out 3 1s;
 }
 .prize--hero .prize__frame::after {
@@ -574,10 +576,10 @@
 @keyframes prize-sweep {
   0%,
   60% {
-    background-position: 160% 0;
+    transform: translateX(-96%);
   }
   100% {
-    background-position: -60% 0;
+    transform: translateX(36%);
   }
 }
 /* 下方文字區：頭獎金底、二獎銀底（跟中獎牆的籤同色） */
@@ -1397,10 +1399,10 @@
 }
 @keyframes prize-sweep-h {
   0% {
-    background-position: 160% 0;
+    transform: translateX(-96%);
   }
   100% {
-    background-position: -60% 0;
+    transform: translateX(36%);
   }
 }
 @keyframes wticket-shine-h {
@@ -1964,9 +1966,10 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.22) 48%, transparent 60%) no-repeat;
-  background-size: 250% 100%;
-  background-position: 160% 0;
+  right: auto;
+  width: 250%;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.22) 48%, transparent 60%);
+  transform: translateX(-96%);
   animation: prize-sweep 3s ease-in-out 3 0.4s;
 }
 .bcast__horn {
@@ -2086,7 +2089,7 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35));
+  /* 陰影只加在底圖上：加在整張卡的話，卡片裡的星星、掃光每動一幀，整張卡的濾鏡都要重算 */
   animation: none;
   container-type: inline-size;
 }
@@ -2102,9 +2105,11 @@
   height: 1px;
 }
 .bcast__bgimg {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35));
 }
 /* 1 個原圖像素 = 100cqw / 原圖寬 */
 .bcast__panel {
@@ -2567,18 +2572,26 @@
       0 0 26px 6px color-mix(in srgb, var(--fx) 85%, transparent);
   }
 }
-/* 有背景圖：圖的形狀不一定是方的，光暈用 drop-shadow 沿著圖的輪廓 */
-.bcast__card.has-bg.is-first,
-.bcast__card.has-bg.is-second {
+/* 有背景圖：圖的形狀不一定是方的，光暈用 drop-shadow 沿著圖的輪廓。
+   底圖帶固定的小光暈；下面墊一張同樣的圖帶大光暈，只改透明度做脈動（透明度交給顯示卡，不用每幀重算濾鏡） */
+.bcast__card.has-bg.is-first .bcast__bgimg,
+.bcast__card.has-bg.is-second .bcast__bgimg {
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 4px var(--fx)) drop-shadow(0 0 2px var(--fx));
+}
+.bcast__aura {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 0 12px var(--fx)) drop-shadow(0 0 6px var(--fx));
+  opacity: 0;
+  will-change: opacity;
   animation: bcast-aura-img 1.6s ease-in-out infinite;
 }
 @keyframes bcast-aura-img {
-  0%,
-  100% {
-    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 4px var(--fx)) drop-shadow(0 0 2px var(--fx));
-  }
   50% {
-    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 12px var(--fx)) drop-shadow(0 0 6px var(--fx));
+    opacity: 1;
   }
 }
 
@@ -2590,19 +2603,29 @@
   pointer-events: none;
   mask-size: 100% 100%;
   -webkit-mask-size: 100% 100%;
-  background: linear-gradient(110deg, transparent 38%, color-mix(in srgb, var(--fx) 55%, #fff) 50%, transparent 62%) no-repeat;
-  background-size: 260% 100%;
-  background-position: 170% 0;
+  overflow: hidden;
   mix-blend-mode: screen;
+}
+/* 光帶是 2.6 倍寬的漸層，用 transform 從左滑到右（位置和原本 background-position 170% → -70% 相同） */
+.bcast__shine::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 260%;
+  background: linear-gradient(110deg, transparent 38%, color-mix(in srgb, var(--fx) 55%, #fff) 50%, transparent 62%);
+  transform: translateX(-104.6%);
+  will-change: transform;
   animation: bcast-shine 2.4s ease-in-out infinite 0.3s;
 }
 @keyframes bcast-shine {
   0% {
-    background-position: 170% 0;
+    transform: translateX(-104.6%);
   }
   60%,
   100% {
-    background-position: -70% 0;
+    transform: translateX(43.1%);
   }
 }
 .bcast__fx {
@@ -2648,10 +2671,12 @@
   .bcast .bcast__card.is-first,
   .bcast .bcast__card.is-second,
   .bcast__fx i,
-  .bcast__shine {
+  .bcast__shine::before,
+  .bcast__aura {
     animation: none;
   }
-  .bcast__shine {
+  .bcast__shine,
+  .bcast__aura {
     display: none;
   }
 }

@@ -164,6 +164,8 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
             {fx}
             {/* 亮光沿著背景圖的形狀掃過（用圖當遮罩） */}
             {rank && <span className="bcast__shine" aria-hidden="true" style={{ maskImage: `url("${img}")`, WebkitMaskImage: `url("${img}")` }} />}
+            {/* 光暈：同一張圖墊在下面、帶強光暈，只改透明度做脈動（直接改光暈大小每幀都要重算濾鏡，手機會掉幀） */}
+            {rank && <img className="bcast__aura" src={img} alt="" aria-hidden="true" referrerPolicy="no-referrer" crossOrigin="anonymous" />}
             <img className="bcast__bgimg" src={img} alt="" referrerPolicy="no-referrer" crossOrigin="anonymous" decoding="sync" />
             {/* 寫字格左邊（遊戲裡放角色的位置）：放抽到的獎品 */}
             {prizeSlot && (
