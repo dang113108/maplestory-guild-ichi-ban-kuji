@@ -408,6 +408,11 @@ test('抽完留言（特效廣播）', async (t) => {
     assert.deepEqual(wrapBroadcast('中'.repeat(9)), ['中'.repeat(8), '中']);
     assert.deepEqual(wrapBroadcast('a'.repeat(14)), ['a'.repeat(13), 'a']);
     assert.equal(wrapBroadcast('a'.repeat(39)).length, 3);
+    // 多碼位 emoji 算一個寬字：8 個剛好一行，第 9 個換行
+    for (const e of ['❤️', '👨‍👩‍👧', '🇹🇼', '1️⃣', '👍🏽']) {
+      assert.deepEqual(wrapBroadcast(e.repeat(9)), [e.repeat(8), e], e);
+    }
+    assert.deepEqual(wrapBroadcast('打王'.repeat(3) + '中❤️'), ['打王'.repeat(3) + '中❤️']);
   });
   await t.test('posted & whitespace collapsed; only once', async () => {
     const r = ok(await w.as(P_HOST, ALICE, 'draw.message', { eventId: ev, drawId: d.id, message: '  恭喜   發財 \r\n\r\n 好耶 ' }));

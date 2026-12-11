@@ -606,13 +606,20 @@ export function normalizeBroadcast(text: string) {
     .join('\n');
 }
 
+/* 一個字＝使用者看到的一個字（grapheme）：❤️、👨‍👩‍👧、🇹🇼 算一個字；字裡有任一碼位 > 0xff 就是寬字 */
+const SEG = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+export function bcastUnits(ch: string) {
+  for (const c of ch) if (c.codePointAt(0)! > 0xff) return BCAST_WIDE_UNITS;
+  return BCAST_NARROW_UNITS;
+}
+
 export function wrapBroadcast(text: string) {
   const out: string[] = [];
   for (const para of normalizeBroadcast(text).split('\n')) {
     let line = '';
     let w = 0;
-    for (const ch of Array.from(para)) {
-      const u = ch.codePointAt(0)! > 0xff ? BCAST_WIDE_UNITS : BCAST_NARROW_UNITS;
+    for (const { segment: ch } of SEG.segment(para)) {
+      const u = bcastUnits(ch);
       if (w + u > BCAST_LINE_UNITS) {
         out.push(line.replace(/\s+$/, ''));
         line = ch === ' ' ? '' : ch;

@@ -2325,6 +2325,11 @@
   width: 1em;
   font-family: inherit;
 }
+/* emoji 字型畫出來約 1.4em 寬、上下也超出行高，縮小到剛好塞進 1em 格子（格子寬度不變） */
+.bline > i.is-emoji {
+  font-size: 0.72em;
+  width: calc(1em / 0.72);
+}
 .reveal__msg .btn {
   flex: none;
   --bg: #e0428f;

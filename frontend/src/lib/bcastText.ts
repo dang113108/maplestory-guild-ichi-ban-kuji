@@ -8,9 +8,21 @@
 export const BCAST_LINE_UNITS = 40;
 export const BCAST_MSG_LINES = 3;
 
+/* 一個「字」＝使用者看到的一個字（grapheme）：❤️、👨‍👩‍👧、🇹🇼、1️⃣ 這類多個碼位組成的 emoji 算一個字 */
+const SEG = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+export function graphemes(text: string): string[] {
+  return SEG ? Array.from(SEG.segment(text), (s) => s.segment) : Array.from(text);
+}
+
+/** 字裡有任一碼位 > 0xff 就是寬字（5 單位） */
 export function charUnits(ch: string): number {
-  const c = ch.codePointAt(0) || 0;
-  return c > 0xff ? 5 : 3;
+  for (const c of ch) if ((c.codePointAt(0) || 0) > 0xff) return 5;
+  return 3;
+}
+
+/** 彩色 emoji：字型畫出來比 1em 寬，顯示時要縮小塞進格子 */
+export function isEmoji(ch: string): boolean {
+  return charUnits(ch) > 3 && /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u.test(ch);
 }
 
 /** 整理留言：統一換行、去掉每行頭尾空白與連續空白、去掉空行 */
@@ -31,7 +43,7 @@ export function wrapMsg(text: string, max = BCAST_LINE_UNITS): string[] {
     .forEach((para) => {
       let line = '';
       let w = 0;
-      for (const ch of para) {
+      for (const ch of graphemes(para)) {
         const u = charUnits(ch);
         if (w + u > max) {
           out.push(line.trimEnd());
@@ -49,7 +61,7 @@ export function wrapMsg(text: string, max = BCAST_LINE_UNITS): string[] {
 
 /** 名字太長就截斷加「…」（第一行前面還有賞別徽章，約佔 7 單位） */
 export function fitName(name: string, max = BCAST_LINE_UNITS - 7): string {
-  const chars = Array.from(name);
+  const chars = graphemes(name);
   if (chars.reduce((w, ch) => w + charUnits(ch), 0) <= max) return name;
   let w = charUnits('…');
   let s = '';
