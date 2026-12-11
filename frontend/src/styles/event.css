@@ -2491,6 +2491,23 @@
 .poster__top--wide {
   grid-template-columns: minmax(0, 460px) repeat(2, minmax(0, 220px));
 }
+/* 三張排不下（平板、手機）：頭獎自己一排，二獎和 SP 排在下面。
+   要寫在 .poster__top--wide 後面，不然會蓋掉手機版「一欄」的設定，三張硬擠成一排、字變直的 */
+@media (max-width: 980px) {
+  .poster__top--wide {
+    grid-template-columns: repeat(2, minmax(0, 250px));
+  }
+  .poster__top--wide .prize--hero {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(100%, 524px);
+  }
+}
+@media (max-width: 560px) {
+  .poster__top--wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .cork__group.is-sp .cork__label {
   background: linear-gradient(135deg, #fbe3c9 0%, #d39a66 40%, #f3cfa6 58%, #a8683a 100%);
 }
