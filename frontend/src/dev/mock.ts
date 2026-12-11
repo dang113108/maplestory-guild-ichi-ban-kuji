@@ -35,7 +35,7 @@ if (location.search.includes('rich')) {
     { id: 'p2', tier: 'B賞', name: '菇菇寶貝公仔', remaining: 3, total: 4, imageUrl: pic('second', 400, 640), variants: vs('b', 4, 300, 500), variantCount: 4 } as never,
     { id: 'p3', tier: 'C賞', name: '公會限定徽章', remaining: 8, total: 10, imageUrl: pic('c', 500, 500), variants: vs('c', 9, 300, 300), variantCount: 9 } as never,
     { id: 'p4', tier: 'D賞', name: '貓尾草貼紙組', remaining: 20, total: 24, imageUrl: pic('d', 640, 400) },
-    { id: 'p5', tier: 'E賞', name: '收藏卡', remaining: 0, total: 6, imageUrl: '' },
+    { id: 'p5', tier: 'E賞', name: '收藏卡', remaining: 0, total: 6, imageUrl: pic('e', 500, 500) },
     { id: 'p6', tier: 'SP賞', name: '會長親筆簽名海報', remaining: 1, total: 1, imageUrl: pic('sp', 700, 500), sp: true, hidden: true, teaser: true, variants: vs('s', 5, 300, 300).map((v) => ({ ...v, imageUrl: '', teaserUrl: '' })), variantCount: 5 } as never,
   );
   const msgs = ['恭喜恭喜！終於抽到了', '我的手氣也太好了吧哈哈哈', '感謝會長大方', '', '下次一定要中 A 賞', '這公仔好可愛！！', '', '留個紀念'];

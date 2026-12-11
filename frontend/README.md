@@ -21,6 +21,7 @@ npm run build:app    # 正式建置 → dist-app/（給 server 部署）
 | `?mock` | 假資料模式（登入身分是擁有者） |
 | `&space=penguin` | 模擬聯盟空間：冰藍配色、公會小圖示 |
 | `&nomsg` | 不跑特效廣播 |
+| `&rich` | 接近正式活動的資料：頭獎／二獎／SP 都有圖和款式、中獎留言跑特效廣播（檢查版面與效能用，圖片來自 picsum.photos） |
 | `&once` | 模擬只有「建立一次活動」權限的使用者 |
 
 例：`http://localhost:5173/?mock&space=penguin#/event/ev1`
