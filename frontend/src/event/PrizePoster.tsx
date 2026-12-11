@@ -215,7 +215,7 @@ function VariantStrip({ variants, hidden = false }: { variants: PrizeVariant[]; 
       cancelAnimationFrame(raf);
       raf = 0;
     };
-    const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([e]) => (e.isIntersecting ? start() : halt()));
+    const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((es) => (es[es.length - 1].isIntersecting ? start() : halt())); // 最後一筆才是現在的狀態
     if (io) io.observe(el);
     else start();
     return () => {

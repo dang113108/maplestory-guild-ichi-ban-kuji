@@ -43,6 +43,10 @@ interface Control {
   releasedAt: number;
   /** 閒置提示：上次自己晃的時間；touched 之後就不再晃 */
   nudgeAt: number;
+  /** 計時器要求晃一下（下一幀真的開始晃時才記時間、算次數） */
+  nudgeAsk: boolean;
+  /** 已經晃了幾次 */
+  nudges: number;
   touched: boolean;
   /** 籤箱在畫面內（捲出畫面就不晃、不畫） */
   visible: boolean;
@@ -83,14 +87,18 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
     },
     [],
   );
-  const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: -100, touched: false, visible: true });
+  const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: -100, nudgeAsk: false, nudges: 0, touched: false, visible: true });
   // 籤箱捲出畫面：閒置提示不晃（晃一次要連畫 2 秒多、算物理，手機上很吃效能）
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = rootRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([e]) => {
-      control.current.visible = e.isIntersecting;
+    // 一次可能收到好幾筆（快速捲過去），最後一筆才是現在的狀態
+    const io = new IntersectionObserver((es) => {
+      const c = control.current;
+      c.visible = es[es.length - 1].isIntersecting;
+      // 捲回畫面：捲走前還沒停下來的轉動、物理接著畫完
+      if (c.visible) c.invalidate?.();
     });
     io.observe(el);
     return () => io.disconnect();
@@ -239,14 +247,13 @@ function Scene({
     mark('sceneMount');
     control.current.invalidate = invalidate;
     // 閒置提示每 7 秒晃一下；晃 5 次還沒人碰就不再晃。
-    // 只由這個計時器開始晃（其他原因重畫時不會順便晃），分頁在背景或籤箱不在畫面內就跳過、不算次數
-    let n = 0;
+    // 只由這個計時器要求晃（其他原因重畫時不會順便晃），分頁在背景或籤箱不在畫面內就跳過。
+    // 次數在下一幀真的開始晃時才算（手機剛載入很卡時，要求了卻沒畫到，不會白白用掉次數）
     const id = window.setInterval(() => {
       const c = control.current;
-      if (c.touched || n >= 5) return clearInterval(id);
+      if (c.touched || c.nudges >= 5) return clearInterval(id);
       if (document.hidden || !c.visible || REDUCE_MOTION) return;
-      n++;
-      c.nudgeAt = performance.now() / 1000;
+      c.nudgeAsk = true;
       invalidate();
     }, 7200);
     return () => clearInterval(id);
@@ -362,7 +369,12 @@ function Scene({
       s.pos.set(0.2 * Math.sin(w * ts) * fall, 0.1 * Math.abs(Math.sin(w * ts * 1.5)) * fall, 0.05 * Math.sin(w * ts * 0.7) * fall);
       roll = 0.14 * Math.sin(w * ts + 0.7) * fall;
     } else if (!c.touched && !busy.current && !REDUCE_MOTION) {
-      // 閒置提示：每 7 秒自己輕輕晃一下（幅度約搖一搖的 1/4），讓人知道可以拖、可以點（開始時間由上面的計時器設定）
+      // 閒置提示：每 7 秒自己輕輕晃一下（幅度約搖一搖的 1/4），讓人知道可以拖、可以點（由上面的計時器要求）
+      if (c.nudgeAsk) {
+        c.nudgeAsk = false;
+        c.nudgeAt = now;
+        c.nudges++;
+      }
       const tn = now - c.nudgeAt;
       if (tn < 0.8) {
         const fall = 1 - tn / 0.8;
@@ -453,6 +465,8 @@ function Scene({
       busy.current ||
       sim.settleLeft > 0;
     if (acting) quietSince.current = now;
+    // 捲出畫面就先不畫（抽籤動畫例外，要等它跑完才會顯示結果）；捲回來時會再叫醒
+    if (!c.visible && !flight.current && !busy.current) return;
     if (acting || (now - quietSince.current < 1.5 && sim.anyAwake())) state.invalidate();
   });
 
