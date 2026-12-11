@@ -43,7 +43,15 @@ interface Control {
   releasedAt: number;
   /** 閒置提示：上次自己晃的時間；touched 之後就不再晃 */
   nudgeAt: number;
+  /** 計時器要求晃一下（下一幀真的開始晃時才記時間、算次數） */
+  nudgeAsk: boolean;
+  /** 已經晃了幾次 */
+  nudges: number;
   touched: boolean;
+  /** 籤箱在畫面內（捲出畫面就不晃、不畫） */
+  visible: boolean;
+  /** 剛捲回畫面：下一幀重新給物理 1.5 秒落定（捲走時中斷的） */
+  woke: boolean;
 }
 
 function disposeTextures(t: StageTextures) {
@@ -81,7 +89,25 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
     },
     [],
   );
-  const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: performance.now() / 1000 - 4, touched: false });
+  const control = useRef<Control>({ yaw: 0, pitch: 0, yawV: 0, pitchV: 0, tYaw: 0, tPitch: 0, dragging: false, shakeAt: -1, releasedAt: -1, nudgeAt: -100, nudgeAsk: false, nudges: 0, touched: false, visible: true, woke: false });
+  // 籤箱捲出畫面：閒置提示不晃（晃一次要連畫 2 秒多、算物理，手機上很吃效能）
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    // 一次可能收到好幾筆（快速捲過去），最後一筆才是現在的狀態
+    const io = new IntersectionObserver((es) => {
+      const c = control.current;
+      c.visible = es[es.length - 1].isIntersecting;
+      // 捲回畫面：捲走前還沒停下來的轉動、物理接著畫完
+      if (c.visible) {
+        c.woke = true;
+        c.invalidate?.();
+      }
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const drag = useRef<{ x: number; y: number; id: number; moved: boolean } | null>(null);
   const boxNet = safeImg(theme?.boxNet);
   const ticketUrl = safeImg(theme?.ticket);
@@ -120,6 +146,7 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
 
   return (
     <div
+      ref={rootRef}
       className={'stage' + (stageBg ? ' stage--custom' : '')}
       style={stageBg ? { backgroundImage: `url("${stageBg}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
     >
@@ -169,7 +196,11 @@ export default function KujiStage({ count, title, onPick, onArrived, theme, hint
         <Canvas onCreated={() => {
           created.current = true;
           mark('canvas');
-        }} frameloop="demand" dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
+        }}
+          // 不跟著頁面捲動重新量位置：預設每次捲動都會更新畫布位置、整個場景重畫一次（含物理），手機捲動會卡。
+          // 點擊判定用的是滑鼠在畫布內的座標，不需要畫布在頁面上的位置
+          resize={{ scroll: false }}
+          frameloop="demand" dpr={[1, 1.75]} camera={{ position: [0, 1.45, 5], fov: 36 }} gl={{ antialias: true, alpha: true }}>
           <Scene count={count} tex={tex} control={control} onPick={onPick} onArrived={onArrived} onShown={() => setShown(true)} />
         </Canvas>
         {/* 字型、自訂圖還在載：先告訴大家在準備，不要留一片空白 */}
@@ -220,13 +251,26 @@ function Scene({
   useEffect(() => {
     mark('sceneMount');
     control.current.invalidate = invalidate;
-    // 閒置提示每 7 秒晃一下（分頁看得到時叫醒一次）；晃 5 次還沒人碰就不再晃
-    let n = 0;
-    const id = window.setInterval(() => {
-      if (control.current.touched || ++n > 5) return clearInterval(id);
-      if (!document.hidden) invalidate();
-    }, 7200);
-    return () => clearInterval(id);
+    // 閒置提示每 7 秒晃一下；晃 5 次還沒人碰就不再晃。
+    // 只由這個計時器要求晃（其他原因重畫時不會順便晃），分頁在背景或籤箱不在畫面內就跳過。
+    // 次數在下一幀真的開始晃時才算（手機剛載入很卡時，要求了卻沒畫到，不會白白用掉次數）
+    // 第一次在出現後約 3 秒（跟以前一樣），之後每 7 秒
+    let id = 0;
+    const ask = () => {
+      const c = control.current;
+      if (c.touched || c.nudges >= 5) return clearInterval(id);
+      if (document.hidden || !c.visible || REDUCE_MOTION) return;
+      c.nudgeAsk = true;
+      invalidate();
+    };
+    const first = window.setTimeout(() => {
+      ask();
+      id = window.setInterval(ask, 7200);
+    }, 3000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, [invalidate, control]);
   const group = useRef<THREE.Group>(null!);
   const inst = useRef<THREE.InstancedMesh>(null!);
@@ -339,8 +383,12 @@ function Scene({
       s.pos.set(0.2 * Math.sin(w * ts) * fall, 0.1 * Math.abs(Math.sin(w * ts * 1.5)) * fall, 0.05 * Math.sin(w * ts * 0.7) * fall);
       roll = 0.14 * Math.sin(w * ts + 0.7) * fall;
     } else if (!c.touched && !busy.current && !REDUCE_MOTION) {
-      // 閒置提示：每 7 秒自己輕輕晃一下（幅度約搖一搖的 1/4），讓人知道可以拖、可以點
-      if (now - c.nudgeAt > 7) c.nudgeAt = now;
+      // 閒置提示：每 7 秒自己輕輕晃一下（幅度約搖一搖的 1/4），讓人知道可以拖、可以點（由上面的計時器要求）
+      if (c.nudgeAsk && c.visible) {
+        c.nudgeAsk = false;
+        c.nudgeAt = now;
+        c.nudges++;
+      }
       const tn = now - c.nudgeAt;
       if (tn < 0.8) {
         const fall = 1 - tn / 0.8;
@@ -430,7 +478,11 @@ function Scene({
       !!flight.current ||
       busy.current ||
       sim.settleLeft > 0;
-    if (acting) quietSince.current = now;
+    if (acting || c.woke) quietSince.current = now;
+    c.woke = false;
+    // 捲出畫面就先不畫；捲回來時會再叫醒。
+    // 抽籤例外（busy：確認視窗、等伺服器回應、籤飛出來）：要一路畫到飛完才會跳出開籤畫面，不能停
+    if (!c.visible && !flight.current && !busy.current) return;
     if (acting || (now - quietSince.current < 1.5 && sim.anyAwake())) state.invalidate();
   });
 
@@ -598,7 +650,8 @@ function Scene({
         <boxGeometry args={[TICKET.w, TICKET.h, TICKET.d]} />
       </mesh>
 
-      <ContactShadows position={[0, -h / 2 - 0.02, 0]} opacity={0.45} scale={7} blur={2.6} far={2} color={PAINT.shadow} />
+      {/* 影子本來就糊（blur 2.6），用 256 解析度看不出差別，每畫一幀少算 3/4 的像素 */}
+      <ContactShadows position={[0, -h / 2 - 0.02, 0]} opacity={0.45} scale={7} blur={2.6} far={2} resolution={256} color={PAINT.shadow} />
     </>
   );
 }

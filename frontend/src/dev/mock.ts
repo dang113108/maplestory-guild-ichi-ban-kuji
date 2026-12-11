@@ -23,6 +23,27 @@ const draws: any[] = Array.from({ length: 11 }, (_, i) => ({
   tier: prizes[i % 5].tier,
   prizeName: prizes[i % 5].name,
 }));
+// ?rich：接近正式活動的資料（頭獎／二獎／SP 賞都有圖和款式、中獎留言跑特效廣播），檢查版面與效能用
+if (location.search.includes('rich')) {
+  const pic = (seed: string, w: number, h: number) => `https://picsum.photos/seed/${seed}/${w}/${h}`;
+  const vs = (key: string, n: number, w: number, h: number) =>
+    Array.from({ length: n }, (_, k) => ({ id: `${key}v${k}`, imageUrl: pic(`${key}${k}`, w, h), name: `第 ${k + 1} 款`, remaining: (k % 3) + 1, total: 3 }));
+  prizes.splice(
+    0,
+    prizes.length,
+    { id: 'p1', tier: 'A賞', name: '楓葉金幣超大抱枕（附收納袋）', remaining: 1, total: 2, imageUrl: pic('hero', 900, 600), variants: vs('a', 7, 400, 400), variantCount: 7 } as never,
+    { id: 'p2', tier: 'B賞', name: '菇菇寶貝公仔', remaining: 3, total: 4, imageUrl: pic('second', 400, 640), variants: vs('b', 4, 300, 500), variantCount: 4 } as never,
+    { id: 'p3', tier: 'C賞', name: '公會限定徽章', remaining: 8, total: 10, imageUrl: pic('c', 500, 500), variants: vs('c', 9, 300, 300), variantCount: 9 } as never,
+    { id: 'p4', tier: 'D賞', name: '貓尾草貼紙組', remaining: 20, total: 24, imageUrl: pic('d', 640, 400) },
+    { id: 'p5', tier: 'E賞', name: '收藏卡', remaining: 0, total: 6, imageUrl: pic('e', 500, 500) },
+    { id: 'p6', tier: 'SP賞', name: '會長親筆簽名海報', remaining: 1, total: 1, imageUrl: pic('sp', 700, 500), sp: true, hidden: true, teaser: true, variants: vs('s', 5, 300, 300).map((v) => ({ ...v, imageUrl: '', teaserUrl: '' })), variantCount: 5 } as never,
+  );
+  const msgs = ['恭喜恭喜！終於抽到了', '我的手氣也太好了吧哈哈哈', '感謝會長大方', '', '下次一定要中 A 賞', '這公仔好可愛！！', '', '留個紀念'];
+  draws.forEach((d, i) => {
+    const p = prizes[i % prizes.length];
+    Object.assign(d, { prizeId: p.id, tier: p.tier, prizeName: p.name }, msgs[i % msgs.length] ? { message: msgs[i % msgs.length] } : {});
+  });
+}
 let theme: Record<string, string> = {};
 let myDraws: any[] = []; // 新的在前
 let perUser = 3;
@@ -97,7 +118,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
         hasRole: true,
         perms: { prize: true, access: true },
         publicLog: logs,
-        publicDraws: [...myDraws, ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName })),
+        publicDraws: [...myDraws, ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}) })),
       };
     case 'event.draw': {
       await new Promise((r) => setTimeout(r, 700));

@@ -196,7 +196,7 @@ function VariantStrip({ variants, hidden = false }: { variants: PrizeVariant[]; 
     const tick = (now: number) => {
       const dt = Math.min(now - last, 500);
       last = now;
-      if (still || paused.current || drag.current || fling.current || document.hidden) pos = el.scrollLeft;
+      if (paused.current || drag.current || fling.current || document.hidden) pos = el.scrollLeft;
       else {
         pos += dt * 0.022; // 每秒約 22px
         el.scrollLeft = pos;
@@ -204,9 +204,23 @@ function VariantStrip({ variants, hidden = false }: { variants: PrizeVariant[]; 
       }
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => {
+    // 只在這排縮圖出現在畫面上時才捲：捲出畫面就停掉每幀的計時（好幾排一起跑，手機會一直忙）
+    const start = () => {
+      if (raf || still) return;
+      last = performance.now();
+      pos = el.scrollLeft;
+      raf = requestAnimationFrame(tick);
+    };
+    const halt = () => {
       cancelAnimationFrame(raf);
+      raf = 0;
+    };
+    const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((es) => (es[es.length - 1].isIntersecting ? start() : halt())); // 最後一筆才是現在的狀態
+    if (io) io.observe(el);
+    else start();
+    return () => {
+      io?.disconnect();
+      halt();
       el.removeEventListener('scroll', onScroll);
     };
   }, [loop]);
