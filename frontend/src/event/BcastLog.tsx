@@ -312,7 +312,6 @@ export function BcastLog({
                 color: h.fg,
                 ["--item" as string]: h.item,
               }}
-              title={h.label}
             >
               {g && <img className="blog__guild" src={g.icon} alt={g.label} />}
               <b className="blog__name">{d.name}</b>
