@@ -55,6 +55,32 @@ if (location.search.includes('rich')) {
     }
   });
 }
+const publicDraws = () =>
+  [...myDraws, ...draws]
+    .sort((a, b) => (a.time < b.time ? 1 : -1))
+    .map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}), ...(d.imageUrls ? { imageUrl: d.imageUrl, imageUrls: d.imageUrls, variantNames: d.variantNames } : {}), ...(d.variantPending ? { variantPending: true } : {}), ...(d.guild ? { guild: d.guild } : {}) }));
+
+/**
+ * ?mock&live：假裝有別人在抽，每 6 秒一則新廣播推過來（模擬伺服器的即時推送），
+ * 看廣播紀錄即時新增、收起時的未讀數。偶爾一張籤抽到多款、偶爾一則很長的留言。
+ */
+export function mockLive(onMsg: (m: any) => void): () => void {
+  const names = ['路過的冒險家', '蝸牛殺手', 'MapleFan', '小菇菇', '楓葉收藏家', '黑騎士阿華'];
+  const lines = ['我也來湊熱鬧', '終於輪到我了！', '這次一定要中大獎', '哇哇哇 抽到了耶～～ 感謝會長、感謝副會長、感謝所有出錢出力的大家，這個公會真的太棒了，明年還要繼續辦！', '+1', '求 A 賞保佑'];
+  let k = 0;
+  const t = window.setInterval(() => {
+    const p: any = prizes[(k * 2 + 1) % prizes.length];
+    const d: any = { id: 'live' + k, eventId: 'ev1', time: iso(Date.now()), name: names[k % names.length], prizeId: p.id, tier: p.tier, prizeName: p.name, message: lines[k % lines.length], guild: ['tavern', 'penguin', 'cat'][k % 3] };
+    if (p.variants?.length && !p.hidden) {
+      const vv = p.variants.slice(k % 2, (k % 2) + (p.perDraw || 1));
+      Object.assign(d, { imageUrl: vv[0].imageUrl, imageUrls: vv.map((v: any) => v.imageUrl), variantNames: vv.map((v: any) => v.name) });
+    }
+    draws.unshift(d);
+    k++;
+    onMsg({ v: Date.now(), refetch: false, pub: { prizes, admins, publicLog: logs, publicDraws: publicDraws() } });
+  }, 6000);
+  return () => window.clearInterval(t);
+}
 let theme: Record<string, string> = {};
 let myDraws: any[] = []; // 新的在前
 let perUser = 3;
@@ -129,7 +155,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
         hasRole: true,
         perms: { prize: true, access: true },
         publicLog: logs,
-        publicDraws: [...myDraws, ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}), ...(d.imageUrls ? { imageUrl: d.imageUrl, imageUrls: d.imageUrls, variantNames: d.variantNames } : {}), ...(d.variantPending ? { variantPending: true } : {}), ...(d.guild ? { guild: d.guild } : {}) })),
+        publicDraws: publicDraws(),
       };
     case 'event.draw': {
       await new Promise((r) => setTimeout(r, 700));

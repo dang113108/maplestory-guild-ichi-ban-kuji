@@ -3220,37 +3220,61 @@
   font-weight: 700;
 }
 /* ---------------- 廣播紀錄（左下角，像遊戲裡的聊天視窗） ---------------- */
-.blog-toggle {
+/* 收起時：遊戲聊天視窗縮到只剩底下那條，看得到最新一則 */
+.blog-mini {
   position: fixed;
   z-index: 55; /* 內容之上、右上角特效廣播之下 */
   left: 12px;
   bottom: 12px;
+  width: min(420px, calc(100vw - 24px));
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 5px 6px;
   border: 2px solid #1b1f2a;
-  border-radius: 6px;
-  background: linear-gradient(#3d4a66, #232b3d);
-  color: #fff;
-  font: 700 13px/1.2 var(--sans);
-  box-shadow: 0 0 0 1px #8fa6cf inset, 3px 3px 0 rgba(0, 0, 0, 0.35);
+  border-radius: 4px;
+  background: linear-gradient(#f3f5fa, #d9dfea);
+  box-shadow: 0 0 0 1px #fff inset, 3px 3px 0 rgba(0, 0, 0, 0.3);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
-.blog-toggle:hover {
-  background: linear-gradient(#4a5a7c, #2b3550);
+.blog-mini:hover .blog__btn {
+  filter: brightness(1.15);
 }
-.blog-toggle__new {
+.blog-mini__last {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 6px;
+  font: 600 12px/1.6 var(--sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.blog-mini__last.is-new {
+  animation: blog-flash 0.9s ease-out 2;
+}
+@keyframes blog-flash {
+  0% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+.blog-mini__new {
+  flex: none;
   min-width: 18px;
   padding: 0 5px;
+  border: 1px solid #fff;
   border-radius: 9px;
   background: #e8453c;
-  font-size: 11px;
-  line-height: 18px;
+  color: #fff;
+  font: 800 11px/16px var(--sans);
   text-align: center;
 }
 .blog {
-  position: fixed;
+  position: fixed; /* 「有新廣播」提示以它定位 */
   z-index: 55;
   left: 12px;
   bottom: 12px;
@@ -3313,8 +3337,83 @@
   margin-right: 4px;
 }
 .blog__item {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--item);
+  font: inherit;
   font-weight: 800;
+}
+button.blog__item {
+  cursor: pointer;
+}
+button.blog__item:hover {
+  text-decoration: underline;
+}
+.blog__count {
+  font-size: 0.92em;
+}
+/* 往上翻舊的時候有新廣播 */
+.blog__jump {
+  position: absolute;
+  left: 50%;
+  bottom: 42px;
+  translate: -50% 0;
+  padding: 2px 12px;
+  border: 1px solid #0d1b33;
+  border-radius: 10px;
+  background: #fff6c8;
+  color: #3a2a05;
+  font: 700 12px/1.6 var(--sans);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+/* 點賞別、道具跳出的圖：像遊戲裡的道具說明框 */
+.blog-peek {
+  position: fixed;
+  z-index: 56;
+  translate: 0 -100%;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 6px;
+  border: 1px solid #9fb3d6;
+  border-radius: 4px;
+  background: rgba(18, 22, 34, 0.94);
+  color: #fff;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.4);
+}
+.blog-peek.is-below {
+  translate: 0 0;
+}
+.blog-peek__title {
+  margin-bottom: 4px;
+  color: #ffd36b;
+  font: 800 12px/1.4 var(--sans);
+}
+.blog-peek__pics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.blog-peek figure {
+  margin: 0;
+  text-align: center;
+}
+.blog-peek img {
+  display: block;
+  width: 160px;
+  height: 160px;
+  object-fit: contain;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.blog-peek.is-many img {
+  width: 96px;
+  height: 96px;
+}
+.blog-peek figcaption {
+  margin-top: 2px;
+  font: 600 11px/1.3 var(--sans);
+  color: #dfe6f5;
 }
 .blog__icon {
   margin: 0 2px;
@@ -3346,7 +3445,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.blog__min {
+.blog__btn {
+  flex: none;
   width: 22px;
   height: 22px;
   display: grid;
@@ -3375,8 +3475,9 @@
     height: 45vh;
     height: 45dvh;
   }
-  .blog-toggle {
+  .blog-mini {
     left: 8px;
     bottom: calc(8px + env(safe-area-inset-bottom));
+    width: calc(100vw - 16px);
   }
 }

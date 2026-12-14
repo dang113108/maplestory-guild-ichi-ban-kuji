@@ -32,6 +32,13 @@ const WAKE_GAP_NEVER = 300_000;
  * 斷線自動重連（1 秒起倍增，最多 30 秒）；連續失敗太多次就先放棄，靠原本的定時更新，wake() 可以再試。
  */
 export function connectLive(eventId: string, onMsg: (m: LiveMsg) => void): LiveConn {
+  // 本機假資料 ?mock&live：模擬別人在抽（正式版不會打包進去）
+  if (import.meta.env.DEV && /[?&]mock\b/.test(location.search) && /[?&]live\b/.test(location.search)) {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    void import('../dev/mock').then((m) => !gone && (stop = m.mockLive(onMsg)));
+    return { close: () => ((gone = true), stop?.()), wake() {}, connected: () => true };
+  }
   if (!IS_APP || typeof WebSocket === 'undefined') return { close() {}, wake() {}, connected: () => false };
   let ws: WebSocket | null = null;
   let closed = false;

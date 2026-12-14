@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { Draw, Prize } from '../types';
 import { normalizeMsg } from '../lib/bcastText';
-import { shownPrizeName } from '../lib/format';
+import { prizeCover, safeImg, shownPrizeName } from '../lib/format';
 import { guildOf, SPACE } from '../space';
 
 /**
@@ -47,16 +48,30 @@ export function hornOf(d: { time: string; name: string }): HornStyle {
 /** 最多顯示幾則（最新的），太多會讓展開變慢 */
 const MAX = 200;
 
+type Item = { d: Draw; no: number; key: string };
+/** 點賞別或道具跳出的小圖卡 */
+type Peek = { title: string; pics: { url: string; name: string }[]; x: number; y: number; below: boolean };
+
+/** 這張籤要顯示的道具：名稱、一抽幾個、點下去看的圖（款式名字跟著圖） */
+function itemOf(d: Draw, p: Prize | null) {
+  const urls = (d.imageUrls?.length ? d.imageUrls : d.imageUrl ? [d.imageUrl] : []).map((u) => safeImg(u));
+  const pics = urls.map((url, i) => ({ url, name: d.variantNames?.[i] || '' })).filter((x) => x.url);
+  // 還沒挑款式不放封面（像是拿到封面那款）；沒有款式圖才用獎項封面
+  if (!pics.length && !d.variantPending && p && prizeCover(p)) pics.push({ url: prizeCover(p), name: '' });
+  return { name: shownPrizeName(d, p), count: urls.length, pics };
+}
+
 export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) {
   const [open, setOpen] = useState(false);
   // draws 新的在前；編號跟中獎牆一樣（最早一張是 No.001）
   const items = useMemo(() => {
-    const out: { d: Draw; no: number; key: string }[] = [];
+    const out: Item[] = [];
     draws.forEach((d, i) => {
       if (d.message && out.length < MAX) out.push({ d, no: draws.length - i, key: d.time + d.name });
     });
     return out.reverse(); // 聊天視窗：舊的在上、新的在下
   }, [draws]);
+  const prizeOf = (d: Draw) => prizes.find((x) => x.tier === d.tier && x.name === d.prizeName) || null;
 
   // 收起時有新廣播：按鈕上顯示幾則沒看。
   // 記「看過哪幾則」而不是「看到哪一則」：留言是開籤後才寫的，早抽的人晚留言會插在中間；
@@ -68,24 +83,74 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
   }, [open, sig]);
   const fresh = open ? 0 : items.reduce((n, x) => n + (seen.has(x.key) ? 0 : 1), 0);
 
-  // 展開、或有新的一則：捲到最下面（使用者往上翻舊的時候不打擾）
+  // 展開、或有新的一則：在最底下就跟著捲到底；往上翻舊的時候不拉回去，改在下面提示「有新廣播」
   const list = useRef<HTMLOListElement>(null);
   const atBottom = useRef(true);
+  const [below, setBelow] = useState(false);
+  const lastSig = useRef(sig);
   useLayoutEffect(() => {
     const el = list.current;
-    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+    const changed = lastSig.current !== sig;
+    lastSig.current = sig;
+    if (!el) return;
+    if (atBottom.current) el.scrollTop = el.scrollHeight;
+    else if (changed) setBelow(true);
   }, [open, sig]);
+
+  const [peek, setPeek] = useState<Peek | null>(null);
+  useEffect(() => {
+    if (!peek) return;
+    const close = () => setPeek(null);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [peek]);
+  useEffect(() => {
+    if (!open) setPeek(null);
+  }, [open]);
+  const show = (e: ReactMouseEvent<HTMLElement>, title: string, pics: Peek['pics']) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    // 上面放得下就放上面（視窗在畫面下方），不然放下面
+    const up = r.top > 220;
+    // 估圖卡寬度，靠右的時候往左挪，不要被畫面右緣切掉或擠成兩排
+    const w = Math.min(pics.length > 1 ? pics.length * 102 + 6 : 174, window.innerWidth - 16);
+    setPeek({ title, pics, x: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), y: up ? r.top - 6 : r.bottom + 6, below: !up });
+  };
 
   if (!items.length) return null;
 
   const label = SPACE.guildTags.length ? '聯盟廣播' : '公會廣播';
+  const last = items[items.length - 1];
+  const lastHorn = hornOf(last.d);
 
   if (!open)
     return (
-      <button type="button" className="blog-toggle" onClick={() => ((atBottom.current = true), setOpen(true))} aria-expanded="false">
-        <span aria-hidden="true">📢</span>
-        {label}
-        {fresh > 0 && <b className="blog-toggle__new">{fresh > 99 ? '99+' : fresh}</b>}
+      <button
+        type="button"
+        className="blog-mini"
+        onClick={() => {
+          atBottom.current = true;
+          setBelow(false);
+          setOpen(true);
+        }}
+        aria-expanded="false"
+        aria-label={`${label}${fresh ? `，${fresh} 則新廣播` : ''}`}
+      >
+        <span className="blog__tab">{label}</span>
+        {/* 最新一則：用它自己的喇叭顏色，有新的進來時閃一下 */}
+        <span key={last.key} className={`blog-mini__last ${fresh ? 'is-new' : ''}`} style={{ backgroundColor: lastHorn.bg, color: lastHorn.fg }}>
+          <b>{last.d.name}</b> : {normalizeMsg(last.d.message || '').replace(/\n/g, ' ')}
+        </span>
+        {fresh > 0 && <b className="blog-mini__new">{fresh > 99 ? '99+' : fresh}</b>}
+        <span className="blog__btn" aria-hidden="true">
+          +
+        </span>
       </button>
     );
 
@@ -97,12 +162,16 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
         onScroll={(e) => {
           const el = e.currentTarget;
           atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+          if (atBottom.current) setBelow(false);
+          setPeek(null);
         }}
       >
         {items.map(({ d, no, key }) => {
           const h = hornOf(d);
-          const p = prizes.find((x) => x.tier === d.tier && x.name === d.prizeName) || null;
+          const p = prizeOf(d);
           const g = guildOf(d.guild);
+          const it = itemOf(d, p);
+          const cover = p ? prizeCover(p) : '';
           return (
             <li key={key} className={`blog__row is-${h.key}`} style={{ backgroundColor: h.bg, color: h.fg, ['--item' as string]: h.item }} title={h.label}>
               {g && <img className="blog__guild" src={g.icon} alt={g.label} />}
@@ -110,22 +179,71 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
               <span className="blog__no">No.{String(no).padStart(3, '0')}</span>
               <span className="blog__colon">:</span>
               {h.icon && <span className="blog__icon" aria-hidden="true">{h.icon}</span>}
-              <span className="blog__item">
-                [{d.tier}] [{shownPrizeName(d, p)}]
-              </span>{' '}
+              {/* 賞別：看這個賞的封面；道具：看抽到的那幾款 */}
+              {cover ? (
+                <button type="button" className="blog__item" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => show(e, `${d.tier}　${p?.name || d.prizeName}`, [{ url: cover, name: '' }])}>
+                  [{d.tier}]
+                </button>
+              ) : (
+                <span className="blog__item">[{d.tier}]</span>
+              )}{' '}
+              {it.pics.length ? (
+                <button type="button" className="blog__item" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => show(e, `${it.name}${it.count > 1 ? ` ×${it.count}` : ''}`, it.pics)}>
+                  [{it.name}
+                  {it.count > 1 && <span className="blog__count"> ×{it.count}</span>}]
+                </button>
+              ) : (
+                <span className="blog__item">
+                  [{it.name}
+                  {it.count > 1 && <span className="blog__count"> ×{it.count}</span>}]
+                </span>
+              )}{' '}
               <span className="blog__msg">{normalizeMsg(d.message || '').replace(/\n/g, ' ')}</span>
               {h.icon && <span className="blog__icon" aria-hidden="true">{h.icon}</span>}
             </li>
           );
         })}
       </ol>
+      {below && (
+        <button
+          type="button"
+          className="blog__jump"
+          onClick={() => {
+            const el = list.current;
+            if (el) el.scrollTop = el.scrollHeight;
+            atBottom.current = true;
+            setBelow(false);
+          }}
+        >
+          ▼ 有新廣播
+        </button>
+      )}
       <div className="blog__bar">
         <span className="blog__tab">{label}</span>
         <span className="blog__note">抽獎後可以留言廣播</span>
-        <button type="button" className="blog__min" onClick={() => setOpen(false)} aria-label="收起廣播紀錄" title="收起">
+        <button type="button" className="blog__btn" onClick={() => setOpen(false)} aria-label="收起廣播紀錄" title="收起">
           <span aria-hidden="true">–</span>
         </button>
       </div>
+      {peek && (
+        <div
+          className={`blog-peek ${peek.below ? 'is-below' : ''} ${peek.pics.length > 1 ? 'is-many' : ''}`}
+          style={{ left: peek.x, top: peek.y }}
+          onPointerDown={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-label={peek.title}
+        >
+          <div className="blog-peek__title">{peek.title}</div>
+          <div className="blog-peek__pics">
+            {peek.pics.map((x, i) => (
+              <figure key={i}>
+                <img src={x.url} alt={x.name || peek.title} loading="lazy" />
+                {x.name && <figcaption>{x.name}</figcaption>}
+              </figure>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
