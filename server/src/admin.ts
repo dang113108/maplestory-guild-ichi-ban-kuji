@@ -227,7 +227,7 @@ export async function setEventTestMode(ctx: Ctx, user: SessionUser, eventId: unk
       const n = (await ctx.db.prepare('SELECT COUNT(*) AS n FROM draws WHERE event_id = ?').bind(ev.id).first<{ n: number }>())?.n || 0;
       await ctx.db.batch([
         ctx.db.prepare('UPDATE events SET test_mode = 0 WHERE id = ? AND space_id = ? AND test_mode = 1').bind(ev.id, ctx.space.id),
-        logStmtIf(ctx, user, ev.id, 'event.testEnd', { cleared: 0, kept: n }, 'changes() > 0', []),
+        logStmtIf(ctx, user, ev.id, n ? 'event.testKeep' : 'event.testEnd', { cleared: 0, kept: n }, 'changes() > 0', []),
         bumpStmt(ctx, ev.id),
       ]);
     }

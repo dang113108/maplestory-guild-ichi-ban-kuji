@@ -13,7 +13,7 @@ export const LIMITS_RL = {
   user: { binding: 'RL_USER', message: '操作太頻繁，請稍後再試', reason: 'user-limit' },
   /** 每人每 10 秒最多抽 3 次（GAS 版是每 3 秒 1 次） */
   draw: { binding: 'RL_DRAW', message: '請稍等幾秒再試', reason: 'cooldown' },
-  /** 每個空間每分鐘最多 300 人登入 */
+  /** 每個 IP 每分鐘最多 30 次登入 */
   login: { binding: 'RL_LOGIN', message: '登入人數過多，請稍後再試', reason: 'login-limit' },
 } as const;
 

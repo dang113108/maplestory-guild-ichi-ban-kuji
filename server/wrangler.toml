@@ -39,7 +39,7 @@ simple = { limit = 3, period = 10 }
 [[ratelimits]]
 name = "RL_LOGIN"
 namespace_id = "1003"
-simple = { limit = 300, period = 60 }
+simple = { limit = 30, period = 60 }
 
 # 即時更新：每個活動一個房間（src/room.ts）；免費方案只能用 SQLite 版的 Durable Object
 [[durable_objects.bindings]]
@@ -82,7 +82,7 @@ simple = { limit = 3, period = 10 }
 [[env.test.ratelimits]]
 name = "RL_LOGIN"
 namespace_id = "2003"
-simple = { limit = 300, period = 60 }
+simple = { limit = 30, period = 60 }
 [env.test.assets]
 # 和正式版用同一份前端（npm run build:app），方便實際看畫面
 directory = "../frontend/dist-app"

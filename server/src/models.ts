@@ -379,7 +379,8 @@ export type SerializedDraw = ReturnType<typeof serializeDraw> & {
 
 /** 還沒挑款式的籤：附上可以挑的款式（只給本人，不管是否保密都給圖）、要挑幾個、能不能重複 */
 export function attachChoices(draw: SerializedDraw, prize: PrizeRow | undefined | null): SerializedDraw {
-  if (!prize) return draw;
+  // 隨機給的獎不給挑：不列款式（也不外洩保密款）
+  if (!prize || !prize.choose) return draw;
   const vs = parseVariants(prize.variants);
   // 被挑完的也列出來，前端顯示成「已挑完」（不然使用者不知道那款怎麼不見了）
   draw.choices = vs.map((v) => ({ id: v.id, imageUrl: v.imageUrl, remaining: Math.max(0, v.remaining), name: v.name || '' }));

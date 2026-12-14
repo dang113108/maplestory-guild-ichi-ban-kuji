@@ -281,10 +281,18 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
   }
   const pub = await eventPublicData(ctx, ev);
   const myDraws = mine.map((d) => serializeDraw(d, pub.names || {}));
-  // 還沒挑款式的籤：附上可以挑的款式（只給本人）
+  // 還沒挑款式的籤：自己挑的附上可以挑的款式（只給本人）；隨機給的（上次隨機失敗）現在補給
   if (myDraws.some((d) => d.variantPending)) {
     const rows = (await ctx.db.prepare('SELECT * FROM prizes WHERE event_id = ?').bind(ev.id).all<PrizeRow>()).results;
-    for (const d of myDraws) if (d.variantPending) attachChoices(d, rows.find((p) => p.id === d.prizeId));
+    for (let i = 0; i < myDraws.length; i++) {
+      const d = myDraws[i];
+      if (!d.variantPending) continue;
+      const p = rows.find((x) => x.id === d.prizeId);
+      if (p && !p.choose) {
+        const row = await settleRandom(ctx, mine[i]);
+        if (row !== mine[i]) myDraws[i] = serializeDraw(row, pub.names || {});
+      } else attachChoices(d, p);
+    }
   }
   const quota = drawQuota(ev, user.id);
   const drawsLeft = Math.max(0, quota - myDraws.length);
@@ -526,6 +534,8 @@ export async function resolvePending(ctx: Ctx, eventId: string, drawId: string, 
     const prize = pRes.results[0] as (PrizeRow & { pending: number }) | undefined;
     if (!prize) throw err('NOT_FOUND', '找不到這個獎品');
     const variants = parseVariants(prize.variants);
+    // 隨機給的獎：不管傳什麼都隨機（隨機那一步失敗、籤還待定時，不能趁機自己挑）
+    if (!prize.choose) variantIds = null;
     const n = perDraw(prize);
     const distinct = isDistinct(prize, variants);
     const owed = Math.max(0, prize.remaining) + prize.pending - 1; // 這張之外還要留的籤
@@ -617,6 +627,8 @@ export const BCAST_MSG_LINES = 3;
 
 export function normalizeBroadcast(text: string) {
   return String(text)
+    // 控制字元、零寬空白、雙向文字控制（避免偽裝）；保留 ZWJ（組合 emoji 要用）
+    .replace(/[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((l) => l.replace(/[^\S\n]+/g, ' ').trim())

@@ -210,7 +210,7 @@ export function TicketReveal({
             <figcaption>{single ? '你的獎品' : '你的款式'}</figcaption>
           </motion.figure>
         )}
-        {peeled && got.variantPending && onChoose && (
+        {peeled && got.variantPending && !!got.choices?.length && onChoose && (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }}>
             <VariantChooser choices={got.choices || []} count={got.chooseCount || 1} distinct={!!got.chooseDistinct} onChoose={async (id) => setGot(await onChoose(id))}
               onRefresh={async () => {

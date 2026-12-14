@@ -211,8 +211,8 @@ export async function finishLogin(ctx: Ctx, req: Request): Promise<Response> {
   }
   const code = q.get('code') || '';
   if (!code || code.length > 200) return fail('缺少授權碼');
-  // 全空間每分鐘上限：避免被灌爆或讓 Discord 限流
-  if (!(await allow(ctx, 'login', 'login'))) return fail(LIMITS_RL.login.message);
+  // 每個 IP 每分鐘上限：避免被灌爆或讓 Discord 限流（不用全空間共用，免得一個人就能擋住所有人登入）
+  if (!(await allow(ctx, 'login', 'login:' + (req.headers.get('CF-Connecting-IP') || 'unknown')))) return fail(LIMITS_RL.login.message);
   // trim：從剪貼簿用管線設定 secret 時可能帶到換行
   const secret = String(ctx.env['DISCORD_SECRET_' + ctx.space.code.toUpperCase()] || '').trim();
   if (!secret) return fail('伺服器尚未設定 Discord 登入');

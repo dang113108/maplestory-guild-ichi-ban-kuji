@@ -156,6 +156,10 @@ async function renderHtml(env: Env, space: Space, u: URL): Promise<Response> {
       Vary: 'Host',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'same-origin',
+      // 不讓別的網站用 iframe 嵌入（避免騙點抽獎鈕）
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+      'Strict-Transport-Security': 'max-age=31536000',
     },
   });
 }

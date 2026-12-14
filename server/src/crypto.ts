@@ -39,7 +39,12 @@ export async function verifyJson<T>(secret: string, purpose: string, token: unkn
   if (typeof token !== 'string' || token.length > 4000) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
-  const ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), fromB64url(parts[1]) as BufferSource, te.encode(purpose + '.' + parts[0]));
+  let ok = false;
+  try {
+    ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), fromB64url(parts[1]) as BufferSource, te.encode(purpose + '.' + parts[0]));
+  } catch {
+    return null; // 格式壞掉（非 base64url）
+  }
   if (!ok) return null;
   try {
     return JSON.parse(td.decode(fromB64url(parts[0]))) as T;

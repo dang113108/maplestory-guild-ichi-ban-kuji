@@ -8,6 +8,8 @@ export const PUBLIC_LOG_ACTIONS = [
   'prize.create', 'prize.update', 'prize.delete', 'prize.reorder', 'draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item',
   // 擁有者開／結束臨時管理員：一定公開，大家都看得到
   'eventAdmin.temp', 'eventAdmin.tempEnd',
+  // 結束測試、保留測試抽的籤（變成正式的）：一定公開
+  'event.testKeep',
 ];
 
 export interface Actor {

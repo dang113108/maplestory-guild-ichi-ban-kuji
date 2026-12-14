@@ -37,6 +37,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'draw.clearMessage': '刪除留言',
   'event.testStart': '開啟測試模式',
   'event.testEnd': '結束測試模式',
+  'event.testKeep': '結束測試模式（保留測試抽的籤）',
   'test.reset': '測試：全部重來',
   'test.reset.item': '清掉測試抽的籤（單筆）',
   'test.draw.delete': '測試：刪除抽獎紀錄',
@@ -45,7 +46,7 @@ export const ACTION_LABELS: Record<string, string> = {
 /** 系統設定 Log 篩選用的分類 */
 export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
   { key: 'draw', label: '抽獎', actions: ['draw', 'draw.variant', 'draw.choose'] },
-  { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.migrate.fix', 'event.update', 'event.close', 'event.reopen', 'event.openNow', 'event.testStart', 'event.testEnd'] },
+  { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.migrate.fix', 'event.update', 'event.close', 'event.reopen', 'event.openNow', 'event.testStart', 'event.testEnd', 'event.testKeep'] },
   { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
   { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant', 'test.reset', 'test.reset.item', 'test.draw.delete'] },
   { key: 'message', label: '留言', actions: ['draw.message', 'draw.clearMessage'] },

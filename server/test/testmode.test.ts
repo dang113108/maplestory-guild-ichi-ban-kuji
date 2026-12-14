@@ -191,6 +191,9 @@ test('測試模式', async (t) => {
     ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
     ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
     ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: false, clear: false }));
+    // 保留測試籤一定公開（不然管理員能在開賣前偷抽到大獎再保留）
+    const keep = await w.q<{ public: number }>("SELECT public FROM audit_log WHERE event_id = ? AND action = 'event.testKeep'", ev);
+    assert.deepEqual(keep.map((x) => x.public), [1]);
     fails(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }), 'BAD_REQUEST', /已經有人抽過/);
     fails(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: false }), 'BAD_REQUEST', /不是測試模式/);
   });

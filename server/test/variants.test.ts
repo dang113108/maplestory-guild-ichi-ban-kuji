@@ -273,3 +273,36 @@ test('自己挑：開了籤還沒挑時，公開的中獎紀錄標記 variantPen
   const pubOld = ok(await old.w.as(P_HOST, BOB, 'event.get', { eventId: old.ev })).publicDraws;
   assert.equal(pubOld[0].variantPending, undefined);
 });
+
+test('隨機給的款式：隨機那步失敗、籤還待定時，不能自己挑、也看不到款式清單；重讀活動就補給', async () => {
+  const { w, ev } = await setup({ hidden: true, variants: [v('rare', 1, { name: '隱藏版' }), v('common', 99000)] });
+  const failNext = (times: number, after: number) => {
+    let n = 0;
+    w.d1.beforeBatch = () => {
+      const c = (w.d1.db.prepare('SELECT COUNT(*) AS n FROM draws').get() as { n: number }).n;
+      if (c > after && n < times) {
+        n++;
+        throw new Error('D1_ERROR: overloaded');
+      }
+    };
+  };
+  // 路徑一：抽獎回應裡就是待定
+  failNext(1, 0);
+  const r = ok(await draw(w, ev, ALICE));
+  w.d1.beforeBatch = undefined;
+  assert.equal(r.draw.variantPending, true);
+  assert.equal(r.draw.choices, undefined, '不列款式');
+  const rareId = (await admin(w, ev)).prizes[0].variants.find((x: { name: string }) => x.name === '隱藏版').id;
+  const c = ok(await w.as(P_HOST, ALICE, 'draw.chooseVariant', { eventId: ev, drawId: r.draw.id, variantIds: [rareId] }));
+  assert.deepEqual(c.draw.imageUrls, [IMG('common')], '指定的款式不算，照樣隨機');
+  // 路徑二：抽獎回應失敗，重讀活動
+  ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev })); // 先登入（登入也會走 batch）
+  failNext(2, 1);
+  await draw(w, ev, BOB);
+  w.d1.beforeBatch = undefined;
+  const g = ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev }));
+  assert.equal(g.myDraws[0].variantPending, false, '重讀時補給');
+  assert.equal(g.myDraws[0].choices, undefined);
+  await checkInvariant(w, ev);
+});
+

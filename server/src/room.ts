@@ -125,8 +125,14 @@ export class EventRoom {
     await this.state.storage.put(TRIES, tries);
     await this.state.storage.setAlarm(Date.now() + RETRY_MS);
   }
-  // 用戶端不會送別的訊息；收到就忽略
-  async webSocketMessage() {}
+  // 用戶端只會送 ping（平台自動回 pong、不會進來這裡）；送別的就斷線，避免灌訊息耗額度
+  async webSocketMessage(ws: WebSocket) {
+    try {
+      ws.close(1008, 'unexpected message');
+    } catch {
+      // 已經斷了
+    }
+  }
 
   async webSocketClose(ws: WebSocket, code: number) {
     try {
