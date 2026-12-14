@@ -155,4 +155,85 @@ test('測試模式', async (t) => {
     assert.ok(!d.draw.redoTimes, '正式抽的不算重抽');
     w.advance(-3600e3);
   });
+
+  await t.test('已經開抽（時間到、開放中）但還沒人抽：可以開；開著的一般人重讀、抽籤都被擋', async () => {
+    const ev = await openEvent(w, P_HOST);
+    ok(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev })); // 一般人本來在活動頁上
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+    fails(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev }), 'EVENT_CLOSED', /尚未開始/);
+    fails(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }), 'EVENT_CLOSED');
+    ok(await w.as(P_HOST, OWNER, 'event.draw', { eventId: ev, reqId: rid() }));
+    // 結束（清掉）後照原本的時間：馬上開放
+    const off = ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: false }));
+    assert.equal(off.event.status, 'open');
+    ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+  });
+
+  await t.test('已經開抽而且有人抽過：不能開；全部清掉（全部重來）之後才可以', async () => {
+    const ev = await openEvent(w, P_HOST);
+    ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+    ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+    fails(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }), 'BAD_REQUEST', /已經有人抽過/);
+    // 刪掉一筆還有一筆：還是不行
+    const ids = (await w.q<{ id: string }>('SELECT id FROM draws WHERE event_id = ?', ev)).map((x) => x.id);
+    ok(await w.as(P_HOST, OWNER, 'draw.delete', { eventId: ev, drawId: ids[0], restock: true, reason: 'x' }));
+    fails(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }), 'BAD_REQUEST', /已經有人抽過/);
+    ok(await w.as(P_HOST, OWNER, 'draws.reset', { eventId: ev, restock: true }));
+    const on = ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+    assert.equal(on.event.testMode, true);
+    // 沒有開成功的那兩次不會留下紀錄
+    const starts = await w.q("SELECT 1 FROM audit_log WHERE event_id = ? AND action = 'event.testStart'", ev);
+    assert.equal(starts.length, 1);
+  });
+
+  await t.test('保留結束後：籤變正式的，不能再開測試模式', async () => {
+    const ev = await upcoming();
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+    ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: false, clear: false }));
+    fails(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }), 'BAD_REQUEST', /已經有人抽過/);
+    fails(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: false }), 'BAD_REQUEST', /不是測試模式/);
+  });
+
+  await t.test('款式：自己挑（還沒挑）、隨機給的測試籤清掉後，獎項和款式數量都回到原樣', async () => {
+    const ev = await upcoming();
+    ok(await w.as(P_HOST, OWNER, 'event.setDrawsPerUser', { eventId: ev, n: 5 }));
+    const img = (k: string) => `https://img.test/${k}.png`;
+    ok(await w.as(P_HOST, OWNER, 'prize.save', { eventId: ev, tier: 'C', name: 'c', choose: true, variants: [{ imageUrl: img('a'), remaining: 2 }, { imageUrl: img('b'), remaining: 2 }] }));
+    ok(await w.as(P_HOST, OWNER, 'prize.save', { eventId: ev, tier: 'D', name: 'd', variants: [{ imageUrl: img('c'), remaining: 1 }, { imageUrl: img('d'), remaining: 2 }] }));
+    const snap = async () => (ok(await w.as(P_HOST, OWNER, 'event.adminData', { eventId: ev })).prizes as { tier: string; remaining: number; variants: { remaining: number }[] }[]).map((p) => [p.tier, p.remaining, p.variants.map((x) => x.remaining)]);
+    const before = JSON.stringify(await snap());
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+    for (let i = 0; i < 5; i++) {
+      const r = ok(await w.as(P_HOST, OWNER, 'event.draw', { eventId: ev, reqId: rid() }));
+      // 自己挑的：一半挑、一半留著不挑
+      if (r.draw.variantPending && i % 2) ok(await w.as(P_HOST, OWNER, 'draw.chooseVariant', { eventId: ev, drawId: r.draw.id, variantIds: [r.draw.choices[0].id] }));
+    }
+    assert.notEqual(JSON.stringify(await snap()), before);
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: false }));
+    assert.equal(JSON.stringify(await snap()), before);
+  });
+
+  await t.test('結束時間過了才結束測試：可以結束並清掉，之後一般人可以看結果（是空的）', async () => {
+    const ev = await upcoming();
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+    ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+    w.advance(3 * 3600e3);
+    fails(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }), 'EVENT_CLOSED', /已結束/);
+    const off = ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: false }));
+    assert.equal(off.draws.length, 0);
+    const g = ok(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev }));
+    assert.equal(g.event.status, 'ended');
+    assert.equal(g.publicDraws.length, 0);
+    w.advance(-3 * 3600e3);
+  });
+
+  await t.test('測試中被拿掉管理員：就跟一般人一樣進不去、不能抽', async () => {
+    const ev = await upcoming();
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+    ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev }));
+    ok(await w.as(P_HOST, OWNER, 'eventAdmin.save', { eventId: ev, discordId: BOB, canPrize: false, canAccess: false }));
+    fails(await w.as(P_HOST, BOB, 'event.get', { eventId: ev }), 'EVENT_CLOSED');
+    fails(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }), 'EVENT_CLOSED');
+  });
 });

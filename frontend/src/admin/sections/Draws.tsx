@@ -16,7 +16,7 @@ export function DrawsSection({ data, me, call }: SectionProps) {
   return (
     <Panel
       title="抽獎紀錄"
-      desc={canEdit ? '刪除後退回一次抽獎機會，原因與結果會公開。' : '刪除紀錄需要獎項權限。'}
+      desc={canEdit ? (data.event.testMode ? '測試模式中：這裡都是測試抽的籤，刪除、全部重來都不會公開。' : '刪除後退回一次抽獎機會，原因與結果會公開。') : '刪除紀錄需要獎項權限。'}
       aside={
         canEdit &&
         data.draws.length > 0 && (
@@ -101,7 +101,7 @@ export function DrawsSection({ data, me, call }: SectionProps) {
                       onClick={async () => {
                         const r2 = await askText(
                           `刪除「${r.name}」的 ${r.tier} ${r.prizeName}？`,
-                          { label: '原因（公開）', placeholder: '例如：網路中斷，同意重抽', maxLength: 200 },
+                          { label: data.event.testMode ? '原因（測試模式中不公開）' : '原因（公開）', placeholder: '例如：網路中斷，同意重抽', maxLength: 200 },
                           [
                             { label: '刪除並放回獎品', value: 'restock', tone: 'primary' },
                             { label: '只刪除紀錄', value: 'only', tone: 'danger' },

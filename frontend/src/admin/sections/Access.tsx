@@ -26,9 +26,11 @@ export function AccessSection({ data, call }: SectionProps) {
   const canOpenNow = phase !== 'after' && (ev.closed || phase === 'before');
   const openNow = async () => {
     const before = Date.now() < new Date(ev.startAt).getTime();
-    const msg = before
-      ? `立即開放後所有人馬上可以抽。\n開始時間會從 ${fmtTime(ev.startAt)} 改成現在。\n此變更會公開在活動頁紀錄。確定？`
-      : '解除手動關閉，所有人馬上可以抽（開始時間不變）。\n此變更會公開在活動頁紀錄。確定？';
+    const msg =
+      (ev.testMode ? '目前是測試模式：要等結束測試後，其他人才能抽。\n' : '') +
+      (before
+        ? `立即開放後${ev.testMode ? '（結束測試後）' : ''}所有人馬上可以抽。\n開始時間會從 ${fmtTime(ev.startAt)} 改成現在。\n此變更會公開在活動頁紀錄。確定？`
+        : `解除手動關閉，${ev.testMode ? '結束測試後' : ''}所有人馬上可以抽（開始時間不變）。\n此變更會公開在活動頁紀錄。確定？`);
     const ok = await ask(msg, [{ label: '立即開放', value: true, tone: 'primary' }]);
     if (ok) await call('event.openNow', {}, '已開放');
   };
@@ -94,7 +96,7 @@ export function AccessSection({ data, call }: SectionProps) {
           </span>
         </div>
       </Panel>
-      <Panel title="活動開關" desc="關閉後可查看、不能抽。">
+      <Panel title="活動開關" desc={ev.testMode ? '測試模式中：這裡的設定要等結束測試後才生效。' : '關閉後可查看、不能抽。'}>
         {ev.closed && (
           <div className="closed-alert" role="alert">
             <b>手動關閉中：時間到了也不會自動開放</b>

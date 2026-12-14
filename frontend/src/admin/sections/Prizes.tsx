@@ -138,10 +138,17 @@ export function PrizesSection({ data, call }: SectionProps) {
         </button>
       }
     >
-      {drawn > 0 && (
+      {data.event.testMode ? (
         <p className="fair-warn" role="note">
-          <b>已抽出 {drawn} 張。</b>現在新增、刪除或改數量會影響之後的機率，並公開標示。
+          <b>測試模式中{drawn > 0 ? `，測試抽了 ${drawn} 張` : ''}。</b>
+          剩餘數量已經扣掉測試抽的籤，結束測試（清掉）時會自動加回。要改數量請以「扣掉測試之後」的數字填，或先結束測試再改。
         </p>
+      ) : (
+        drawn > 0 && (
+          <p className="fair-warn" role="note">
+            <b>已抽出 {drawn} 張。</b>現在新增、刪除或改數量會影響之後的機率，並公開標示。
+          </p>
+        )
       )}
       {data.prizes.length > 1 && (
         <p className="rank-note" role="note">
