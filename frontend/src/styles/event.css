@@ -3219,3 +3219,162 @@
   color: var(--vermilion);
   font-weight: 700;
 }
+/* ---------------- 廣播紀錄（左下角，像遊戲裡的聊天視窗） ---------------- */
+.blog-toggle {
+  position: fixed;
+  z-index: 55; /* 內容之上、右上角特效廣播之下 */
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 2px solid #1b1f2a;
+  border-radius: 6px;
+  background: linear-gradient(#3d4a66, #232b3d);
+  color: #fff;
+  font: 700 13px/1.2 var(--sans);
+  box-shadow: 0 0 0 1px #8fa6cf inset, 3px 3px 0 rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.blog-toggle:hover {
+  background: linear-gradient(#4a5a7c, #2b3550);
+}
+.blog-toggle__new {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #e8453c;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.blog {
+  position: fixed;
+  z-index: 55;
+  left: 12px;
+  bottom: 12px;
+  width: min(560px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  border: 2px solid #1b1f2a;
+  border-radius: 4px;
+  overflow: hidden;
+  /* 半透明，看得到後面的頁面（遊戲聊天視窗那種感覺） */
+  background: rgba(24, 26, 36, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25) inset, 4px 4px 0 rgba(0, 0, 0, 0.3);
+}
+.blog__list {
+  margin: 0;
+  padding: 4px 4px 4px 4px;
+  list-style: none;
+  height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #9fb3d6 rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* 列數少時從下面開始排（跟聊天視窗一樣） */
+.blog__list > :first-child {
+  margin-top: auto;
+}
+.blog__row {
+  padding: 1px 6px;
+  font: 600 13px/1.5 var(--sans);
+  overflow-wrap: anywhere;
+  opacity: 0.94;
+}
+.blog__guild {
+  display: inline-block; /* 全站 img 預設是 block，會自己佔一行 */
+  width: 16px;
+  height: 16px;
+  margin-right: 3px;
+  vertical-align: -3px;
+}
+.blog__name {
+  font-weight: 800;
+}
+/* 名字後面的小標：籤的編號 */
+.blog__no {
+  display: inline-block;
+  margin: 0 2px 0 4px;
+  padding: 0 4px;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  border-radius: 3px;
+  background: linear-gradient(#fff, #e8e2d6);
+  color: #8a2a1a;
+  font: 800 9px/13px var(--sans);
+  letter-spacing: 0.03em;
+  vertical-align: 1px;
+}
+.blog__colon {
+  margin-right: 4px;
+}
+.blog__item {
+  color: var(--item);
+  font-weight: 800;
+}
+.blog__icon {
+  margin: 0 2px;
+  font-size: 0.85em;
+}
+/* 底下那條：只有分頁名稱和收起按鈕，不能打字 */
+.blog__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-top: 2px solid #1b1f2a;
+  background: linear-gradient(#f3f5fa, #d9dfea);
+}
+.blog__tab {
+  padding: 2px 12px;
+  border: 1px solid #0d1b33;
+  border-radius: 3px;
+  background: linear-gradient(#2f4f86, #1c3561);
+  color: #fff;
+  font: 700 12px/1.4 var(--sans);
+}
+.blog__note {
+  flex: 1;
+  min-width: 0;
+  color: #5a6478;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.blog__min {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #0d1b33;
+  border-radius: 4px;
+  background: linear-gradient(#5b86c9, #2f5597);
+  color: #fff;
+  font: 900 16px/1 var(--sans);
+  cursor: pointer;
+}
+/* 手機：底部滿版、約半個畫面高 */
+@media (max-width: 640px) {
+  .blog {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    border-width: 2px 0 0;
+    border-radius: 0;
+  }
+  .blog__list {
+    height: 45vh;
+    height: 45dvh;
+  }
+  .blog-toggle {
+    left: 8px;
+    bottom: 8px;
+  }
+}

@@ -16,6 +16,7 @@ import { WinnerBoard } from '../event/WinnerBoard';
 import { PublicLog } from '../event/PublicLog';
 import { TicketReveal } from '../event/TicketReveal';
 import { Broadcast } from '../event/Broadcast';
+import { BcastLog } from '../event/BcastLog';
 import { BCAST_BGS } from '../event/bcastBgs';
 
 /** 活動頁自動更新的間隔 */
@@ -476,6 +477,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       </div>
 
       <Broadcast draws={d.publicDraws} prizes={d.prizes} bgs={BCAST_BGS} />
+      <BcastLog draws={d.publicDraws} prizes={d.prizes} />
       <PrizePoster prizes={d.prizes} eventName={ev.name} myPrizeIds={myDraws.map((m) => m.prizeId || '')} headImage={safeImg(theme.posterHead)} />
       <WinnerBoard draws={d.publicDraws} prizes={d.prizes} myName={me.user.name} highlightTime={fresh} bgImage={safeImg(theme.boardBg)} />
       <PublicLog eventId={ev.id} page={d.publicLog} onPage={(p) => setD({ ...d, publicLog: p })} />

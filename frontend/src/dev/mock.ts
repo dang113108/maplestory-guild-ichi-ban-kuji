@@ -38,6 +38,11 @@ if (location.search.includes('rich')) {
     { id: 'p5', tier: 'E賞', name: '收藏卡', remaining: 0, total: 6, imageUrl: pic('e', 500, 500) },
     { id: 'p6', tier: 'SP賞', name: '會長親筆簽名海報', remaining: 1, total: 1, imageUrl: pic('sp', 700, 500), sp: true, hidden: true, teaser: true, variants: vs('s', 5, 300, 300).map((v) => ({ ...v, imageUrl: '', teaserUrl: '' })), variantCount: 5 } as never,
   );
+  // 多一些抽獎紀錄，左下角的廣播紀錄才看得到各種喇叭樣式
+  const more = ['楓之谷小白', 'ArcherKing', '藍色蝸牛王', '菇菇寶貝', '弓箭手阿明', '凱撒', '夜光法師', '冰雷大魔導', '火毒', '神射手', '暗影神偷', '聖騎士'];
+  more.forEach((name, k) => draws.push({ id: 'x' + k, eventId: 'ev1', time: iso(now - (12 + k) * 3600_000), discordId: '2000000000000000' + String(k).padStart(2, '0'), name }));
+  const guilds = ['tavern', 'penguin', 'cat'];
+  draws.forEach((d, i) => (d.guild = guilds[i % 3]));
   const msgs = ['恭喜恭喜！終於抽到了', '我的手氣也太好了吧哈哈哈', '感謝會長大方', '', '下次一定要中 A 賞', '這公仔好可愛！！', '', '留個紀念'];
   draws.forEach((d, i) => {
     const p = prizes[i % prizes.length];
@@ -124,7 +129,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
         hasRole: true,
         perms: { prize: true, access: true },
         publicLog: logs,
-        publicDraws: [...myDraws, ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}), ...(d.imageUrls ? { imageUrl: d.imageUrl, imageUrls: d.imageUrls, variantNames: d.variantNames } : {}), ...(d.variantPending ? { variantPending: true } : {}) })),
+        publicDraws: [...myDraws, ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}), ...(d.imageUrls ? { imageUrl: d.imageUrl, imageUrls: d.imageUrls, variantNames: d.variantNames } : {}), ...(d.variantPending ? { variantPending: true } : {}), ...(d.guild ? { guild: d.guild } : {}) })),
       };
     case 'event.draw': {
       await new Promise((r) => setTimeout(r, 700));
