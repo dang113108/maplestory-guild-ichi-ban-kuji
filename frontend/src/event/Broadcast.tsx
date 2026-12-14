@@ -96,11 +96,11 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
   const info = got && got !== 'fail' ? got : undefined;
   const lines = wrapMsg(m.message || '').slice(0, 3);
   // 有款式：用抽到的那幾款（一抽多個時疊起來）。
-  // 有款式的獎卻還沒挑（留言了但還沒挑就離開）：不放封面，免得以為拿到封面那款，改用賞別色塊
+  // 開了籤還沒挑款式（先留言就離開，伺服器標 variantPending）：不放封面，免得以為拿到封面那款，改用賞別色塊
   const picked = (m.imageUrls?.length ? m.imageUrls : [m.imageUrl]).map(safeImg).filter(Boolean) as string[];
-  const p = idx >= 0 ? prizes[idx] : null;
-  const notPicked = !picked.length && !!p && (p.variantCount ?? p.variants?.length ?? 0) > 0;
-  const prizeImgs = picked.length ? picked : !notPicked && p && prizeCover(p) ? [prizeCover(p)] : [];
+  const cover = idx >= 0 && !m.variantPending ? prizeCover(prizes[idx]) : '';
+  const prizeImgs = picked.length ? picked : cover ? [cover] : [];
+  const longMark = tierMark(m.tier).length > 1;
   const close = (
     <button
       type="button"
@@ -193,13 +193,14 @@ export function Broadcast({ draws, prizes, bgs = [] }: { draws: Draw[]; prizes: 
                           .map(({ u, k }) => (
                             <img key={k} src={u} alt={k ? '' : shown} referrerPolicy="no-referrer" style={{ ['--k' as string]: k }} />
                           ))}
-                        <span className="bcast__count">×{prizeImgs.length}</span>
+                        {/* 賞別兩個字以上時印章比較寬，總數改放左上，不跟印章疊在一起 */}
+                        <span className={`bcast__count ${longMark ? 'is-top' : ''}`}>×{prizeImgs.length}</span>
                       </span>
                     ) : (
                       <img src={prizeImgs[0]} alt={shown} referrerPolicy="no-referrer" />
                     )}
                     {/* 賞別像印章一樣押在獎品右下角，半透明不擋住獎品 */}
-                    <i className={`bcast__stamp ${tierMark(m.tier).length > 1 ? 'is-long' : ''}`} style={{ color: prizeColor(prizes, idx) }} title={`${m.tier} ${shown}`}>
+                    <i className={`bcast__stamp ${longMark ? 'is-long' : ''}`} style={{ color: prizeColor(prizes, idx) }} title={`${m.tier} ${shown}`}>
                       {tierMark(m.tier)}
                     </i>
                   </>

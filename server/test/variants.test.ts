@@ -252,3 +252,24 @@ test('自己挑：兩人同時挑最後一個同款，只有一人拿到', async
   assert.equal(d.prizes[0].variants.find((x: { id: string }) => x.id === only).remaining, 0);
   await checkInvariant(w, ev);
 });
+test('自己挑：開了籤還沒挑時，公開的中獎紀錄標記 variantPending，挑完就拿掉', async () => {
+  const { w, ev } = await setup({ choose: true, variants: [v('a', 2), v('b', 2)] });
+  const r = ok(await draw(w, ev, ALICE));
+  ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: r.draw.id }));
+  const pub = async () => ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev })).publicDraws as { name: string; variantPending?: boolean; imageUrls?: string[] }[];
+  let g = await pub();
+  assert.equal(g.length, 1);
+  assert.equal(g[0].variantPending, true);
+  assert.equal(g[0].imageUrls, undefined);
+  ok(await w.as(P_HOST, ALICE, 'draw.chooseVariant', { eventId: ev, drawId: r.draw.id, variantIds: [r.draw.choices[0].id] }));
+  g = await pub();
+  assert.equal(g[0].variantPending, undefined);
+  assert.deepEqual(g[0].imageUrls, [IMG('a')]);
+
+  // 抽的時候獎項還沒有款式、之後才加：舊籤沒有款式圖，但不算「還沒挑」
+  const old = await setup({ remaining: 3 });
+  const o = ok(await draw(old.w, old.ev, ALICE));
+  ok(await old.w.as(P_HOST, ALICE, 'draw.reveal', { eventId: old.ev, drawId: o.draw.id }));
+  const pubOld = ok(await old.w.as(P_HOST, BOB, 'event.get', { eventId: old.ev })).publicDraws;
+  assert.equal(pubOld[0].variantPending, undefined);
+});

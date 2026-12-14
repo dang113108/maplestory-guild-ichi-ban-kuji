@@ -153,7 +153,7 @@ type PublicData = {
   admins: Awaited<ReturnType<typeof listEventAdmins>>;
   organizer: Organizer;
   publicLog: Awaited<ReturnType<typeof publicLog>>;
-  publicDraws: { time: string; name: string; tier: string; prizeName: string; message?: string; guild?: string; imageUrl?: string; imageUrls?: string[]; variantNames?: string[] }[];
+  publicDraws: { time: string; name: string; tier: string; prizeName: string; message?: string; guild?: string; imageUrl?: string; imageUrls?: string[]; variantNames?: string[]; variantPending?: boolean }[];
   /** 款式名字（只在伺服器端用） */
   names: Record<string, string>;
 };
@@ -204,6 +204,8 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
       pd.imageUrls = imgs;
       pd.variantNames = drawVariantIds(d).map((id) => names[id] || '');
     }
+    // 自己挑款式、開了籤還沒挑（先留言就離開）：前端不要拿獎項封面頂替，免得像是拿到封面那款
+    if (d.variant_id === VARIANT_PENDING) pd.variantPending = true;
     return pd;
   });
   const data: PublicData = {

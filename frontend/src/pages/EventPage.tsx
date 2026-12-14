@@ -283,7 +283,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     const drawsLeft = r.drawsLeft ?? 0;
     const byTime = (a: { time: string }, b: { time: string }) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0);
     const mine = [r.draw, ...myDrawsOf(d).filter((x) => x.id !== r.draw.id)].sort(byTime);
-    setD({ ...d, myDraw: mine[0], myDraws: mine, drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}), ...(r.draw.guild ? { guild: r.draw.guild } : {}), ...(r.draw.imageUrl ? { imageUrl: r.draw.imageUrl, imageUrls: r.draw.imageUrls, variantNames: r.draw.variantNames } : {}) }, ...d.publicDraws.filter((x) => !(x.time === r.draw.time && x.name === r.draw.name))].sort(byTime) });
+    setD({ ...d, myDraw: mine[0], myDraws: mine, drawsLeft, prizes: r.prizes, canDraw: drawsLeft > 0, publicDraws: [{ time: r.draw.time, name: r.draw.name, tier: r.draw.tier, prizeName: r.draw.prizeName, ...(r.draw.message ? { message: r.draw.message } : {}), ...(r.draw.guild ? { guild: r.draw.guild } : {}), ...(r.draw.imageUrl ? { imageUrl: r.draw.imageUrl, imageUrls: r.draw.imageUrls, variantNames: r.draw.variantNames } : {}), ...(r.draw.variantPending ? { variantPending: true } : {}) }, ...d.publicDraws.filter((x) => !(x.time === r.draw.time && x.name === r.draw.name))].sort(byTime) });
     // 再抽一張：留在籤箱（確保籤箱在畫面內）；否則捲到中獎牆看結果
     setTimeout(() => document.querySelector(again ? '.event-stage' : '.board')?.scrollIntoView({ behavior: 'smooth', block: again ? 'center' : 'start' }), 120);
     // 開籤通知送到後整份重讀（開籤期間別人抽、管理員改設定也一起補上）

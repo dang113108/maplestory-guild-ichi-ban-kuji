@@ -119,7 +119,8 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
                               {/* 抽到的款式 */}
                               {/* 抽到的款式；沒有款式就貼獎品封面，連封面都沒有就貼一張賞別小卡 */}
                               <VariantPhotos
-                                urls={d.imageUrls?.length ? d.imageUrls : d.imageUrl ? [d.imageUrl] : [prizeCover(g.idx >= 0 ? prizes[g.idx] : {})]}
+                                // 開了籤還沒挑款式：不貼封面（像是拿到封面那款），貼賞別小卡
+                                urls={d.imageUrls?.length ? d.imageUrls : d.imageUrl ? [d.imageUrl] : d.variantPending ? [] : [prizeCover(g.idx >= 0 ? prizes[g.idx] : {})]}
                                 names={d.variantNames?.some(Boolean) || (d.imageUrls?.length ?? 0) > 1 ? d.variantNames : [shownPrizeName(d, g.idx >= 0 ? prizes[g.idx] : null)]}
                                 mark={tierMark(d.tier)}
                                 color={color}

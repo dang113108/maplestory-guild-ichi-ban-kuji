@@ -43,7 +43,8 @@ if (location.search.includes('rich')) {
     const p = prizes[i % prizes.length];
     Object.assign(d, { prizeId: p.id, tier: p.tier, prizeName: p.name }, msgs[i % msgs.length] ? { message: msgs[i % msgs.length] } : {});
     // C 賞一抽可以挑 3 個款式：中獎牆、特效廣播要顯示抽到的那幾款；i=8 那張留了言但還沒挑款式
-    if (p.id === 'p3' && i !== 8) {
+    if (p.id === 'p3' && i === 8) d.variantPending = true;
+    else if (p.id === 'p3') {
       const vv = (p as any).variants.slice(i % 3, (i % 3) + 3);
       Object.assign(d, { imageUrl: vv[0].imageUrl, imageUrls: vv.map((v: any) => v.imageUrl), variantNames: vv.map((v: any) => v.name) });
     }
@@ -123,7 +124,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
         hasRole: true,
         perms: { prize: true, access: true },
         publicLog: logs,
-        publicDraws: [...myDraws, ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}), ...(d.imageUrls ? { imageUrl: d.imageUrl, imageUrls: d.imageUrls, variantNames: d.variantNames } : {}) })),
+        publicDraws: [...myDraws, ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}), ...(d.imageUrls ? { imageUrl: d.imageUrl, imageUrls: d.imageUrls, variantNames: d.variantNames } : {}), ...(d.variantPending ? { variantPending: true } : {}) })),
       };
     case 'event.draw': {
       await new Promise((r) => setTimeout(r, 700));
