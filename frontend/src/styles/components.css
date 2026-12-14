@@ -1044,6 +1044,15 @@ a.pcard:hover .pcard__cta {
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* 還沒開放：點了放大看海報（button 要把預設樣式拿掉，看起來跟其他卡片一樣） */
+.pcard.is-peek {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: inherit;
+  cursor: zoom-in;
+}
 .pager-nums {
   display: flex;
   flex-wrap: wrap;

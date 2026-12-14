@@ -140,6 +140,8 @@ export async function mockApi(action: string, p: any): Promise<any> {
     case 'events.list':
     {
       const all = Array.from({ length: 15 }, (_, i) => ({ ...event(), id: i ? 'ev' + (i + 1) : 'ev1', name: i ? `測試活動 ${15 - i}` : event().name, no: 15 - i, canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: i || !myDraws.length ? null : { tier: bestMine().tier, prizeName: bestMine().prizeName }, myDrawCount: i ? 0 : myDraws.length, drawsLeft: i ? 1 : myLeft() }));
+      // 第 2 個：還沒開始、一般人進不去（點卡片看海報）
+      Object.assign(all[1], { status: 'upcoming', canEnter: false, canView: false, isAdmin: false, coverUrl: 'https://picsum.photos/seed/upcoming/600/850' });
       const pg = Number(p.page) || 0;
       return p.page === undefined ? all : { items: all.slice(pg * 12, pg * 12 + 12), total: all.length, page: pg, pageSize: 12 };
     }

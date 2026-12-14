@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { EventSummary, Me } from '../types';
 import { fmtDate, safeImg, STATUS_LABEL } from '../lib/format';
@@ -7,6 +7,7 @@ import { StatusStamp } from '../ui/controls';
 import { Avatar, GuildIcon } from '../ui/Crew';
 import { Loading } from '../App';
 import { SPACE } from '../space';
+import { ZoomView } from '../ui/ZoomImg';
 
 interface EventPage {
   items: EventSummary[];
@@ -157,6 +158,8 @@ export function EventListPage({ me }: { me: Me }) {
 function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
   const style = { '--i': i } as React.CSSProperties; // 進場依序貼上
   const cover = safeImg(ev.coverUrl);
+  const [zoom, setZoom] = useState(false);
+  const closeZoom = useCallback(() => setZoom(false), []);
   const left = ev.drawsLeft ?? (ev.myDraw ? 0 : 1);
   const count = ev.myDrawCount ?? (ev.myDraw ? 1 : 0);
   const cta = !ev.canEnter
@@ -215,11 +218,23 @@ function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
       </div>
     </>
   );
-  return ev.canEnter ? (
-    <a className="pcard" href={`#/event/${ev.id}`} title={ev.description || ev.name} style={style}>
-      {body}
-    </a>
-  ) : (
+  if (ev.canEnter)
+    return (
+      <a className="pcard" href={`#/event/${ev.id}`} title={ev.description || ev.name} style={style}>
+        {body}
+      </a>
+    );
+  // 還沒開放、進不去：點卡片放大看海報（沒有海報的照舊不能點）
+  if (ev.status === 'upcoming' && cover)
+    return (
+      <>
+        <button type="button" className="pcard is-disabled is-peek" style={style} title={`${ev.name}（點一下看海報）`} onClick={() => setZoom(true)}>
+          {body}
+        </button>
+        {zoom && <ZoomView items={[{ src: cover, caption: ev.name }]} alt={ev.name} onClose={closeZoom} />}
+      </>
+    );
+  return (
     <div className="pcard is-disabled" aria-disabled="true" style={style}>
       {body}
     </div>
