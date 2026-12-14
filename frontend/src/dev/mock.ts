@@ -33,7 +33,7 @@ if (location.search.includes('rich')) {
     prizes.length,
     { id: 'p1', tier: 'A賞', name: '楓葉金幣超大抱枕（附收納袋）', remaining: 1, total: 2, imageUrl: pic('hero', 900, 600), variants: vs('a', 7, 400, 400), variantCount: 7 } as never,
     { id: 'p2', tier: 'B賞', name: '菇菇寶貝公仔', remaining: 3, total: 4, imageUrl: pic('second', 400, 640), variants: vs('b', 4, 300, 500), variantCount: 4 } as never,
-    { id: 'p3', tier: 'C賞', name: '公會限定徽章', remaining: 8, total: 10, imageUrl: pic('c', 500, 500), variants: vs('c', 9, 300, 300), variantCount: 9 } as never,
+    { id: 'p3', tier: 'C賞', name: '公會限定徽章', remaining: 8, total: 10, imageUrl: pic('c', 500, 500), variants: vs('c', 9, 300, 300), variantCount: 9, perDraw: 3, choose: true } as never,
     { id: 'p4', tier: 'D賞', name: '貓尾草貼紙組', remaining: 20, total: 24, imageUrl: pic('d', 640, 400) },
     { id: 'p5', tier: 'E賞', name: '收藏卡', remaining: 0, total: 6, imageUrl: pic('e', 500, 500) },
     { id: 'p6', tier: 'SP賞', name: '會長親筆簽名海報', remaining: 1, total: 1, imageUrl: pic('sp', 700, 500), sp: true, hidden: true, teaser: true, variants: vs('s', 5, 300, 300).map((v) => ({ ...v, imageUrl: '', teaserUrl: '' })), variantCount: 5 } as never,
@@ -42,6 +42,11 @@ if (location.search.includes('rich')) {
   draws.forEach((d, i) => {
     const p = prizes[i % prizes.length];
     Object.assign(d, { prizeId: p.id, tier: p.tier, prizeName: p.name }, msgs[i % msgs.length] ? { message: msgs[i % msgs.length] } : {});
+    // C 賞一抽可以挑 3 個款式：中獎牆、特效廣播要顯示抽到的那幾款
+    if (p.id === 'p3') {
+      const vv = (p as any).variants.slice(i % 3, (i % 3) + 3);
+      Object.assign(d, { imageUrl: vv[0].imageUrl, imageUrls: vv.map((v: any) => v.imageUrl), variantNames: vv.map((v: any) => v.name) });
+    }
   });
 }
 let theme: Record<string, string> = {};
@@ -118,7 +123,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
         hasRole: true,
         perms: { prize: true, access: true },
         publicLog: logs,
-        publicDraws: [...myDraws, ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}) })),
+        publicDraws: [...myDraws, ...draws].map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}), ...(d.imageUrls ? { imageUrl: d.imageUrl, imageUrls: d.imageUrls, variantNames: d.variantNames } : {}) })),
       };
     case 'event.draw': {
       await new Promise((r) => setTimeout(r, 700));
