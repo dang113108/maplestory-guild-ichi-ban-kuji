@@ -45,11 +45,12 @@ export function eventStatus(ev: EventRow, now: number): 'open' | 'closed' | 'upc
 
 /**
  * 依看的人決定狀態。測試模式：管理員（含擁有者）當作開放中（不管手動關閉、開始時間，只看結束時間），
- * 其他人當作尚未開始（進不去、看不到測試抽的籤）。關掉測試模式後照原本的設定與時間。
+ * 其他人當作尚未開始、結束時間過了當作已結束（兩種都進不去、看不到測試抽的籤）。關掉測試模式後照原本的設定與時間。
  */
 export function eventStatusFor(ev: EventRow, now: number, staff: boolean): 'open' | 'closed' | 'upcoming' | 'ended' {
   if (!ev.test_mode) return eventStatus(ev, now);
-  if (!staff) return 'upcoming';
+  // 一般人：結束時間過了就是已結束（還是進不去，測試抽的籤不能看）
+  if (!staff) return now >= ev.end_at ? 'ended' : 'upcoming';
   return now >= ev.end_at ? 'ended' : 'open';
 }
 

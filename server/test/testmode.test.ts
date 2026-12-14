@@ -48,6 +48,19 @@ test('測試模式', async (t) => {
     w.advance(-(2 * 3600e3 - 60e3));
   });
 
+  await t.test('結束時間過了還沒關測試：一般人看到已結束，但還是進不去', async () => {
+    const ev = await upcoming();
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+    ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+    w.advance(3 * 3600e3);
+    fails(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev }), 'EVENT_CLOSED', /已結束/);
+    fails(await w.as(P_HOST, ALICE, 'event.publicLog', { eventId: ev }), 'EVENT_CLOSED');
+    const it = (ok(await w.as(P_HOST, ALICE, 'events.list', {})) as { id: string; status: string; canEnter: boolean }[]).find((x) => x.id === ev)!;
+    assert.equal(it.status, 'ended');
+    assert.equal(it.canEnter, false);
+    w.advance(-3 * 3600e3);
+  });
+
   await t.test('關掉（預設）：清掉測試抽的籤並放回，之後照時間開放；不進公開紀錄', async () => {
     const ev = await upcoming();
     ok(await w.as(P_HOST, BOB, 'event.setTestMode', { eventId: ev, on: true }));

@@ -102,7 +102,8 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, fil
       status,
       ...(testMode ? { testMode: true } : {}),
       // 擁有者：所有活動都能進（還沒開始的也能看、後台唯讀）
-      canEnter: status !== 'upcoming' || x.isAdmin || owner,
+      // 測試模式：只有管理員能進（一般人就算顯示已結束也進不去）
+      canEnter: (status !== 'upcoming' && !ev.test_mode) || x.isAdmin || owner,
       canView: x.isAdmin || owner,
       hasRole: x.hasRole,
       isAdmin: x.isAdmin,
@@ -255,7 +256,7 @@ export async function enterEvent(ctx: Ctx, user: SessionUser, eventId: unknown) 
   const hasRole = await hasEventRoleLive(ctx, user, ev);
   if (!canSeeEvent(ctx, user, ev, hasRole) && !(ev.test_mode && perms.view)) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
   // 尚未開始：管理員以外不能進入。已結束／已關閉：可唯讀查看結果與公開紀錄
-  if (!perms.view && status === 'upcoming') throw err('EVENT_CLOSED', statusMessage(status));
+  if (!perms.view && (status === 'upcoming' || ev.test_mode)) throw err('EVENT_CLOSED', statusMessage(status));
   // 測試模式的管理員：不檢查身分組（舉辦者、管理員可能沒有活動限定的身分組）
   const testStaff = !!ev.test_mode && perms.view;
   return { ev, perms, status, hasRole: hasRole || testStaff, testStaff, mine, heldExpired };
