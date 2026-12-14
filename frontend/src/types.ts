@@ -63,6 +63,8 @@ export interface EventInfo {
   theme?: Theme;
   /** 每人可抽次數（全體） */
   drawsPerUser?: number;
+  /** 測試模式（只有管理員看得到這個欄位）：只有管理員能進、能抽 */
+  testMode?: boolean;
 }
 
 export interface EventSummary extends EventInfo {

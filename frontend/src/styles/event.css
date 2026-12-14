@@ -3485,3 +3485,23 @@ button.blog__item {
     width: calc(100vw - 16px);
   }
 }
+
+/* ---------------- 測試模式（只有管理員看得到） ---------------- */
+.test-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 2px dashed #b07a00;
+  border-radius: var(--radius, 6px);
+  background: repeating-linear-gradient(-45deg, rgba(240, 180, 0, 0.16) 0 12px, rgba(240, 180, 0, 0.06) 12px 24px), #fffbea;
+  color: #5a3d00;
+  font-size: 14px;
+}
+.test-banner b {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 16px;
+}

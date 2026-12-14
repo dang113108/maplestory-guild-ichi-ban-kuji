@@ -95,12 +95,15 @@ const bestMine = () => [...myDraws].sort((a, b) => prizes.findIndex((p) => p.id 
 const myQuota = () => Math.max(0, perUser + (extra[ME.id]?.n || 0));
 const myLeft = () => Math.max(0, myQuota() - myDraws.length);
 let closed = false;
+// 測試模式（網址加 &test 一開始就是測試模式）
+let testMode = new URLSearchParams(location.search).has('test');
 let roles = [{ id: '1579532622378303999', label: '公會成員' }];
 let showToAll = false;
 let savedRoles: { id: string; label: string }[] = [{ id: '111111111111111111', label: '公會成員' }, { id: '222222222222222222', label: '幹部' }, ...['會長', '副會長', '新手村居民', '超級無敵長的身分組名稱測試用一二三四五', '活動組', '美術組', '公會戰主力', '退休成員'].map((label, i) => ({ id: String(333333333333333333n + BigInt(i)), label }))];
 const remember = (rs: { id: string; label: string }[]) => rs.forEach((r) => { const h = savedRoles.find((x) => x.id === r.id); if (h) h.label = r.label; else savedRoles.push({ ...r }); });
 
 const event = () => ({
+  ...(testMode ? { testMode: true } : {}),
   id: 'ev1',
   name: '2026 冬季公會一番賞',
   description: '感謝大家這一季的努力！每人一抽，抽完為止。',
@@ -140,6 +143,8 @@ export async function mockApi(action: string, p: any): Promise<any> {
     case 'events.list':
     {
       const all = Array.from({ length: 15 }, (_, i) => ({ ...event(), id: i ? 'ev' + (i + 1) : 'ev1', name: i ? `測試活動 ${15 - i}` : event().name, no: 15 - i, canEnter: true, hasRole: true, isAdmin: true, admins, myDraw: i || !myDraws.length ? null : { tier: bestMine().tier, prizeName: bestMine().prizeName }, myDrawCount: i ? 0 : myDraws.length, drawsLeft: i ? 1 : myLeft() }));
+      // 測試模式只有第 1 個（ev1）
+      all.slice(1).forEach((x: any) => delete x.testMode);
       // 第 2 個：還沒開始、一般人進不去（點卡片看海報）
       Object.assign(all[1], { status: 'upcoming', canEnter: false, canView: false, isAdmin: false, coverUrl: 'https://picsum.photos/seed/upcoming/600/850' });
       const pg = Number(p.page) || 0;
@@ -181,6 +186,11 @@ export async function mockApi(action: string, p: any): Promise<any> {
       d.message = String(p.message || '').slice(0, 120);
       return { message: d.message };
     }
+    case 'event.setTestMode':
+      // 假資料：開關、清掉自己抽的（正式伺服器只在沒人抽過時能開，這裡不檢查）
+      testMode = !!p.on;
+      if (!p.on && p.clear !== false) myDraws = [];
+      return adminData();
     case 'event.adminData':
       return adminData();
     case 'event.setTheme':

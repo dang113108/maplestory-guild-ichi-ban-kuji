@@ -7,7 +7,7 @@ import { secretPrint, signUploadTicket } from './crypto.ts';
 import { DISCORD_API } from './discord.ts';
 import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
 import {
-  type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, drawQuota, drawsPerUser, eventStatusFor, extraDraws, listEventAdmins, listUsers,
+  type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, drawQuota, drawsPerUser, eventStatus, extraDraws, listEventAdmins, listUsers,
   parseRoles, parseTheme, prizeSummary, publicEvent, requireEvent, requirePerm, serializeDraw, userName, userNames, validateEventFields,
 } from './models.ts';
 import {
@@ -30,8 +30,8 @@ export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: un
   const draws = (dr.results as DrawRow[]).map((d) => serializeDraw(d, names));
   const data: Record<string, unknown> = {
     version: ev.version,
-    // 管理頁：測試模式時是「開放中（測試）」；testMode 給開關用
-    event: { ...publicEvent(ev, eventStatusFor(ev, ctx.now, true)), allowedRoles: parseRoles(ev.allowed_roles), showToAll: !!ev.show_to_all, closed: !!ev.closed, testMode: !!ev.test_mode },
+    // 管理頁：狀態照原本的設定與時間（「活動開關」要看的是結束測試後會怎樣）；testMode 另外給
+    event: { ...publicEvent(ev, eventStatus(ev, ctx.now)), allowedRoles: parseRoles(ev.allowed_roles), showToAll: !!ev.show_to_all, closed: !!ev.closed, testMode: !!ev.test_mode },
     // readOnly：擁有者唯讀檢視（什麼都看得到、什麼都不能改）；tempUntil：擁有者開了臨時管理員，到期時間
     perms: { prize: perms.prize, access: perms.access, readOnly: !perms.any, owner: perms.owner, tempUntil: perms.tempUntil ? iso(perms.tempUntil) : null },
     prizes: await prizeSummary(ctx, ev.id, true), // 管理頁：保密的款式也給

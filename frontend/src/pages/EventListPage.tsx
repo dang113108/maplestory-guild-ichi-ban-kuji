@@ -192,6 +192,7 @@ function EventPoster({ ev, i }: { ev: EventSummary; i: number }) {
         <span className="pcard__stamp">
           <StatusStamp status={ev.status} />
         </span>
+        {ev.testMode && <span className="pcard__test">測試模式</span>}
         {ev.myDraw && (
           <span className="pcard__mine">
             {/* 多張時：張數＋抽到過的最大獎 */}

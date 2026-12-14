@@ -21,7 +21,7 @@ test('測試模式', async (t) => {
     ok(await w.as(P_HOST, OWNER, 'event.setRoles', { eventId: ev, roles: [{ id: ROLE_A, label: 'A' }] }));
     const on = ok(await w.as(P_HOST, BOB, 'event.setTestMode', { eventId: ev, on: true }));
     assert.equal(on.event.testMode, true);
-    assert.equal(on.event.status, 'open');
+    assert.equal(on.event.status, 'upcoming', '管理頁顯示原本的狀態');
 
     // 管理員：開放中、能抽（沒有 ROLE_A 也可以）
     const g = ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev }));

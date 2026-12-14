@@ -1465,3 +1465,16 @@ a.pcard:hover .pcard__cta {
 .poster-grid.is-entered .pcard {
   animation: none;
 }
+
+/* 活動卡：測試模式中（只有管理員看得到） */
+.pcard__test {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border: 2px dashed #b07a00;
+  border-radius: 4px;
+  background: #fff3c4;
+  color: #5a3d00;
+  font: 800 12px/1.4 var(--sans);
+}

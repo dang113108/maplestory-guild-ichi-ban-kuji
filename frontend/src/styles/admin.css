@@ -1541,3 +1541,11 @@
   margin-top: 3px;
   flex: none;
 }
+
+/* 測試模式中：黃色虛線，跟「手動關閉中」的紅色分開 */
+.closed-alert.test-alert {
+  border: 2px dashed #b07a00;
+  border-left-width: 8px;
+  background: repeating-linear-gradient(-45deg, rgba(240, 180, 0, 0.16) 0 10px, rgba(240, 180, 0, 0.05) 10px 20px), #fffbea;
+  color: #5a3d00;
+}
