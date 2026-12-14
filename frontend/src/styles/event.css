@@ -2172,6 +2172,33 @@
   object-fit: contain;
   filter: drop-shadow(0 0 calc(var(--px) * 1.5) #fff) drop-shadow(0 calc(var(--px) * 2) calc(var(--px) * 3) rgba(0, 0, 0, 0.5));
 }
+/* 一抽多個款式：後面幾張往左上錯開、微轉，像一疊照片 */
+.bcast__stack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.bcast__stack img {
+  position: absolute;
+  inset: 0;
+  translate: calc(var(--px) * -9 * var(--k)) calc(var(--px) * -6 * var(--k));
+  rotate: calc(-7deg * var(--k));
+  scale: calc(1 - 0.08 * var(--k));
+}
+/* 總數：放左下（右下是賞別印章） */
+.bcast__count {
+  position: absolute;
+  z-index: 1;
+  left: calc(var(--px) * -4);
+  bottom: calc(var(--px) * -2);
+  padding: 0 calc(var(--px) * 5);
+  border: calc(var(--px) * 1.5) solid #fff;
+  border-radius: calc(var(--px) * 10);
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 calc(var(--px) * 13) / calc(var(--px) * 19) var(--sans, sans-serif);
+  rotate: 4deg;
+}
 /* 賞別印章：押在獎品圖右下角，獎品色、白邊、半透明 */
 .bcast__stamp {
   position: absolute;

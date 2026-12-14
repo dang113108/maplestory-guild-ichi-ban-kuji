@@ -42,8 +42,8 @@ if (location.search.includes('rich')) {
   draws.forEach((d, i) => {
     const p = prizes[i % prizes.length];
     Object.assign(d, { prizeId: p.id, tier: p.tier, prizeName: p.name }, msgs[i % msgs.length] ? { message: msgs[i % msgs.length] } : {});
-    // C 賞一抽可以挑 3 個款式：中獎牆、特效廣播要顯示抽到的那幾款
-    if (p.id === 'p3') {
+    // C 賞一抽可以挑 3 個款式：中獎牆、特效廣播要顯示抽到的那幾款；i=8 那張留了言但還沒挑款式
+    if (p.id === 'p3' && i !== 8) {
       const vv = (p as any).variants.slice(i % 3, (i % 3) + 3);
       Object.assign(d, { imageUrl: vv[0].imageUrl, imageUrls: vv.map((v: any) => v.imageUrl), variantNames: vv.map((v: any) => v.name) });
     }
