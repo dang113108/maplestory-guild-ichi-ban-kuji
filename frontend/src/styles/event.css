@@ -3346,9 +3346,14 @@
 }
 button.blog__item {
   cursor: pointer;
+  /* 手機上點得到：點擊範圍上下多一點，不影響排版 */
+  padding: 4px 0;
+  margin: -4px 0;
 }
-button.blog__item:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  button.blog__item:hover {
+    text-decoration: underline;
+  }
 }
 .blog__count {
   font-size: 0.92em;
@@ -3372,7 +3377,6 @@ button.blog__item:hover {
 .blog-peek {
   position: fixed;
   z-index: 56;
-  translate: 0 -100%;
   max-width: min(360px, calc(100vw - 16px));
   padding: 6px;
   border: 1px solid #9fb3d6;
@@ -3380,9 +3384,6 @@ button.blog__item:hover {
   background: rgba(18, 22, 34, 0.94);
   color: #fff;
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.4);
-}
-.blog-peek.is-below {
-  translate: 0 0;
 }
 .blog-peek__title {
   margin-bottom: 4px;

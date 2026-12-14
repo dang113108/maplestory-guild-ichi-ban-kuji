@@ -69,7 +69,8 @@ export function mockLive(onMsg: (m: any) => void): () => void {
   const lines = ['我也來湊熱鬧', '終於輪到我了！', '這次一定要中大獎', '哇哇哇 抽到了耶～～ 感謝會長、感謝副會長、感謝所有出錢出力的大家，這個公會真的太棒了，明年還要繼續辦！', '+1', '求 A 賞保佑'];
   let k = 0;
   const t = window.setInterval(() => {
-    const p: any = prizes[(k * 2 + 1) % prizes.length];
+    const pool = prizes.filter((x: any) => !x.hidden); // 保密的賞名字不能公開
+    const p: any = pool[(k * 2 + 1) % pool.length];
     const d: any = { id: 'live' + k, eventId: 'ev1', time: iso(Date.now()), name: names[k % names.length], prizeId: p.id, tier: p.tier, prizeName: p.name, message: lines[k % lines.length], guild: ['tavern', 'penguin', 'cat'][k % 3] };
     if (p.variants?.length && !p.hidden) {
       const vv = p.variants.slice(k % 2, (k % 2) + (p.perDraw || 1));

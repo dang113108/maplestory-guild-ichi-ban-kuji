@@ -50,7 +50,7 @@ const MAX = 200;
 
 type Item = { d: Draw; no: number; key: string };
 /** 點賞別或道具跳出的小圖卡 */
-type Peek = { title: string; pics: { url: string; name: string }[]; x: number; y: number; below: boolean };
+type Peek = { title: string; pics: { url: string; name: string }[]; x: number; top: number; bottom: number };
 
 /** 這張籤要顯示的道具：名稱、一抽幾個、點下去看的圖（款式名字跟著圖） */
 function itemOf(d: Draw, p: Prize | null) {
@@ -87,17 +87,32 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
   const list = useRef<HTMLOListElement>(null);
   const atBottom = useRef(true);
   const [below, setBelow] = useState(false);
-  const lastSig = useRef(sig);
+  // 只有最後一則換了才算「下面有新的」：晚留言插在中間、刪留言、超過上限擠掉最舊的都不算
+  const lastKey = items.length ? items[items.length - 1].key : '';
+  const prevLast = useRef(lastKey);
+  /** 程式自己捲的（跟著新廣播捲到底）：不要當成使用者在捲而關掉圖卡 */
+  const autoScroll = useRef(false);
   useLayoutEffect(() => {
     const el = list.current;
-    const changed = lastSig.current !== sig;
-    lastSig.current = sig;
+    const newer = prevLast.current !== lastKey;
+    prevLast.current = lastKey;
     if (!el) return;
-    if (atBottom.current) el.scrollTop = el.scrollHeight;
-    else if (changed) setBelow(true);
-  }, [open, sig]);
+    if (atBottom.current) {
+      if (el.scrollTop !== el.scrollHeight - el.clientHeight) autoScroll.current = true;
+      el.scrollTop = el.scrollHeight;
+    } else if (newer) setBelow(true);
+  }, [open, sig, lastKey]);
 
   const [peek, setPeek] = useState<Peek | null>(null);
+  // 量圖卡實際高度再決定放上面還是下面，兩邊都放不下就貼著畫面底
+  const peekEl = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = peekEl.current;
+    if (!el || !peek) return;
+    const h = el.offsetHeight;
+    const vh = window.innerHeight;
+    el.style.top = `${peek.top - 6 - h >= 8 ? peek.top - 6 - h : peek.bottom + 6 + h <= vh - 8 ? peek.bottom + 6 : Math.max(8, vh - 8 - h)}px`;
+  }, [peek]);
   useEffect(() => {
     if (!peek) return;
     const close = () => setPeek(null);
@@ -116,11 +131,9 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
   }, [open]);
   const show = (e: ReactMouseEvent<HTMLElement>, title: string, pics: Peek['pics']) => {
     const r = e.currentTarget.getBoundingClientRect();
-    // 上面放得下就放上面（視窗在畫面下方），不然放下面
-    const up = r.top > 220;
     // 估圖卡寬度，靠右的時候往左挪，不要被畫面右緣切掉或擠成兩排
     const w = Math.min(pics.length > 1 ? pics.length * 102 + 6 : 174, window.innerWidth - 16);
-    setPeek({ title, pics, x: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), y: up ? r.top - 6 : r.bottom + 6, below: !up });
+    setPeek({ title, pics, x: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), top: r.top, bottom: r.bottom });
   };
 
   if (!items.length) return null;
@@ -140,7 +153,7 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
           setOpen(true);
         }}
         aria-expanded="false"
-        aria-label={`${label}${fresh ? `，${fresh} 則新廣播` : ''}`}
+        aria-label={`展開${label}${fresh ? `，${fresh} 則新廣播` : ''}，最新：${last.d.name}：${normalizeMsg(last.d.message || '')}`}
       >
         <span className="blog__tab">{label}</span>
         {/* 最新一則：用它自己的喇叭顏色，有新的進來時閃一下 */}
@@ -163,7 +176,8 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
           const el = e.currentTarget;
           atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
           if (atBottom.current) setBelow(false);
-          setPeek(null);
+          if (autoScroll.current) autoScroll.current = false;
+          else setPeek(null);
         }}
       >
         {items.map(({ d, no, key }) => {
@@ -181,14 +195,14 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
               {h.icon && <span className="blog__icon" aria-hidden="true">{h.icon}</span>}
               {/* 賞別：看這個賞的封面；道具：看抽到的那幾款 */}
               {cover ? (
-                <button type="button" className="blog__item" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => show(e, `${d.tier}　${p?.name || d.prizeName}`, [{ url: cover, name: '' }])}>
+                <button type="button" className="blog__item" aria-haspopup="dialog" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => show(e, `${d.tier}　${p?.name || d.prizeName}`, [{ url: cover, name: '' }])}>
                   [{d.tier}]
                 </button>
               ) : (
                 <span className="blog__item">[{d.tier}]</span>
               )}{' '}
               {it.pics.length ? (
-                <button type="button" className="blog__item" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => show(e, `${it.name}${it.count > 1 ? ` ×${it.count}` : ''}`, it.pics)}>
+                <button type="button" className="blog__item" aria-haspopup="dialog" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => show(e, `${it.name}${it.count > 1 ? ` ×${it.count}` : ''}`, it.pics)}>
                   [{it.name}
                   {it.count > 1 && <span className="blog__count"> ×{it.count}</span>}]
                 </button>
@@ -227,8 +241,9 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
       </div>
       {peek && (
         <div
-          className={`blog-peek ${peek.below ? 'is-below' : ''} ${peek.pics.length > 1 ? 'is-many' : ''}`}
-          style={{ left: peek.x, top: peek.y }}
+          ref={peekEl}
+          className={`blog-peek ${peek.pics.length > 1 ? 'is-many' : ''}`}
+          style={{ left: peek.x }}
           onPointerDown={(e) => e.stopPropagation()}
           role="dialog"
           aria-label={peek.title}
