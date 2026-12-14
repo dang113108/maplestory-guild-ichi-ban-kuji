@@ -24,12 +24,12 @@ export const HORNS: HornStyle[] = [
   { key: 'normal', label: '一般喇叭', bg: '#5b9df2', fg: '#10151f', item: '#3a1d7a' },
   { key: 'red', label: '紅喇叭', bg: '#a8ccf5', fg: '#1d3a6e', item: '#7a1d5a' },
   { key: 'world', label: '世界喇叭', bg: '#a3cd5e', fg: '#121a08', item: '#5a1d8a' },
-  { key: 'item', label: '道具喇叭', bg: '#f6cd57', fg: '#231a05', item: '#8a3fd1' },
+  { key: 'item', label: '道具喇叭', bg: '#f6cd57', fg: '#231a05', item: '#5b1fa0' },
   { key: 'power', label: '高效能喇叭', bg: '#c99dbb', fg: '#4a1636', item: '#2d1a7a' },
-  { key: 'heart', label: '愛心喇叭', bg: '#f1eef0', fg: '#e062c2', item: '#9b3fd1', icon: '❤' },
-  { key: 'skull', label: '骷髏喇叭', bg: '#e45450', fg: '#130707', item: '#2b0a52', icon: '💀' },
+  { key: 'heart', label: '愛心喇叭', bg: '#f1eef0', fg: '#b4258f', item: '#6a1fa8', icon: '❤' },
+  { key: 'skull', label: '骷髏喇叭', bg: '#e45450', fg: '#130707', item: '#1a0538', icon: '💀' },
   { key: 'cake', label: '蛋糕喇叭', bg: '#ec6f97', fg: '#2a0d18', item: '#3d0f6e', icon: '🎂' },
-  { key: 'pie', label: '派餅喇叭', bg: '#fbf684', fg: '#2a2408', item: '#8a3fd1', icon: '🥧' },
+  { key: 'pie', label: '派餅喇叭', bg: '#fbf684', fg: '#2a2408', item: '#5b1fa0', icon: '🥧' },
   { key: 'hot', label: '炎熱喇叭', bg: '#2e2a2d', fg: '#f28bd9', item: '#ffd36b' },
 ];
 
@@ -58,14 +58,15 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
     return out.reverse(); // 聊天視窗：舊的在上、新的在下
   }, [draws]);
 
-  // 收起時有新廣播：按鈕上顯示幾則沒看
-  const latest = items.length ? items[items.length - 1].key : '';
-  const [seen, setSeen] = useState(latest);
+  // 收起時有新廣播：按鈕上顯示幾則沒看。
+  // 記「看過哪幾則」而不是「看到哪一則」：留言是開籤後才寫的，早抽的人晚留言會插在中間；
+  // 管理員刪掉留言時那則也會消失，用位置算都會不準
+  const sig = items.map((x) => x.key).join('\n');
+  const [seen, setSeen] = useState(() => new Set(items.map((x) => x.key)));
   useEffect(() => {
-    if (open) setSeen(latest);
-  }, [open, latest]);
-  const seenAt = items.findIndex((x) => x.key === seen);
-  const fresh = open || latest === seen ? 0 : seenAt < 0 ? items.length : items.length - 1 - seenAt;
+    if (open) setSeen(new Set(sig.split('\n')));
+  }, [open, sig]);
+  const fresh = open ? 0 : items.reduce((n, x) => n + (seen.has(x.key) ? 0 : 1), 0);
 
   // 展開、或有新的一則：捲到最下面（使用者往上翻舊的時候不打擾）
   const list = useRef<HTMLOListElement>(null);
@@ -73,7 +74,7 @@ export function BcastLog({ draws, prizes }: { draws: Draw[]; prizes: Prize[] }) 
   useLayoutEffect(() => {
     const el = list.current;
     if (el && atBottom.current) el.scrollTop = el.scrollHeight;
-  }, [open, latest]);
+  }, [open, sig]);
 
   if (!items.length) return null;
 

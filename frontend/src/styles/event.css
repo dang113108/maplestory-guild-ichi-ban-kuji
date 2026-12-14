@@ -3285,7 +3285,6 @@
   padding: 1px 6px;
   font: 600 13px/1.5 var(--sans);
   overflow-wrap: anywhere;
-  opacity: 0.94;
 }
 .blog__guild {
   display: inline-block; /* 全站 img 預設是 block，會自己佔一行 */
@@ -3368,6 +3367,9 @@
     width: auto;
     border-width: 2px 0 0;
     border-radius: 0;
+    /* iPhone 底部手勢列 */
+    padding-bottom: env(safe-area-inset-bottom);
+    background-color: rgba(24, 26, 36, 0.7);
   }
   .blog__list {
     height: 45vh;
@@ -3375,6 +3377,6 @@
   }
   .blog-toggle {
     left: 8px;
-    bottom: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
   }
 }
