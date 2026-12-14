@@ -10,6 +10,8 @@ export interface EventRow {
   id: string; space_id: string; seq: number; name: string; description: string; cover_url: string;
   start_at: number; end_at: number; closed: number; allowed_roles: string; show_to_all: number;
   draws_per_user: number; extra_draws: string; theme: string; created_by: string; created_at: number; version: number;
+  /** 測試模式（0009）：1 = 只有管理員能進、能抽 */
+  test_mode?: number;
 }
 
 export interface PrizeRow {
@@ -39,6 +41,16 @@ export function eventStatus(ev: EventRow, now: number): 'open' | 'closed' | 'upc
   if (now < ev.start_at) return 'upcoming';
   if (now >= ev.end_at) return 'ended';
   return 'open';
+}
+
+/**
+ * 依看的人決定狀態。測試模式：管理員（含擁有者）當作開放中（不管手動關閉、開始時間，只看結束時間），
+ * 其他人當作尚未開始（進不去、看不到測試抽的籤）。關掉測試模式後照原本的設定與時間。
+ */
+export function eventStatusFor(ev: EventRow, now: number, staff: boolean): 'open' | 'closed' | 'upcoming' | 'ended' {
+  if (!ev.test_mode) return eventStatus(ev, now);
+  if (!staff) return 'upcoming';
+  return now >= ev.end_at ? 'ended' : 'open';
 }
 
 export function statusMessage(status: string) {

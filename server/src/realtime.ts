@@ -10,7 +10,7 @@ import { REVEAL_DUE_HEADER } from './room.ts';
 // 抽獎：剩餘張數即時推；中獎牆那筆等本人開籤（draw.reveal）再推
 const PUSH_ACTIONS = new Set(['event.draw', 'draw.reveal', 'draw.message', 'draw.chooseVariant', 'draw.clearMessage', 'prize.save', 'prize.delete', 'prize.reorder']);
 /** 可能影響每個人自己的狀態（抽數、能不能抽、活動時間、外觀）：叫前端重新讀一次 */
-const REFETCH_ACTIONS = new Set(['event.update', 'event.setClosed', 'event.openNow', 'event.setRoles', 'event.setDrawsPerUser', 'draws.grant', 'draw.delete', 'draws.reset', 'event.setTheme', 'eventAdmin.save']);
+const REFETCH_ACTIONS = new Set(['event.update', 'event.setClosed', 'event.openNow', 'event.setTestMode', 'event.setRoles', 'event.setDrawsPerUser', 'draws.grant', 'draw.delete', 'draws.reset', 'event.setTheme', 'eventAdmin.save']);
 
 /** WebSocket 一則訊息的上限是 1 MiB：太大就只叫前端重新讀 */
 const MAX_PUSH = 900_000;
@@ -76,7 +76,8 @@ export function pushEvent(ctx: Ctx, id: string, refetch: boolean) {
     const [ev, due] = await Promise.all([requireEvent(ctx, id), nextRevealDue(ctx, id)]);
     // 附上計算的時間：兩個推送先後顛倒時，房間不會被比較舊的蓋掉
     const headers = { [REVEAL_DUE_HEADER]: `${due}@${at}` };
-    if (refetch) return void (await stub.fetch('https://room/notify', { method: 'POST', headers, body: JSON.stringify({ v: ev.version, refetch: true }) }));
+    // 測試模式：不把資料（測試抽的籤）直接推出去，叫大家自己重讀；重讀會檢查權限，一般人讀不到
+    if (refetch || ev.test_mode) return void (await stub.fetch('https://room/notify', { method: 'POST', headers, body: JSON.stringify({ v: ev.version, refetch: true }) }));
     const pub = await eventPublicData(ctx, ev);
     let msg = JSON.stringify({ v: pub.version, refetch, pub: { prizes: pub.prizes, publicDraws: pub.publicDraws, publicLog: pub.publicLog, admins: pub.admins } });
     if (msg.length > MAX_PUSH) msg = JSON.stringify({ v: pub.version, refetch: true });

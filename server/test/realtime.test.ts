@@ -27,6 +27,24 @@ function fakeRooms(gap = 0) {
 const tick = () => new Promise((r) => setTimeout(r, 30));
 
 test('即時更新', async (t) => {
+  await t.test('測試模式：不直接推資料（測試抽的籤），只叫大家重讀；一般人重讀會被擋', async () => {
+    const w = await standardWorld();
+    const ev = await openEvent(w, P_HOST);
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+    const rooms = fakeRooms();
+    w.env.ROOMS = rooms;
+    const d = ok(await w.as(P_HOST, OWNER, 'event.draw', { eventId: ev, reqId: rid() }));
+    ok(await w.as(P_HOST, OWNER, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
+    await tick();
+    assert.ok(rooms.calls.length >= 1);
+    for (const c of rooms.calls) {
+      const m = JSON.parse(c.body);
+      assert.equal(m.refetch, true);
+      assert.equal(m.pub, undefined);
+    }
+    fails(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev }), 'EVENT_CLOSED');
+  });
+
   await t.test('draw pushes the pool right away; the wall entry comes when the drawer opens it', async () => {
     const w = await standardWorld();
     const ev = await openEvent(w, P_HOST);

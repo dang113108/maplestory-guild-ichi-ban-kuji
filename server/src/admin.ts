@@ -7,7 +7,7 @@ import { secretPrint, signUploadTicket } from './crypto.ts';
 import { DISCORD_API } from './discord.ts';
 import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
 import {
-  type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, drawQuota, drawsPerUser, eventStatus, extraDraws, listEventAdmins, listUsers,
+  type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, drawQuota, drawsPerUser, eventStatusFor, extraDraws, listEventAdmins, listUsers,
   parseRoles, parseTheme, prizeSummary, publicEvent, requireEvent, requirePerm, serializeDraw, userName, userNames, validateEventFields,
 } from './models.ts';
 import {
@@ -30,7 +30,8 @@ export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: un
   const draws = (dr.results as DrawRow[]).map((d) => serializeDraw(d, names));
   const data: Record<string, unknown> = {
     version: ev.version,
-    event: { ...publicEvent(ev, eventStatus(ev, ctx.now)), allowedRoles: parseRoles(ev.allowed_roles), showToAll: !!ev.show_to_all, closed: !!ev.closed },
+    // 管理頁：測試模式時是「開放中（測試）」；testMode 給開關用
+    event: { ...publicEvent(ev, eventStatusFor(ev, ctx.now, true)), allowedRoles: parseRoles(ev.allowed_roles), showToAll: !!ev.show_to_all, closed: !!ev.closed, testMode: !!ev.test_mode },
     // readOnly：擁有者唯讀檢視（什麼都看得到、什麼都不能改）；tempUntil：擁有者開了臨時管理員，到期時間
     perms: { prize: perms.prize, access: perms.access, readOnly: !perms.any, owner: perms.owner, tempUntil: perms.tempUntil ? iso(perms.tempUntil) : null },
     prizes: await prizeSummary(ctx, ev.id, true), // 管理頁：保密的款式也給
@@ -199,6 +200,38 @@ export async function setEventClosed(ctx: Ctx, user: SessionUser, eventId: unkno
     logStmt(ctx, user, ev.id, closed ? 'event.close' : 'event.reopen', {}),
     bumpStmt(ctx, ev.id),
   ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/**
+ * 測試模式開關。開：只有還沒有人抽過才能開（開著時的每一張籤都是測試抽的）。
+ * 關：clear（預設）把測試抽的籤全部清掉並放回籤池；不 clear 就把它們留下來當正式的。
+ * 關掉之後照原本的手動關閉、開始／結束時間決定開不開放。開關都不進公開紀錄
+ */
+export async function setEventTestMode(ctx: Ctx, user: SessionUser, eventId: unknown, on: boolean, clear: boolean) {
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  if (on) {
+    if (ev.test_mode) throw err('BAD_REQUEST', '已經是測試模式了');
+    if (ev.end_at <= ctx.now) throw err('BAD_REQUEST', '活動時間已經結束，請先到「基本資料」延後結束時間');
+    const res = await ctx.db.batch([
+      // 寫入時再確認一次還沒有人抽（同時有人在抽）
+      ctx.db.prepare('UPDATE events SET test_mode = 1 WHERE id = ?1 AND space_id = ?2 AND test_mode = 0 AND NOT EXISTS (SELECT 1 FROM draws WHERE event_id = ?1)').bind(ev.id, ctx.space.id),
+      logStmtIf(ctx, user, ev.id, 'event.testStart', {}, 'changes() > 0', []),
+      bumpStmt(ctx, ev.id),
+    ]);
+    if (!res[0].meta.changes) throw err('BAD_REQUEST', '已經有人抽過了，不能開測試模式（測試抽的籤會跟正式的混在一起）');
+  } else {
+    if (!ev.test_mode) throw err('BAD_REQUEST', '目前不是測試模式');
+    if (clear) await wipeDraws(ctx, user, ev, true, 'testEnd');
+    else {
+      const n = (await ctx.db.prepare('SELECT COUNT(*) AS n FROM draws WHERE event_id = ?').bind(ev.id).first<{ n: number }>())?.n || 0;
+      await ctx.db.batch([
+        ctx.db.prepare('UPDATE events SET test_mode = 0 WHERE id = ? AND space_id = ? AND test_mode = 1').bind(ev.id, ctx.space.id),
+        logStmtIf(ctx, user, ev.id, 'event.testEnd', { cleared: 0, kept: n }, 'changes() > 0', []),
+        bumpStmt(ctx, ev.id),
+      ]);
+    }
+  }
   return getEventAdminData(ctx, user, ev.id);
 }
 
@@ -451,7 +484,8 @@ export async function deleteDraw(ctx: Ctx, user: SessionUser, eventId: unknown, 
     }
     stmts.push(
       ctx.db.prepare(`DELETE FROM draws WHERE id = ? AND event_id = ?${stmts.length ? ' AND changes() > 0' : ''}`).bind(row.id, ev.id),
-      logStmtIf(ctx, user, ev.id, 'draw.delete', { draw: serializeDraw(row), restocked, reason: why, times }, 'changes() > 0', []),
+      // 測試模式：刪的是測試抽的籤，不進公開紀錄，也不算之後正式的「重抽」次數
+      logStmtIf(ctx, user, ev.id, ev.test_mode ? 'test.draw.delete' : 'draw.delete', { draw: serializeDraw(row), restocked, reason: why, times }, 'changes() > 0', []),
       bumpStmt(ctx, ev.id),
     );
     const res = await ctx.db.batch(stmts);
@@ -501,6 +535,18 @@ export async function clearDrawMessage(ctx: Ctx, user: SessionUser, eventId: unk
 /** 清空活動所有抽獎紀錄；restock 時把抽出的獎品全部放回籤池。每一筆都寫進公開紀錄 */
 export async function resetDraws(ctx: Ctx, user: SessionUser, eventId: unknown, restock: boolean) {
   const { ev } = await requirePerm(ctx, user, eventId, 'prize');
+  // 測試模式：清的是測試抽的籤，不進公開紀錄
+  await wipeDraws(ctx, user, ev, restock, ev.test_mode ? 'test' : 'reset');
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/**
+ * 清空活動所有抽獎紀錄（restock：放回籤池）。
+ * mode：reset＝管理員「全部重來」（公開紀錄）；test＝測試模式裡清掉（不公開）；testEnd＝關掉測試模式並清掉（同一個交易把 test_mode 改回 0）
+ */
+async function wipeDraws(ctx: Ctx, user: SessionUser, ev: EventRow, restock: boolean, mode: 'reset' | 'test' | 'testEnd') {
+  const action = mode === 'reset' ? 'draws.reset' : mode === 'test' ? 'test.reset' : 'event.testEnd';
+  const itemAction = mode === 'reset' ? 'draws.reset.item' : 'test.reset.item';
   const isoSql = (col: string) => `strftime('%Y-%m-%dT%H:%M:%fZ', ${col} / 1000.0, 'unixepoch')`;
   for (let attempt = 0; attempt < 5; attempt++) {
     const [dr, pr] = await ctx.db.batch([
@@ -512,8 +558,11 @@ export async function resetDraws(ctx: Ctx, user: SessionUser, eventId: unknown, 
     const n = draws.length;
     const pendingN = draws.filter((d) => d.variant_id === VARIANT_PENDING).length;
     // 讀到之後有人抽／挑過就整批不做，重來（每一句都帶這個條件）
-    const guard = `(SELECT COUNT(*) FROM draws WHERE event_id = ?) = ? AND (SELECT COUNT(*) FROM draws WHERE event_id = ? AND variant_id = '?') = ?`;
-    const gp = [ev.id, n, ev.id, pendingN];
+    // 關掉測試模式：還要是測試模式中（同時有人按了關掉就不做）
+    const guard =
+      `(SELECT COUNT(*) FROM draws WHERE event_id = ?) = ? AND (SELECT COUNT(*) FROM draws WHERE event_id = ? AND variant_id = '?') = ?` +
+      (mode === 'testEnd' ? ` AND (SELECT test_mode FROM events WHERE id = ?) = 1` : '');
+    const gp = mode === 'testEnd' ? [ev.id, n, ev.id, pendingN, ev.id] : [ev.id, n, ev.id, pendingN];
     // 每個獎項要寫回的內容（全部清掉後沒有待挑的籤：有款式的剩餘張數 = 湊得出的張數）
     const writes: D1PreparedStatement[] = [];
     for (const p of prizes) {
@@ -548,25 +597,29 @@ export async function resetDraws(ctx: Ctx, user: SessionUser, eventId: unknown, 
       }
     }
     const res = await ctx.db.batch([
-      logStmtIf(ctx, user, ev.id, 'draws.reset', { count: n, restock }, guard, gp),
+      logStmtIf(ctx, user, ev.id, action, mode === 'testEnd' ? { cleared: n, restock } : { count: n, restock }, guard, gp),
       // 每筆被清掉的紀錄各寫一行（在刪除之前，同一個交易）
       ctx.db
         .prepare(
           `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public)
-           SELECT ?1, ?2, ?3, ?4, ?5, 'draws.reset.item', json_object('draw', json_object(
+           SELECT ?1, ?2, ?3, ?4, ?5, ?9, json_object('draw', json_object(
              'id', id, 'eventId', event_id, 'time', ${isoSql('time')}, 'discordId', discord_id, 'name', name,
-             'prizeId', prize_id, 'tier', tier, 'prizeName', prize_name, 'message', message, 'variantId', variant_id), 'restock', json(?6)), 1
+             'prizeId', prize_id, 'tier', tier, 'prizeName', prize_name, 'message', message, 'variantId', variant_id), 'restock', json(?6)), ?10
            FROM draws WHERE event_id = ?5 AND (SELECT COUNT(*) FROM draws WHERE event_id = ?5) = ?7
-             AND (SELECT COUNT(*) FROM draws WHERE event_id = ?5 AND variant_id = '?') = ?8 ORDER BY time, id`,
+             AND (SELECT COUNT(*) FROM draws WHERE event_id = ?5 AND variant_id = '?') = ?8
+             AND (?9 = 'draws.reset.item' OR (SELECT test_mode FROM events WHERE id = ?5) = 1) ORDER BY time, id`,
         )
-        .bind(ctx.space.id, ctx.now, user.id, user.name, ev.id, restock ? 'true' : 'false', n, pendingN),
+        .bind(ctx.space.id, ctx.now, user.id, user.name, ev.id, restock ? 'true' : 'false', n, pendingN, itemAction, mode === 'reset' ? 1 : 0),
       ...writes,
       ctx.db.prepare(`DELETE FROM draws WHERE event_id = ? AND ${guard}`).bind(ev.id, ...gp),
+      // 關掉測試模式：放在刪除之後（guard 還要看得到 test_mode = 1）
+      // 一定要真的清乾淨才關（讀到之後又有人抽，上面整批不做，這句也不做，重來）
+      ...(mode === 'testEnd' ? [ctx.db.prepare('UPDATE events SET test_mode = 0 WHERE id = ?1 AND space_id = ?2 AND test_mode = 1 AND NOT EXISTS (SELECT 1 FROM draws WHERE event_id = ?1)').bind(ev.id, ctx.space.id)] : []),
       bumpStmt(ctx, ev.id),
-      ctx.db.prepare('SELECT COUNT(*) AS n FROM draws WHERE event_id = ?').bind(ev.id),
+      ctx.db.prepare('SELECT COUNT(*) AS n, (SELECT test_mode FROM events WHERE id = ?1) AS t FROM draws WHERE event_id = ?1').bind(ev.id),
     ]);
-    const left = (res[res.length - 1].results[0] as { n: number }).n;
-    if (!left) return getEventAdminData(ctx, user, ev.id);
+    const row = res[res.length - 1].results[0] as { n: number; t: number };
+    if (!row.n && (mode !== 'testEnd' || !row.t)) return;
   }
   throw err('BUSY', '有人正在抽獎，請再試一次', 'conflict');
 }

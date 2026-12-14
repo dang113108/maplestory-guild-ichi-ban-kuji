@@ -3,7 +3,7 @@ import type { Ctx, SessionUser } from './context.ts';
 import { ACTIVE_ADMIN, type AdminPermRow, liveRoles, makePerms } from './auth.ts';
 import { bumpStmt, logStmtIf, mapPublicLog, publicLog, publicLogStmts } from './log.ts';
 import {
-  type DrawRow, type EventRow, type Organizer, type PrizeRow, adminsStmt, eventOrganizer, mapOrganizer, organizerStmt, attachChoices, canSeeEvent, drawQuota, eventStatus, guildAllowed, guildTagOf, hasEventRole, hasEventRoleLive,
+  type DrawRow, type EventRow, type Organizer, type PrizeRow, adminsStmt, eventOrganizer, mapOrganizer, organizerStmt, attachChoices, canSeeEvent, drawQuota, eventStatusFor, guildAllowed, guildTagOf, hasEventRole, hasEventRoleLive,
   listEventAdmins, mapAdmins, mapPrizes, parseRoles, prizeSummary, prizeSummaryStmt, publicEvent, serializeDraw, statusMessage, variantDrawsStmt,
 } from './models.ts';
 import { type Actor } from './log.ts';
@@ -37,17 +37,20 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, fil
   const adminRows = admRes.results as { event_id: string; can_prize: number; can_access: number }[];
   const adminOf = new Map(adminRows.map((r) => [r.event_id, !!(r.can_prize || r.can_access)]));
   const owner = user.id === ctx.space.ownerId;
+  // 測試模式：管理員（含擁有者）看到的是開放中，其他人是尚未開始
+  const statusOf = (ev: EventRow, isAdmin: boolean) => eventStatusFor(ev, ctx.now, isAdmin || owner);
 
   const all: { ev: EventRow; isAdmin: boolean; hasRole: boolean }[] = [];
   const counts = { all: 0, open: 0, upcoming: 0, closed: 0 };
   for (const ev of evs) {
     const hasRole = await hasEventRoleLive(ctx, user, ev);
-    if (!canSeeEvent(ctx, user, ev, hasRole)) continue;
+    // 測試模式的管理員：沒有活動限定的身分組也看得到
+    if (!canSeeEvent(ctx, user, ev, hasRole) && !(ev.test_mode && adminOf.get(ev.id))) continue;
     all.push({ ev, isAdmin: !!adminOf.get(ev.id), hasRole });
     counts.all++;
-    counts[filterOf(eventStatus(ev, ctx.now))]++;
+    counts[filterOf(statusOf(ev, !!adminOf.get(ev.id)))]++;
   }
-  const visible = only ? all.filter((x) => filterOf(eventStatus(x.ev, ctx.now)) === only) : all;
+  const visible = only ? all.filter((x) => filterOf(statusOf(x.ev, x.isAdmin)) === only) : all;
 
   const paged = page !== undefined && page !== null;
   const pageNo = paged ? Math.max(0, Math.floor(Number(page) || 0)) : 0;
@@ -70,7 +73,8 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, fil
   const items = [];
   for (const x of slice) {
     const ev = x.ev;
-    const status = eventStatus(ev, ctx.now);
+    const status = statusOf(ev, x.isAdmin);
+    const testMode = !!ev.test_mode && (x.isAdmin || owner);
     const my = mine.filter((d) => d.event_id === ev.id);
     // 還沒開的籤不顯示抽到什麼（別的分頁抽了還沒撕封條）
     const shown = shownOf(ev.id);
@@ -96,6 +100,7 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, fil
       startAt: iso(ev.start_at),
       endAt: iso(ev.end_at),
       status,
+      ...(testMode ? { testMode: true } : {}),
       // 擁有者：所有活動都能進（還沒開始的也能看、後台唯讀）
       canEnter: status !== 'upcoming' || x.isAdmin || owner,
       canView: x.isAdmin || owner,
@@ -245,17 +250,20 @@ async function loadForUser(ctx: Ctx, user: SessionUser, eventId: unknown) {
 /** 進入活動頁的權限檢查。這裡不主動問 Discord，除非手上的身分組不符合 */
 export async function enterEvent(ctx: Ctx, user: SessionUser, eventId: unknown) {
   const { ev, perms, mine, heldExpired } = await loadForUser(ctx, user, eventId);
-  const status = eventStatus(ev, ctx.now);
+  // 測試模式：管理員以外當作尚未開始（下面就擋掉），所以測試抽的籤、即時推送都只有管理員看得到
+  const status = eventStatusFor(ev, ctx.now, perms.view);
   const hasRole = await hasEventRoleLive(ctx, user, ev);
-  if (!canSeeEvent(ctx, user, ev, hasRole)) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
+  if (!canSeeEvent(ctx, user, ev, hasRole) && !(ev.test_mode && perms.view)) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
   // 尚未開始：管理員以外不能進入。已結束／已關閉：可唯讀查看結果與公開紀錄
   if (!perms.view && status === 'upcoming') throw err('EVENT_CLOSED', statusMessage(status));
-  return { ev, perms, status, hasRole, mine, heldExpired };
+  // 測試模式的管理員：不檢查身分組（舉辦者、管理員可能沒有活動限定的身分組）
+  const testStaff = !!ev.test_mode && perms.view;
+  return { ev, perms, status, hasRole: hasRole || testStaff, testStaff, mine, heldExpired };
 }
 
 export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, knownVersion?: unknown) {
   const entered = await enterEvent(ctx, user, eventId);
-  const { perms, status, hasRole } = entered;
+  const { perms, status, hasRole, testStaff } = entered;
   let { ev, mine } = entered;
   // 有人抽了沒開籤、超過時間：現在公開，並推給開著活動頁的人。
   // 版本號重讀（同時有別人公開或抽獎時，手上的版本號可能已經舊了）
@@ -282,7 +290,7 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
   return {
     version: pub.version,
     pollMs,
-    event: publicEvent(ev, status),
+    event: { ...publicEvent(ev, status), ...(testStaff ? { testMode: true } : {}) },
     prizes: pub.prizes,
     admins: pub.admins,
     organizer: pub.organizer ?? null,
@@ -366,7 +374,7 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   const sp = ctx.space.id;
 
   // 檢查用的資料一趟讀完：活動、同一個 reqId 是否已抽、已抽幾次、被刪過幾次（重抽紀錄用）、超過時間還沒挑款式的籤
-  const [evRes, replayRes, usedRes, delRes, expiredRes, heldRes] = await db.batch([
+  const [evRes, replayRes, usedRes, delRes, expiredRes, heldRes, admRes] = await db.batch([
     db.prepare('SELECT * FROM events WHERE id = ? AND space_id = ?').bind(id, sp),
     db.prepare(DRAW_BY_REQ).bind(id, user.id, reqId),
     db.prepare(COUNT_MINE).bind(id, user.id),
@@ -374,24 +382,28 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
     db.prepare("SELECT * FROM draws WHERE event_id = ? AND variant_id = '?' AND time < ? LIMIT 5").bind(id, ctx.now - CHOOSE_WINDOW_MIN * 60000),
     // 還沒公開、該公開了的籤：自己之前抽的（要再抽了，一定看過了）或超過時間的
     db.prepare('SELECT 1 FROM draws WHERE event_id = ? AND revealed_at IS NULL AND (discord_id = ? OR time < ?) LIMIT 1').bind(id, user.id, ctx.now - REVEAL_HOLD_MS),
+    // 測試模式要知道是不是管理員
+    db.prepare(`SELECT can_prize, can_access, temp_until FROM event_admins WHERE event_id = ?1 AND discord_id = ?2 AND ${ACTIVE_ADMIN(3)}`).bind(id, user.id, ctx.now),
   ]);
   const ev = evRes.results[0] as EventRow | undefined;
   if (!ev) throw err('NOT_FOUND', '找不到這個活動');
   const replay = replayRes.results[0] as DrawRow | undefined;
   if (replay) return replayResult(ctx, replay, ev, true);
 
-  const status = eventStatus(ev, ctx.now);
+  const staff = makePerms(ctx, user, admRes.results[0] as AdminPermRow).view;
+  const testing = !!ev.test_mode && staff;
+  const status = eventStatusFor(ev, ctx.now, staff);
   if (status !== 'open') throw err('EVENT_CLOSED', statusMessage(status));
-  // 抽獎：嚴格向 Discord 確認（不用畫面顯示用的背景更新）
-  if (!(await hasEventRoleLive(ctx, user, ev, 'draw'))) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
+  // 抽獎：嚴格向 Discord 確認（不用畫面顯示用的背景更新）。測試模式的管理員不檢查身分組
+  if (!testing && !(await hasEventRoleLive(ctx, user, ev, 'draw'))) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
   const used = (usedRes.results[0] as { n: number }).n;
   if (used >= drawQuota(ev, user.id)) throw noDrawsLeft(ev, user.id);
   // 抽太快（同一個 reqId 重送在上面就回放了，不算次數）
   await rateLimit(ctx, 'draw', user.id);
 
   // 身分組：10 分鐘內確認過就直接用；Discord 限流時最多沿用 20 分鐘
-  const roles = await liveRoles(ctx, user, 'draw');
-  if (!hasEventRole(roles, ev)) throw err('FORBIDDEN', '你目前沒有參加這個活動所需的身分組');
+  const roles = testing ? user.roles : await liveRoles(ctx, user, 'draw');
+  if (!testing && !hasEventRole(roles, ev)) throw err('FORBIDDEN', '你目前沒有參加這個活動所需的身分組');
   const deletes = (delRes.results[0] as { n: number }).n;
   // 抽到的人離開後沒回來挑的籤：隨機給（湊不齊就留著給管理員處理）
   for (const d of expiredRes.results as DrawRow[]) {
@@ -415,11 +427,13 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
        )
        AND event_id = ?1 AND remaining > 0
        AND EXISTS (
-         SELECT 1 FROM events e WHERE e.id = ?1 AND e.space_id = ?5 AND e.closed = 0 AND e.start_at <= ?6 AND ?6 < e.end_at
+         SELECT 1 FROM events e WHERE e.id = ?1 AND e.space_id = ?5 AND ?6 < e.end_at
+           -- 正式：沒手動關閉、已到開始時間；測試模式：只有管理員（?8 = 1）
+           AND (CASE WHEN e.test_mode = 1 THEN ?8 = 1 ELSE e.closed = 0 AND e.start_at <= ?6 END)
            AND (SELECT COUNT(*) FROM draws d WHERE d.event_id = ?1 AND d.discord_id = ?2) < ${QUOTA_SQL}
        )
        AND NOT EXISTS (SELECT 1 FROM draws WHERE event_id = ?1 AND discord_id = ?2 AND req_id = ?7)`,
-    ).bind(ev.id, user.id, drawId, r, sp, ctx.now, reqId),
+    ).bind(ev.id, user.id, drawId, r, sp, ctx.now, reqId, staff ? 1 : 0),
     // 2. 依第 1 句的標記寫入抽獎紀錄；第 1 句沒扣到就什麼都不寫
     db.prepare(
       `INSERT INTO draws (id, space_id, event_id, time, discord_id, name, prize_id, tier, prize_name, req_id, variant_id, guild_tag, revealed_at, redo_times)
@@ -476,7 +490,7 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   }
 
   // 沒抽到：判斷原因（用同一個 now、同一個快照）
-  const st = eventStatus(fresh, ctx.now);
+  const st = eventStatusFor(fresh, ctx.now, staff);
   if (st !== 'open') throw err('EVENT_CLOSED', statusMessage(st));
   if (usedNow >= drawQuota(fresh, user.id)) throw noDrawsLeft(fresh, user.id);
   if (mapPrizes(prizeRows).every((p) => p.remaining <= 0)) throw err('SOLD_OUT', '獎品已全部抽完');
