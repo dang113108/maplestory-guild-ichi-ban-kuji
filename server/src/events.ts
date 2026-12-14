@@ -595,7 +595,9 @@ export async function chooseVariant(ctx: Ctx, user: SessionUser, eventId: unknow
   const evId = String(eventId || '');
   const row = await ctx.db.prepare('SELECT * FROM draws WHERE id = ? AND event_id = ? AND space_id = ?').bind(String(drawId || ''), evId, ctx.space.id).first<DrawRow>();
   if (!row || row.discord_id !== user.id) throw err('NOT_FOUND', '找不到這張籤');
-  if (row.variant_id !== VARIANT_PENDING) throw err('BAD_REQUEST', '這張籤已經有款式了');
+  // 要隨機、但已經給過（例如重讀活動時補給了）：直接回目前的籤
+  const already = row.variant_id !== VARIANT_PENDING;
+  if (already && variantIds !== 'random') throw err('BAD_REQUEST', '這張籤已經有款式了');
   const expired = ctx.now - row.time > CHOOSE_WINDOW_MIN * 60000;
   const random = variantIds === 'random' || expired;
   let ids: string[] | null = null;
@@ -604,12 +606,14 @@ export async function chooseVariant(ctx: Ctx, user: SessionUser, eventId: unknow
     else if (typeof variantIds === 'string') ids = [variantIds];
     else throw err('BAD_REQUEST', '請挑款式');
   }
-  let updated: DrawRow;
-  try {
-    updated = await resolvePending(ctx, evId, row.id, ids, user);
-  } catch (e) {
-    if ((e as ApiError).code === 'ALREADY_SET') throw err('BAD_REQUEST', '這張籤已經有款式了');
-    throw e;
+  let updated: DrawRow = row;
+  if (!already) {
+    try {
+      updated = await resolvePending(ctx, evId, row.id, ids, user);
+    } catch (e) {
+      if ((e as ApiError).code === 'ALREADY_SET') throw err('BAD_REQUEST', '這張籤已經有款式了');
+      throw e;
+    }
   }
   // 挑款式一定是開過籤了
   if (row.revealed_at === null) await revealDraw(ctx, user, evId, row.id);
@@ -628,7 +632,7 @@ export const BCAST_MSG_LINES = 3;
 export function normalizeBroadcast(text: string) {
   return String(text)
     // 控制字元、零寬空白、雙向文字控制（避免偽裝）；保留 ZWJ（組合 emoji 要用）
-    .replace(/[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+    .replace(/[\u0000-\u0008\u000E-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((l) => l.replace(/[^\S\n]+/g, ' ').trim())

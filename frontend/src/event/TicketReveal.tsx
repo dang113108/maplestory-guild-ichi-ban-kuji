@@ -98,7 +98,7 @@ export function TicketReveal({
   const [askPick, setAskPick] = useState(false);
   const [randomBusy, setRandomBusy] = useState(false);
   const guard = (go: () => void) => () => {
-    if (got.variantPending && onChoose) setAskPick(true);
+    if (got.variantPending && got.choices?.length && onChoose) setAskPick(true);
     else if (onMessage && !msgSent) setLeaving(() => go);
     else go();
   };

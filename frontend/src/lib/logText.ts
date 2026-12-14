@@ -189,6 +189,8 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
       return `${d.count} 筆${d.restock ? '，獎品全部放回' : ''}`;
     case 'draws.reset.item':
       return drawText(d.draw) + (d.restock ? '（獎品放回）' : '');
+    case 'event.testKeep':
+      return `保留 ${d.kept} 張`;
     default:
       return '';
   }

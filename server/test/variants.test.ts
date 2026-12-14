@@ -295,6 +295,10 @@ test('隨機給的款式：隨機那步失敗、籤還待定時，不能自己�
   const rareId = (await admin(w, ev)).prizes[0].variants.find((x: { name: string }) => x.name === '隱藏版').id;
   const c = ok(await w.as(P_HOST, ALICE, 'draw.chooseVariant', { eventId: ev, drawId: r.draw.id, variantIds: [rareId] }));
   assert.deepEqual(c.draw.imageUrls, [IMG('common')], '指定的款式不算，照樣隨機');
+  // 已經給過了再按「隨機給我」（例如別的分頁重讀時補給了）：直接回目前的籤，不報錯
+  const again = ok(await w.as(P_HOST, ALICE, 'draw.chooseVariant', { eventId: ev, drawId: r.draw.id, variantIds: 'random' }));
+  assert.deepEqual(again.draw.imageUrls, c.draw.imageUrls);
+  fails(await w.as(P_HOST, ALICE, 'draw.chooseVariant', { eventId: ev, drawId: r.draw.id, variantIds: [rareId] }), 'BAD_REQUEST', /已經有款式/);
   // 路徑二：抽獎回應失敗，重讀活動
   ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev })); // 先登入（登入也會走 batch）
   failNext(2, 1);
