@@ -445,7 +445,8 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
          -- 本人開籤後才公開
          NULL,
          -- 重抽：這一抽用的是「被刪掉的紀錄退回來的次數」（已抽 + 被刪 ≥ 可抽次數）；公開時才寫「重抽結果」
-         CASE WHEN ?11 > 0 AND (SELECT COUNT(*) FROM draws x WHERE x.event_id = ?1 AND x.discord_id = ?2) + ?11 >= (SELECT ${QUOTA_SQL} FROM events e WHERE e.id = ?1) THEN ?11 ELSE 0 END
+         -- 測試模式抽的不算重抽（否則開籤時會寫公開的「重抽結果」，測試結束清掉籤也留在公開紀錄）
+         CASE WHEN ?11 > 0 AND (SELECT test_mode FROM events WHERE id = ?1) = 0 AND (SELECT COUNT(*) FROM draws x WHERE x.event_id = ?1 AND x.discord_id = ?2) + ?11 >= (SELECT ${QUOTA_SQL} FROM events e WHERE e.id = ?1) THEN ?11 ELSE 0 END
        FROM prizes WHERE event_id = ?1 AND last_draw_id = ?3`,
     ).bind(ev.id, user.id, drawId, null, sp, ctx.now, reqId, user.name, guildTagOf(ctx, roles), JSON.stringify(guildAllowed(ctx, roles)), deletes),
     // 3. 紀錄（只有真的抽到才寫）

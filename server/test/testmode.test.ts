@@ -111,6 +111,21 @@ test('測試模式', async (t) => {
     fails(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }), 'EVENT_CLOSED');
   });
 
+  await t.test('被刪過籤的管理員測試抽：不算重抽，開籤後不會寫公開的「重抽結果」', async () => {
+    const ev = await upcoming();
+    // 先讓它開放、BOB 正式抽一張再被刪掉（放回），籤池回到沒人抽過
+    ok(await w.as(P_HOST, OWNER, 'event.openNow', { eventId: ev }));
+    ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+    const id = (await w.q<{ id: string }>('SELECT id FROM draws WHERE event_id = ?', ev))[0].id;
+    ok(await w.as(P_HOST, OWNER, 'draw.delete', { eventId: ev, drawId: id, restock: true, reason: '重抽' }));
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+    const d = ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+    ok(await w.as(P_HOST, BOB, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: false }));
+    const redo = await w.q("SELECT 1 FROM audit_log WHERE event_id = ? AND action = 'draw.redo'", ev);
+    assert.equal(redo.length, 0);
+  });
+
   await t.test('測試模式裡刪籤、全部重來：不進公開紀錄，也不算正式的重抽', async () => {
     const ev = await upcoming();
     ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));

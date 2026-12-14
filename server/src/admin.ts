@@ -469,7 +469,8 @@ export async function deleteDraw(ctx: Ctx, user: SessionUser, eventId: unknown, 
     }
     const stmts: D1PreparedStatement[] = [];
     if (upd && prize) {
-      const exists = 'AND EXISTS (SELECT 1 FROM draws WHERE id = ?3)';
+      // 也要還是讀到時的模式（同時有人開關測試模式就不做，免得正式的籤被當測試籤刪、紀錄不公開）
+      const exists = `AND EXISTS (SELECT 1 FROM draws WHERE id = ?3) AND (SELECT test_mode FROM events WHERE id = ?1) = ${ev.test_mode ? 1 : 0}`;
       if (upd.variants) {
         // 有款式：剩餘張數依款式重算 = 湊得出的張數 − 待挑（這張還沒刪，所以待挑的籤要再減掉自己）
         const cap = variantCapacity(upd.variants, perDraw(prize), isDistinct(prize, upd.variants));
@@ -483,7 +484,9 @@ export async function deleteDraw(ctx: Ctx, user: SessionUser, eventId: unknown, 
       }
     }
     stmts.push(
-      ctx.db.prepare(`DELETE FROM draws WHERE id = ? AND event_id = ?${stmts.length ? ' AND changes() > 0' : ''}`).bind(row.id, ev.id),
+      ctx.db
+        .prepare(`DELETE FROM draws WHERE id = ? AND event_id = ?${stmts.length ? ' AND changes() > 0' : ''} AND (SELECT test_mode FROM events WHERE id = ?) = ?`)
+        .bind(row.id, ev.id, ev.id, ev.test_mode ? 1 : 0),
       // 測試模式：刪的是測試抽的籤，不進公開紀錄，也不算之後正式的「重抽」次數
       logStmtIf(ctx, user, ev.id, ev.test_mode ? 'test.draw.delete' : 'draw.delete', { draw: serializeDraw(row), restocked, reason: why, times }, 'changes() > 0', []),
       bumpStmt(ctx, ev.id),
@@ -559,10 +562,9 @@ async function wipeDraws(ctx: Ctx, user: SessionUser, ev: EventRow, restock: boo
     const pendingN = draws.filter((d) => d.variant_id === VARIANT_PENDING).length;
     // 讀到之後有人抽／挑過就整批不做，重來（每一句都帶這個條件）
     // 關掉測試模式：還要是測試模式中（同時有人按了關掉就不做）
-    const guard =
-      `(SELECT COUNT(*) FROM draws WHERE event_id = ?) = ? AND (SELECT COUNT(*) FROM draws WHERE event_id = ? AND variant_id = '?') = ?` +
-      (mode === 'testEnd' ? ` AND (SELECT test_mode FROM events WHERE id = ?) = 1` : '');
-    const gp = mode === 'testEnd' ? [ev.id, n, ev.id, pendingN, ev.id] : [ev.id, n, ev.id, pendingN];
+    // 也要還是同一個模式：清測試籤時有人關掉測試（籤變正式的）、全部重來時有人開了測試，都不做
+    const guard = `(SELECT COUNT(*) FROM draws WHERE event_id = ?) = ? AND (SELECT COUNT(*) FROM draws WHERE event_id = ? AND variant_id = '?') = ? AND (SELECT test_mode FROM events WHERE id = ?) = ?`;
+    const gp = [ev.id, n, ev.id, pendingN, ev.id, mode === 'reset' ? 0 : 1];
     // 每個獎項要寫回的內容（全部清掉後沒有待挑的籤：有款式的剩餘張數 = 湊得出的張數）
     const writes: D1PreparedStatement[] = [];
     for (const p of prizes) {
