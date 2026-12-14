@@ -34,7 +34,7 @@
 
 - Cloudflare 帳號，並把**你的網域**加進 Cloudflare（DNS 由 Cloudflare 管理）。自訂網址只能綁在這個帳號管理的網域上。
 - Node.js 24（至少 22.18；後端測試直接執行 .ts 檔）。
-- 一個 Discord 伺服器（你要有管理權限，才拿得到伺服器 ID 和身分組 ID）。
+- 一個 Discord 伺服器（不用管理權限：開「開發者模式」就能複製伺服器 ID 和身分組 ID，見下方第 2 步）。
 
 以下指令都在 Windows PowerShell 下測過；macOS／Linux 把 `npx.cmd`、`npm.cmd` 換成 `npx`、`npm` 即可。
 
@@ -55,7 +55,7 @@ npx wrangler login          # 開瀏覽器登入 Cloudflare
    - Redirects 加上 `https://<你的網址>/auth/callback`（例：`https://kuji.example.com/auth/callback`）。
 3. 不需要 Bot。登入時會要求 `identify` 和 `guilds.members.read` 權限，用來確認是不是伺服器成員、有哪些身分組。
 
-Discord 裡開「開發者模式」（使用者設定 → 進階），之後就能在伺服器、身分組、使用者上按右鍵「複製 ID」。
+Discord 裡開「開發者模式」（使用者設定 → 進階），之後就能在伺服器、身分組、使用者上按右鍵「複製 ID」。不用管理權限：身分組在任何成員的個人資料上就看得到（右鍵那個身分組）。
 
 ### 3. 建資料庫
 
