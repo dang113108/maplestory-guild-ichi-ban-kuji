@@ -3221,6 +3221,9 @@
 }
 /* ---------------- 廣播紀錄（左下角，像遊戲裡的聊天視窗） ---------------- */
 /* 收起時：遊戲聊天視窗縮到只剩底下那條，看得到最新一則 */
+body.has-blog {
+  padding-bottom: calc(52px + env(safe-area-inset-bottom));
+}
 .blog-mini {
   position: fixed;
   z-index: 55; /* 內容之上、右上角特效廣播之下 */
