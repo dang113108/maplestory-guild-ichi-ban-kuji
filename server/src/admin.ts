@@ -219,7 +219,7 @@ export async function setEventTestMode(ctx: Ctx, user: SessionUser, eventId: unk
       logStmtIf(ctx, user, ev.id, 'event.testStart', {}, 'changes() > 0', []),
       bumpStmt(ctx, ev.id),
     ]);
-    if (!res[0].meta.changes) throw err('BAD_REQUEST', '已經有人抽過了，不能開測試模式（測試抽的籤會跟正式的混在一起）');
+    if (!res[0].meta.changes) throw err('BAD_REQUEST', '已經有人抽過，不能開測試模式');
   } else {
     if (!ev.test_mode) throw err('BAD_REQUEST', '目前不是測試模式');
     if (clear) await wipeDraws(ctx, user, ev, true, 'testEnd');

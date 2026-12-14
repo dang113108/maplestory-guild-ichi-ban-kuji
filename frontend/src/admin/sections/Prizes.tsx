@@ -140,8 +140,7 @@ export function PrizesSection({ data, call }: SectionProps) {
     >
       {data.event.testMode ? (
         <p className="fair-warn" role="note">
-          <b>測試模式中{drawn > 0 ? `，測試抽了 ${drawn} 張` : ''}。</b>
-          剩餘數量已經扣掉測試抽的籤，結束測試（清掉）時會自動加回。要改數量請以「扣掉測試之後」的數字填，或先結束測試再改。
+          <b>測試中：</b>剩餘數量已扣掉測試籤，結束測試會加回。
         </p>
       ) : (
         drawn > 0 && (

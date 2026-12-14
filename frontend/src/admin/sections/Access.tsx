@@ -27,10 +27,10 @@ export function AccessSection({ data, call }: SectionProps) {
   const openNow = async () => {
     const before = Date.now() < new Date(ev.startAt).getTime();
     const msg =
-      (ev.testMode ? '目前是測試模式：要等結束測試後，其他人才能抽。\n' : '') +
+      (ev.testMode ? '測試中，結束測試後才生效。\n' : '') +
       (before
-        ? `立即開放後${ev.testMode ? '（結束測試後）' : ''}所有人馬上可以抽。\n開始時間會從 ${fmtTime(ev.startAt)} 改成現在。\n此變更會公開在活動頁紀錄。確定？`
-        : `解除手動關閉，${ev.testMode ? '結束測試後' : ''}所有人馬上可以抽（開始時間不變）。\n此變更會公開在活動頁紀錄。確定？`);
+        ? `立即開放後所有人馬上可以抽。\n開始時間會從 ${fmtTime(ev.startAt)} 改成現在。\n此變更會公開在活動頁紀錄。確定？`
+        : '解除手動關閉，所有人馬上可以抽（開始時間不變）。\n此變更會公開在活動頁紀錄。確定？');
     const ok = await ask(msg, [{ label: '立即開放', value: true, tone: 'primary' }]);
     if (ok) await call('event.openNow', {}, '已開放');
   };
@@ -38,11 +38,11 @@ export function AccessSection({ data, call }: SectionProps) {
   // 測試模式：還沒有人抽過才能開；結束時預設清掉測試抽的籤
   const testN = data.draws.length;
   const afterTest = ev.closed
-    ? '結束後維持手動關閉。'
-    : { before: `結束後照原本時間，${fmtTime(ev.startAt)} 自動開始。`, during: '現在在活動時間內，結束後所有人立刻可以抽。', after: '活動時間已過，結束後也不能抽。' }[phase];
+    ? '結束後維持關閉。'
+    : { before: `結束後 ${fmtTime(ev.startAt)} 開始。`, during: '結束後立刻開放。', after: '活動已結束。' }[phase];
   const startTest = async () => {
     const ok = await ask(
-      '開啟測試模式後：\n・只有你和其他管理員能進活動頁、能抽（不檢查身分組，每人抽數照設定）\n・其他人看到的是「尚未開始」，時間到了也不會開放\n・結束測試時可以把測試抽的籤清掉並放回\n確定開啟？',
+      '開啟後只有管理員能進、能抽，時間到也不會開放。確定？',
       [{ label: '開啟測試模式', value: true, tone: 'primary' }],
     );
     if (ok) await call('event.setTestMode', { on: true }, '已開啟測試模式');
@@ -50,38 +50,32 @@ export function AccessSection({ data, call }: SectionProps) {
   const endTest = async () => {
     const how = await ask(
       testN
-        ? `測試期間抽了 ${testN} 張。\n清掉：全部刪除並放回籤池（建議）。\n保留：留下來當正式的抽獎紀錄。\n${afterTest}`
-        : `結束測試模式？\n${afterTest}`,
+        ? `測試抽了 ${testN} 張，要清掉還是保留？\n${afterTest}`
+        : `結束測試？\n${afterTest}`,
       testN
         ? [
-            { label: `清掉 ${testN} 張並結束`, value: 'clear', tone: 'primary' },
+            { label: '清掉並結束', value: 'clear', tone: 'primary' },
             { label: '保留並結束', value: 'keep' },
           ]
         : [{ label: '結束測試', value: 'clear', tone: 'primary' }],
     );
-    if (how) await call('event.setTestMode', { on: false, clear: how === 'clear' }, how === 'clear' && testN ? `已清掉 ${testN} 張並結束測試` : '已結束測試模式');
+    if (how) await call('event.setTestMode', { on: false, clear: how === 'clear' }, '已結束測試');
   };
 
   return (
     <>
-      <Panel title="測試模式" desc="正式開放前，先讓管理員實際抽抽看；其他人看到的是「尚未開始」。">
+      <Panel title="測試模式" desc="只有管理員能進、能抽，其他人看到「尚未開始」。">
         {ev.testMode ? (
           <div className="closed-alert test-alert" role="alert">
-            <b>測試模式中：只有管理員能進活動頁、能抽</b>
+            <b>測試中</b>
             <span>
-              目前測試抽了 {testN} 張。{afterTest}
+              已抽 {testN} 張。{afterTest}
             </span>
           </div>
         ) : null}
         <div className="toggle-card">
           <span className="toggle-card__text">
-            {ev.testMode
-              ? '時間到了也不會開放，要結束測試才會照設定開放。'
-              : testN
-                ? '已經有人抽過，不能再開測試模式（測試的籤會跟正式的混在一起）。'
-                : phase === 'after'
-                  ? '活動時間已過，要先延後結束時間。'
-                  : '只有管理員能進、能抽，結束時預設把測試抽的籤清掉並放回。'}
+            {ev.testMode ? '時間到也不會開放。' : testN ? '已有人抽過，不能開。' : phase === 'after' ? '活動已結束。' : '結束時可清掉測試籤。'}
           </span>
           <span className="toggle-card__actions">
             {ev.testMode ? (
@@ -96,7 +90,7 @@ export function AccessSection({ data, call }: SectionProps) {
           </span>
         </div>
       </Panel>
-      <Panel title="活動開關" desc={ev.testMode ? '測試模式中：這裡的設定要等結束測試後才生效。' : '關閉後可查看、不能抽。'}>
+      <Panel title="活動開關" desc={ev.testMode ? '結束測試後才生效。' : '關閉後可查看、不能抽。'}>
         {ev.closed && (
           <div className="closed-alert" role="alert">
             <b>手動關閉中：時間到了也不會自動開放</b>

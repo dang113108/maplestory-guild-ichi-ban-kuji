@@ -391,7 +391,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       {ev.testMode && (
         <div className="test-banner" role="status">
           <b>測試模式</b>
-          <span>只有管理員進得來、能抽，其他人看到的是「尚未開始」。結束測試時，測試抽的籤預設會清掉並放回。</span>
+          <span>只有管理員看得到。</span>
         </div>
       )}
 
