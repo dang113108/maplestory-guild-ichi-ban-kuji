@@ -204,7 +204,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
       const ids: string[] = p.prizeIds || [];
       const seen = new Map<string, string>();
       for (const d of [...myDraws, ...draws].reverse()) if (d.discordId && ids.includes(d.prizeId) && !seen.has(d.discordId)) seen.set(d.discordId, d.name);
-      bonusRounds.push({ id: String(Date.now()), n: Number(p.n), prizeIds: ids, tiers: [...new Set(prizes.filter((x) => ids.includes(x.id)).map((x) => x.tier))], excluded: [...seen].map(([id, name]) => ({ id, name })), at: iso(Date.now()), byId: ME.id, byName: ME.name, revokedAt: null });
+      bonusRounds.push({ id: String(Date.now()), n: Number(p.n), prizeIds: ids, tiers: [...new Set(prizes.filter((x) => ids.includes(x.id)).map((x) => x.tier))], excluded: [...seen].map(([id, name]) => ({ id, name })), at: iso(Date.now()), byName: ME.name, revokedAt: null });
       return adminData();
     }
     case 'draws.bonusRevoke': {

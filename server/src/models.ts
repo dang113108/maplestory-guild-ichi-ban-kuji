@@ -19,7 +19,7 @@ export interface EventRow {
 /** 一輪全體加抽：發放當下已抽中 prizeIds 的人（excluded）不加，其他人（含之後才來的）都 +n */
 export interface BonusRound {
   id: string; n: number; prizeIds: string[]; tiers: string[]; excluded: { id: string; name: string }[];
-  at: number; byId: string; byName: string; revokedAt?: number | null;
+  at: number; byName: string; revokedAt?: number | null;
 }
 
 export interface PrizeRow {

@@ -255,7 +255,6 @@ export interface BonusRound {
   tiers: string[];
   excluded: { id: string; name: string }[];
   at: string;
-  byId: string;
   byName: string;
   revokedAt: string | null;
 }

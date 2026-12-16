@@ -17,6 +17,7 @@ async function setup() {
     w.d1.db.exec(`UPDATE prizes SET remaining = CASE WHEN tier = '${tier}' THEN 5 ELSE 0 END WHERE event_id = '${ev}'`);
     const r = ok(await w.as(P_HOST, who, 'event.draw', { eventId: ev, reqId: rid() }));
     assert.equal(r.draw.tier, tier);
+    await w.openAll();
     return r;
   };
   const left = async (who: string) => ok(await w.as(P_HOST, who, 'event.get', { eventId: ev })).drawsLeft as number;
@@ -53,6 +54,8 @@ test('全體加抽：排除發放當下抽中指定獎項的人', async (t) => {
     const l = logs.find((x) => x.action === 'draws.bonus')!;
     const d = JSON.parse(l.detail);
     assert.equal(d.n, 2);
+    assert.equal(d.prizeIds, undefined);
+    assert.equal(d.byId, undefined);
     assert.deepEqual(d.excluded.map((x: { id: string }) => x.id).sort(), [ALICE, CAROL].sort());
   });
 
@@ -95,9 +98,37 @@ test('全體加抽：發放和抽獎同時發生，剛抽中的人也會被排�
   w.d1.beforeBatch = () => {
     w.d1.beforeBatch = undefined;
     const prize = id('A');
-    w.d1.db.prepare(`INSERT INTO draws (id, space_id, event_id, time, discord_id, name, prize_id, tier, prize_name, req_id) SELECT 'race', space_id, id, ?, ?, 'Bob', ?, 'A', 'A賞', 'r' FROM events WHERE id = ?`).run(w.now, BOB, prize, ev);
+    w.d1.db.prepare(`INSERT INTO draws (id, space_id, event_id, time, discord_id, name, prize_id, tier, prize_name, req_id, revealed_at) SELECT 'race', space_id, id, ?1, ?2, 'Bob', ?3, 'A', 'A賞', 'r', ?1 FROM events WHERE id = ?4`).run(w.now, BOB, prize, ev);
   };
   ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, prizeIds: [id('A')] }));
   assert.equal(await left(BOB), 0);
   assert.equal(await left(CAROL), 2);
+});
+
+test('全體加抽：有人抽中還沒開籤時不能發（名單會提前洩漏）', async () => {
+  const { w, ev, id, left, admin } = await setup();
+  w.d1.db.exec(`UPDATE prizes SET remaining = CASE WHEN tier = 'A' THEN 5 ELSE 0 END WHERE event_id = '${ev}'`);
+  ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+  fails(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, prizeIds: [id('A')] }), 'BAD_REQUEST', /還沒開籤/);
+  // 排除別的賞不受影響
+  ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, prizeIds: [id('B')] }));
+  // 檢查之後、寫入之前才抽中：整批不寫，也不留紀錄
+  await w.openAll();
+  const logs = (await admin()).logs.items.length;
+  w.d1.beforeBatch = () => {
+    w.d1.beforeBatch = undefined;
+    w.d1.db.prepare(`INSERT INTO draws (id, space_id, event_id, time, discord_id, name, prize_id, tier, prize_name, req_id) SELECT 'race2', space_id, id, ?, ?, 'Bob', ?, 'A', 'A賞', 'r2' FROM events WHERE id = ?`).run(w.now, BOB, id('A'), ev);
+  };
+  fails(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 5, prizeIds: [id('A')] }), 'BAD_REQUEST', /還沒開籤/);
+  const a = await admin();
+  assert.equal(a.bonusRounds.length, 1);
+  assert.equal(a.logs.items.length, logs);
+  assert.equal(await left(CAROL), 2);
+});
+
+test('全體加抽：測試模式中不能發、不能撤回', async () => {
+  const w = await standardWorld();
+  const ev = await openEvent(w, P_HOST);
+  ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+  fails(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1 }), 'BAD_REQUEST', /測試模式/);
 });

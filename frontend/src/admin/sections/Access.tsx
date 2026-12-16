@@ -131,7 +131,7 @@ export function AccessSection({ data, call }: SectionProps) {
 }
 
 /** 加抽名單的一列：可直接填數字，或 +1／−1 */
-function ExtraRow({ x, base, grant }: { x: ExtraDraw; base: number; grant: (id: string, name: string, v: number) => Promise<boolean> }) {
+function ExtraRow({ x, grant }: { x: ExtraDraw; grant: (id: string, name: string, v: number) => Promise<boolean> }) {
   const [v, setV] = useState(String(x.extra));
   const name = x.name || x.discordId;
   const n = Number(v);
@@ -147,7 +147,7 @@ function ExtraRow({ x, base, grant }: { x: ExtraDraw; base: number; grant: (id: 
         </span>
       </span>
       <span className="draws-actions">
-        <AsyncButton small disabled={base + x.extra <= 0} onClick={() => grant(x.discordId, name, x.extra - 1)}>
+        <AsyncButton small disabled={x.quota <= 0} onClick={() => grant(x.discordId, name, x.extra - 1)}>
           −1
         </AsyncButton>
         <label className="extra-row__input">
@@ -207,7 +207,7 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const grant = async (discordId: string, name: string, v: number) => {
     const before = list.find((x) => x.discordId === discordId)?.extra ?? 0;
     const s = (k: number) => (k > 0 ? `+${k}` : String(k));
-    const msg = v === 0 ? `取消「${name}」的加抽？` : `「${name}」加抽 ${before ? `${s(before)} → ` : ''}${s(v)}（共 ${Math.max(0, base + v)} 抽）？`;
+    const msg = v === 0 ? `取消「${name}」的加抽？` : `「${name}」加抽 ${before ? `${s(before)} → ` : ''}${s(v)}（共 ${Math.max(0, base + v + bonusOf(data.bonusRounds, discordId))} 抽）？`;
     const ok = await ask(`${msg}\n此變更會公開在活動頁紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
     if (ok) await call('draws.grant', { discordId, n: v, name }, '已更新加抽');
     return !!ok;
@@ -230,7 +230,7 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
       {list.length ? (
         <ul className="role-list">
           {list.map((x) => (
-            <ExtraRow key={`${x.discordId}:${x.extra}`} x={x} base={base} grant={grant} />
+            <ExtraRow key={`${x.discordId}:${x.extra}`} x={x} grant={grant} />
           ))}
         </ul>
       ) : (
@@ -267,6 +267,11 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   );
 }
 
+/** 這個人從全體加抽拿到幾抽（與伺服器 bonusFor 相同） */
+function bonusOf(rounds: BonusRound[] | undefined, id: string) {
+  return (rounds || []).reduce((n, r) => (r.revokedAt || r.excluded.some((x) => x.id === id) ? n : n + r.n), 0);
+}
+
 /** 全體加抽：每人 +N，可排除發放當下已抽中指定獎項的人 */
 function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const { ask } = useUI();
@@ -274,7 +279,9 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const rounds = data.bonusRounds || [];
   const [n, setN] = useState('1');
   // 預設沿用上一輪排除的獎項
-  const [pick, setPick] = useState<string[]>(() => rounds[rounds.length - 1]?.prizeIds.filter((id) => prizes.some((p) => p.id === id)) || []);
+  const [picked, setPick] = useState<string[]>(() => rounds[rounds.length - 1]?.prizeIds || []);
+  // 獎項被刪掉的話自動拿掉
+  const pick = picked.filter((id) => prizes.some((p) => p.id === id));
   const [open, setOpen] = useState('');
   const [busy, run] = useBusy();
   const v = Number(n);
@@ -284,7 +291,8 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   for (const d of [...data.draws].reverse()) if (d.discordId && d.prizeId && pick.includes(d.prizeId) && !excluded.has(d.discordId)) excluded.set(d.discordId, d.name);
   const names = [...excluded.values()];
   const tiers = [...new Set(prizes.filter((p) => pick.includes(p.id)).map((p) => p.tier))];
-  const toggle = (id: string) => setPick((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]));
+  const toggle = (id: string) => setPick(pick.includes(id) ? pick.filter((x) => x !== id) : [...pick, id]);
+  const dupTier = (t: string) => prizes.filter((p) => p.tier === t).length > 1;
 
   const grant = () =>
     run(async () => {
@@ -300,6 +308,7 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   return (
     <>
       <h3 className="draws-sub">全體加抽</h3>
+      {data.event.testMode && <p className="muted small">測試模式中不能發。</p>}
       <div className="bonus-form">
         <Field label="加幾抽">
           <input type="number" min={1} max={100} value={n} onChange={(e) => setN(e.target.value)} />
@@ -309,6 +318,7 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
           {prizes.map((p) => (
             <button key={p.id} type="button" className="bonus-tier" aria-pressed={pick.includes(p.id)} title={p.name} onClick={() => toggle(p.id)}>
               {p.tier}
+              {dupTier(p.tier) && ` ${p.name}`}
             </button>
           ))}
         </div>
@@ -326,7 +336,7 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
           </>
         )}
       </p>
-      <AsyncButton tone="primary" disabled={!valid || busy} onClick={grant}>
+      <AsyncButton tone="primary" disabled={!valid || busy || !!data.event.testMode} onClick={grant}>
         發放
       </AsyncButton>
 
