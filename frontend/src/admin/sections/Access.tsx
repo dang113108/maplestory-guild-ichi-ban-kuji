@@ -269,7 +269,7 @@ const FILTERS: [QuotaFilter, string][] = [
   ["skipped", "被排除過"],
 ];
 
-/** 抽數總覽：每人基本／全體加抽／個人加抽／共／已抽／剩 */
+/** 抽數總覽：每人基本抽數／全體加抽／個人加抽／總抽數／已抽／剩餘 */
 function QuotaTable({
   data,
   grant,
@@ -343,22 +343,22 @@ function QuotaTable({
           {/* 欄寬固定：換頁、改數字時欄位不會忽寬忽窄 */}
           <colgroup>
             <col />
-            <col style={{ width: 64 }} />
+            <col style={{ width: 84 }} />
             <col style={{ width: 140 }} />
             <col style={{ width: 236 }} />
-            <col style={{ width: 64 }} />
+            <col style={{ width: 76 }} />
             <col style={{ width: 64 }} />
             <col style={{ width: 64 }} />
           </colgroup>
           <thead>
             <tr>
               <th>名字</th>
-              <th>基本</th>
-              <th>全體</th>
-              <th>個人</th>
-              <th>共</th>
+              <th>基本抽數</th>
+              <th>全體加抽</th>
+              <th>個人加抽</th>
+              <th>總抽數</th>
               <th>已抽</th>
-              <th>剩</th>
+              <th>剩餘</th>
             </tr>
           </thead>
           <tbody>
