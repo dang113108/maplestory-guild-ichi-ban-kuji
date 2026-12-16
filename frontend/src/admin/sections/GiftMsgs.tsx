@@ -39,7 +39,7 @@ export function GiftPanel({
   adminName: string;
 }) {
   const server: GiftMsgs = data.giftMsgs || { off: [], lines: [] };
-  const { draft, patch, isDirty, reset } = useDraft<GiftMsgs>(
+  const { draft, setDraft, patch, isDirty, reset } = useDraft<GiftMsgs>(
     server,
     "giftMsgs",
     "祝賀訊息",
@@ -71,14 +71,16 @@ export function GiftPanel({
   const [peekDefault, setPeekDefault] = useState("");
   const canSave = !errs.some(Boolean) && !noneLeft;
   const save = () =>
-    run(() =>
-      call(
+    run(async () => {
+      const d = await call(
         "event.setGiftMsgs",
         { off: draft.off, lines: draft.lines },
         "已儲存祝賀訊息",
         "giftMsgs",
-      ),
-    );
+      );
+      // 伺服器整理過的內容（去空白句、統一寫法）可能跟原本一樣：直接換成伺服器的版本，儲存列才會收起來
+      if (d.giftMsgs) setDraft(d.giftMsgs);
+    });
 
   // 插入變數：插到最後一次編輯的那一句的游標位置
   const inputs = useRef<(HTMLInputElement | null)[]>([]);

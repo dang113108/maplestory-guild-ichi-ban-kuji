@@ -190,18 +190,31 @@ export function topLeft(prizes: { tier: string; remaining: number; sp?: boolean 
   return /^[A-Za-z0-9]+$/.test(t) ? `${t}賞` : t; // 「A」補成「A賞」；「頭獎」「A賞」照用
 }
 
-/** 這段文字放進這個框，在這個寬度下縮到最小（0.5 倍）還放得下嗎 */
-export function boxFits(box: WeatherBox | undefined, text: string, vw = window.innerWidth) {
-  if (!box) return true;
+/** 這段文字放進這個框，在這個寬度下會縮放成幾倍（跟 NoticeBox 同一套算法，不設下限） */
+export function boxScale(box: WeatherBox, text: string, vw = window.innerWidth) {
   const mid = Math.ceil(Math.max(vw <= 600 ? 120 : 260, textWidth(text, box.fontSize || 13) + 16));
-  return (box.l.w + mid + box.r.w) * 0.5 <= vw * 0.94;
+  const want = Math.max(1, Math.min(1.5, Math.round((vw / 640) * 4) / 4));
+  return Math.min(want, (vw * 0.94) / (box.l.w + mid + box.r.w));
 }
 
-/** 隨機挑一個特效（素材缺圖的略過）與它在遊戲裡配的訊息框；給了文字就只挑放得下的框（兩邊裝飾很寬的框在手機上放不下長句） */
+/** 縮到最小（0.5 倍）還放得下嗎 */
+export function boxFits(box: WeatherBox | undefined, text: string, vw = window.innerWidth) {
+  return !box || boxScale(box, text, vw) >= 0.5;
+}
+
+/**
+ * 隨機挑一個特效（素材缺圖的略過）與它在遊戲裡配的訊息框。
+ * 給了文字就只挑放得下的框，而且優先挑字不會縮太小（0.75 倍以上）的框：兩邊裝飾很寬的框在手機上放長句會很難讀
+ */
 export function pickEffect(m: WeatherManifest, text?: string, vw?: number): { effect: WeatherEffect; box: WeatherBox | undefined } {
   const drawable = m.effects.filter((e) => piecesOf(e).length > 0);
-  const fit = text === undefined ? drawable : drawable.filter((e) => boxFits(boxOf(m, e), text, vw));
-  const ok = fit.length ? fit : drawable;
+  const k = (e: WeatherEffect) => {
+    const b = boxOf(m, e);
+    return !b || text === undefined ? 1 : boxScale(b, text, vw);
+  };
+  const good = drawable.filter((e) => k(e) >= 0.75);
+  const fit = drawable.filter((e) => k(e) >= 0.5);
+  const ok = good.length ? good : fit.length ? fit : drawable;
   const effect = ok[Math.floor(Math.random() * ok.length)];
   return { effect, box: effect ? boxOf(m, effect) : undefined };
 }

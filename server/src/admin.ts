@@ -432,13 +432,14 @@ export async function setBonusAnnounce(ctx: Ctx, user: SessionUser, eventId: unk
 
 /** 加抽祝賀訊息：哪些預設訊息不用（off）＋自訂訊息（最多 10 句）。不公開，只記在後台操作紀錄 */
 export async function setGiftMsgs(ctx: Ctx, user: SessionUser, eventId: unknown, off: unknown, lines: unknown) {
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
   if (!Array.isArray(lines)) throw err('BAD_REQUEST', '自訂訊息格式不正確');
   if (!Array.isArray(off) || off.length > GIFT_DEFAULT_LINES.length * 2 || off.some((x) => typeof x !== 'string' || !GIFT_DEFAULT_LINES.includes(x))) throw err('BAD_REQUEST', '預設訊息的選擇不正確，請重新整理再試');
   if (lines.length > GIFT_MAX_LINES * 3) throw err('BAD_REQUEST', `自訂訊息最多 ${GIFT_MAX_LINES} 句`);
   const clean: string[] = [];
   lines.forEach((raw, i) => {
     if (typeof raw !== 'string') throw err('BAD_REQUEST', `第 ${i + 1} 句格式不正確`);
-    const l = cleanGiftLine(raw.slice(0, 500));
+    const l = cleanGiftLine(raw);
     if (!l) return; // 空白句略過
     const bad = giftLineError(l);
     if (bad) throw err('BAD_REQUEST', `第 ${i + 1} 句${bad}`);
@@ -447,7 +448,6 @@ export async function setGiftMsgs(ctx: Ctx, user: SessionUser, eventId: unknown,
   if (clean.length > GIFT_MAX_LINES) throw err('BAD_REQUEST', `自訂訊息最多 ${GIFT_MAX_LINES} 句`);
   const next = { off: GIFT_DEFAULT_LINES.filter((l) => off.includes(l)), lines: clean };
   if (next.off.length >= GIFT_DEFAULT_LINES.length && !clean.length) throw err('BAD_REQUEST', '至少要留一句訊息：勾一句預設訊息，或加一句自訂訊息');
-  const { ev } = await requirePerm(ctx, user, eventId, 'access');
   const before = parseGiftMsgs(ev.gift_msgs);
   if (JSON.stringify(before) !== JSON.stringify(next)) {
     await ctx.db.batch([

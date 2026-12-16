@@ -27,6 +27,14 @@ test('祝賀訊息：整理與檢查', () => {
   const dirty = `  {{ 發放人 }}\n送你${ch('200b')}${ch('202e')} {{加幾抽}}${ch('feff')} 抽  `;
   assert.equal(cleanGiftLine(dirty), '{{發放人}} 送你 {{加幾抽}} 抽');
   assert.equal(cleanGiftLine(null), '');
+  // Tag 字元、變體選擇器、私用區、單獨 surrogate、看起來是空白的字 → 拿掉；emoji 樣式 FE0F 保留
+  const sneaky = ['e0041', 'e0100', 'fe00', 'e000', 'd800', '3164', '2800', '115f'].map(ch).join('');
+  assert.equal(cleanGiftLine(`好${sneaky}運`), '好運');
+  assert.equal(cleanGiftLine(`❤${ch('fe0f')}`), `❤${ch('fe0f')}`);
+  // 疊字：最多留 2 個組合符號
+  assert.equal([...cleanGiftLine('a' + ch('301').repeat(25))].length, 3);
+  // 太長的輸入先照字切（不會切出半個 emoji）
+  assert.ok(!/[\ud800-\udfff]/.test(cleanGiftLine('😀'.repeat(600)).replace(/[\ud800-\udbff][\udc00-\udfff]/g, '')));
   assert.match(giftLineError('{{你的ID}} 加油'), /沒有「\{\{你的ID\}\}」/);
   assert.match(giftLineError('送你 {加幾抽} 抽'), /大括號要成對/);
   assert.match(giftLineError('{{發放人}} 送你 }} 抽'), /大括號要成對/);
@@ -59,6 +67,8 @@ test('祝賀訊息：挑句子（自訂比較常出現；可以只關掉部分�
   assert.deepEqual(parseGiftMsgs('not json'), { off: [], lines: [] });
   assert.deepEqual(parseGiftMsgs(JSON.stringify({ off: GIFT_DEFAULT_LINES, lines: [] })), { off: [], lines: [] });
   assert.deepEqual(parseGiftMsgs(JSON.stringify({ off: ['不是預設的句子', keep], lines: [] })), { off: [keep], lines: [] });
+  // 讀回時也整理、去重、丟掉不合規的句子
+  assert.deepEqual(parseGiftMsgs(JSON.stringify({ off: [], lines: ['{{ 發放人 }} 好', '{{發放人}} 好', '{{亂寫}}', 3] })), { off: [], lines: ['{{發放人}} 好'] });
 });
 
 test('祝賀訊息：管理員設定、權限、紀錄、送到拿到加抽的人', async (t) => {

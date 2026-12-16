@@ -62,16 +62,22 @@ export const GIFT_DEFAULT_LINES = [
   '{{發放人}} 又給了你 {{加幾抽}} 次手氣',
 ];
 
-// 控制字元（含換行、tab）、零寬字元、改文字方向的字元、BOM
-const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
+// 看不見或會擾亂版面的字元：控制字元、格式字元（零寬、改文字方向、Tag 字元）、私用區、單獨的 surrogate、
+// 變體選擇器（保留 FE0F：emoji 樣式）、看起來是空白的字（韓文填充字、點字空白、組合用字形連接符）
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u{E0100}-\u{E01EF}\uFE00-\uFE0E\u3164\uFFA0\u115F\u1160\u2800\u034F\u180B-\u180D]/gu;
+/** 疊字（同一個字上疊很多組合符號）：最多留 2 個 */
+const STACKED = /(\p{M}{2})\p{M}+/gu;
 const TOKEN = /\{\{\s*([^{}]*?)\s*\}\}/g;
 
 /** 整理一句：去掉看不見的字元（換行當空白）、連續空白合併、{{ 發放人 }} 寫法統一成 {{發放人}} */
 export function cleanGiftLine(input: unknown): string {
-  return String(input ?? '')
-    .normalize('NFC')
+  return [...String(input ?? '')]
+    .slice(0, 500) // 照字切，不會把 emoji 切成一半
+    .join('')
     .replace(/[\r\n\t]+/g, ' ')
     .replace(INVISIBLE, '')
+    .normalize('NFC')
+    .replace(STACKED, '$1')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(TOKEN, (_, k: string) => `{{${k.replace(/\s+/g, '')}}}`);
@@ -122,7 +128,10 @@ export function parseGiftMsgs(raw: unknown): GiftMsgs {
   try {
     const o = (typeof raw === 'string' ? JSON.parse(raw || '{}') : raw) as Partial<GiftMsgs> | null;
     if (!o || typeof o !== 'object') return { off: [], lines: [] };
-    const lines = Array.isArray(o.lines) ? o.lines.filter((x) => typeof x === 'string' && !giftLineError(x)).slice(0, GIFT_MAX_LINES) : [];
+    // 讀回來也重新整理、檢查、去重（不只靠寫入時的檢查）
+    const lines = Array.isArray(o.lines)
+      ? [...new Set(o.lines.map((x) => (typeof x === 'string' ? cleanGiftLine(x) : '')))].filter((x) => x && !giftLineError(x)).slice(0, GIFT_MAX_LINES)
+      : [];
     const off = Array.isArray(o.off) ? GIFT_DEFAULT_LINES.filter((l) => o.off!.includes(l)) : [];
     return off.length >= GIFT_DEFAULT_LINES.length && !lines.length ? { off: [], lines } : { off, lines };
   } catch {
