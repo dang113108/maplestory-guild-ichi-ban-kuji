@@ -1549,3 +1549,57 @@
   background: repeating-linear-gradient(-45deg, rgba(240, 180, 0, 0.16) 0 10px, rgba(240, 180, 0, 0.05) 10px 20px), #fffbea;
   color: #5a3d00;
 }
+/* 全體加抽 */
+.bonus-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+.bonus-form .field {
+  width: 110px;
+}
+.bonus-tiers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+.bonus-tier {
+  min-width: 40px;
+  padding: 5px 10px;
+  border: 1.5px solid rgba(33, 26, 20, 0.3);
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bonus-tier[aria-pressed='true'] {
+  border-color: var(--vermilion);
+  background: var(--vermilion);
+  color: #fff;
+}
+.bonus-preview {
+  margin: 10px 0;
+}
+.bonus-list {
+  margin-top: 12px;
+}
+.bonus-list li.is-off {
+  opacity: 0.5;
+}
+.bonus-list .link-btn {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--vermilion);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.bonus-names {
+  display: block;
+  margin-top: 4px;
+}

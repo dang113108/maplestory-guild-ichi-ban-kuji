@@ -128,7 +128,8 @@ const logs = { items: [
   { time: iso(now - 7200_000), actorName: ME.name, action: 'prize.update', detail: JSON.stringify({ before: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 3 }, after: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 2 } }) },
   { time: iso(now - 9000_000), actorName: ME.name, action: 'prize.reorder', detail: JSON.stringify({ after: ['A賞 楓葉金幣大抱枕', 'B賞 菇菇寶貝公仔'] }) }], total: 4, offset: 0, pageSize: 100 };
 
-const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: { prize: true, access: true }, prizes, draws: [...myDraws, ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles], extraDraws: Object.entries(extra).map(([id, x]) => ({ discordId: id, name: x.name, extra: x.n, used: id === ME.id ? myDraws.length : 0, quota: Math.max(0, perUser + x.n) })) });
+const bonusRounds: import('../types').BonusRound[] = [];
+const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: { prize: true, access: true }, prizes, draws: [...myDraws, ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles], extraDraws: Object.entries(extra).map(([id, x]) => ({ discordId: id, name: x.name, extra: x.n, used: id === ME.id ? myDraws.length : 0, quota: Math.max(0, perUser + x.n) })), bonusRounds });
 
 export async function mockApi(action: string, p: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 250));
@@ -199,6 +200,18 @@ export async function mockApi(action: string, p: any): Promise<any> {
     case 'event.setDrawsPerUser':
       perUser = Number(p.n);
       return adminData();
+    case 'draws.bonus': {
+      const ids: string[] = p.prizeIds || [];
+      const seen = new Map<string, string>();
+      for (const d of [...myDraws, ...draws].reverse()) if (d.discordId && ids.includes(d.prizeId) && !seen.has(d.discordId)) seen.set(d.discordId, d.name);
+      bonusRounds.push({ id: String(Date.now()), n: Number(p.n), prizeIds: ids, tiers: [...new Set(prizes.filter((x) => ids.includes(x.id)).map((x) => x.tier))], excluded: [...seen].map(([id, name]) => ({ id, name })), at: iso(Date.now()), byId: ME.id, byName: ME.name, revokedAt: null });
+      return adminData();
+    }
+    case 'draws.bonusRevoke': {
+      const r = bonusRounds.find((x) => x.id === p.roundId);
+      if (r) r.revokedAt = iso(Date.now());
+      return adminData();
+    }
     case 'draws.grant':
       if (Number(p.n)) extra[p.discordId] = { n: Number(p.n), name: p.name || p.discordId };
       else delete extra[p.discordId];

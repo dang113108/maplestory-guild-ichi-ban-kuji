@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { SectionProps } from '../ManagePage';
-import type { ExtraDraw, Role } from '../../types';
+import type { BonusRound, ExtraDraw, Role } from '../../types';
 import { Field, Panel, SaveBar, useDraft } from '../kit';
 import { RolePicker } from '../RolePicker';
 import { AsyncButton, StatusStamp, useBusy } from '../../ui/controls';
@@ -214,15 +214,17 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   };
 
   return (
-    <Panel title="抽數" desc="設定每人基本抽數與個人加抽，變更會公開。">
+    <Panel title="抽數" desc="變更都會公開在活動頁紀錄。">
       <div className="draws-base">
-        <Field label="每人可抽次數">
+        <Field label="每人基本抽數">
           <input type="number" min={0} max={100} value={n} onChange={(e) => setN(e.target.value)} />
         </Field>
         <AsyncButton tone="primary" disabled={String(base) === n || n === ''} onClick={saveBase}>
           儲存
         </AsyncButton>
       </div>
+
+      <BonusPanel {...{ data, call }} />
 
       <h3 className="draws-sub">個人加抽</h3>
       {list.length ? (
@@ -262,6 +264,100 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
         </button>
       </form>
     </Panel>
+  );
+}
+
+/** 全體加抽：每人 +N，可排除發放當下已抽中指定獎項的人 */
+function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
+  const { ask } = useUI();
+  const prizes = data.prizes;
+  const rounds = data.bonusRounds || [];
+  const [n, setN] = useState('1');
+  // 預設沿用上一輪排除的獎項
+  const [pick, setPick] = useState<string[]>(() => rounds[rounds.length - 1]?.prizeIds.filter((id) => prizes.some((p) => p.id === id)) || []);
+  const [open, setOpen] = useState('');
+  const [busy, run] = useBusy();
+  const v = Number(n);
+  const valid = Number.isInteger(v) && v >= 1 && v <= 100;
+
+  const excluded = new Map<string, string>();
+  for (const d of [...data.draws].reverse()) if (d.discordId && d.prizeId && pick.includes(d.prizeId) && !excluded.has(d.discordId)) excluded.set(d.discordId, d.name);
+  const names = [...excluded.values()];
+  const tiers = [...new Set(prizes.filter((p) => pick.includes(p.id)).map((p) => p.tier))];
+  const toggle = (id: string) => setPick((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]));
+
+  const grant = () =>
+    run(async () => {
+      const who = pick.length ? `，排除已抽中 ${tiers.join('、')} 的 ${names.length} 人` : '';
+      const ok = await ask(`全體加抽 +${v}${who}？\n此變更會公開在活動頁紀錄。`, [{ label: '發放', value: true, tone: 'primary' }]);
+      if (ok) await call('draws.bonus', { n: v, prizeIds: pick }, '已發放加抽');
+    });
+  const revoke = async (r: BonusRound) => {
+    const ok = await ask(`撤回「+${r.n}${r.tiers.length ? `・排除 ${r.tiers.join('、')}` : ''}」？\n已經抽到的獎不會收回。`, [{ label: '撤回', value: true, tone: 'danger' }]);
+    if (ok) await call('draws.bonusRevoke', { roundId: r.id }, '已撤回');
+  };
+
+  return (
+    <>
+      <h3 className="draws-sub">全體加抽</h3>
+      <div className="bonus-form">
+        <Field label="加幾抽">
+          <input type="number" min={1} max={100} value={n} onChange={(e) => setN(e.target.value)} />
+        </Field>
+        <div className="bonus-tiers">
+          <span className="muted small">排除已抽中</span>
+          {prizes.map((p) => (
+            <button key={p.id} type="button" className="bonus-tier" aria-pressed={pick.includes(p.id)} title={p.name} onClick={() => toggle(p.id)}>
+              {p.tier}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="bonus-preview small">
+        {pick.length && names.length ? (
+          <>
+            排除 {names.length} 人：{names.join('、')}
+            {valid && <b>・其他人 +{v}</b>}
+          </>
+        ) : (
+          <>
+            {pick.length ? '目前沒人抽中這些賞・' : ''}
+            {valid && <b>所有人 +{v}</b>}
+          </>
+        )}
+      </p>
+      <AsyncButton tone="primary" disabled={!valid || busy} onClick={grant}>
+        發放
+      </AsyncButton>
+
+      {rounds.length > 0 && (
+        <ul className="role-list bonus-list">
+          {[...rounds].reverse().map((r) => (
+            <li key={r.id} className={r.revokedAt ? 'is-off' : ''}>
+              <span>
+                <b>+{r.n}</b> {r.tiers.length ? `排除 ${r.tiers.join('、')}` : '所有人'}
+                {r.excluded.length > 0 && (
+                  <button type="button" className="link-btn small" onClick={() => setOpen(open === r.id ? '' : r.id)}>
+                    {r.excluded.length} 人
+                  </button>
+                )}
+                <span className="muted small">
+                  {' '}
+                  {fmtTime(r.at)}・{r.byName}
+                  {r.revokedAt && '・已撤回'}
+                </span>
+                {open === r.id && <span className="bonus-names small">{r.excluded.map((x) => x.name || x.id).join('、')}</span>}
+              </span>
+              {!r.revokedAt && (
+                <AsyncButton small tone="danger" onClick={() => revoke(r)}>
+                  撤回
+                </AsyncButton>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

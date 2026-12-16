@@ -7,7 +7,7 @@ import { secretPrint, signUploadTicket } from './crypto.ts';
 import { DISCORD_API } from './discord.ts';
 import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
 import {
-  type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, drawQuota, drawsPerUser, eventStatus, extraDraws, listEventAdmins, listUsers,
+  type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, bonusRounds, drawQuota, drawsPerUser, eventStatus, extraDraws, listEventAdmins, listUsers,
   parseRoles, parseTheme, prizeSummary, publicEvent, requireEvent, requirePerm, serializeDraw, userName, userNames, validateEventFields,
 } from './models.ts';
 import {
@@ -50,6 +50,7 @@ export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: un
     data.extraDraws = Object.keys(extra).map((id) => ({
       discordId: id, name: names[id] || extra[id].name || '', extra: Math.floor(Number(extra[id].n)) || 0, used: used[id] || 0, quota: drawQuota(ev, id),
     }));
+    data.bonusRounds = bonusRounds(ev).map((r) => ({ ...r, at: iso(r.at), revokedAt: r.revokedAt ? iso(r.revokedAt) : null }));
   }
   return data;
 }
@@ -298,6 +299,66 @@ export async function grantDraws(ctx: Ctx, user: SessionUser, eventId: unknown, 
     logStmt(ctx, user, ev.id, 'draws.grant', { target, targetName: targetName || target, before, after: v }),
     bumpStmt(ctx, ev.id),
   ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/**
+ * 全體加抽：每人 +n，發放當下已抽中 prizeIds 任一項的人除外（之後才來、還沒抽的人也有）。
+ * 排除名單在同一句 SQL 裡從抽獎紀錄算出來，和同時進行的抽獎不會錯開；紀錄直接取剛寫進去的那一輪。
+ */
+export async function grantBonus(ctx: Ctx, user: SessionUser, eventId: unknown, n: unknown, prizeIdsIn: unknown) {
+  const v = int(n, 1, LIMITS.maxDraws, '加抽次數');
+  if (prizeIdsIn !== undefined && !Array.isArray(prizeIdsIn)) throw err('BAD_REQUEST', '排除的獎項格式不正確');
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  const prizes = (await ctx.db.prepare('SELECT id, tier FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(ev.id).all<{ id: string; tier: string }>()).results;
+  const want = new Set((prizeIdsIn as unknown[] | undefined || []).map(String));
+  const picked = prizes.filter((p) => want.has(p.id));
+  if (picked.length !== want.size) throw err('BAD_REQUEST', '找不到要排除的獎項，請重新整理');
+  if (bonusRounds(ev).length >= 50) throw err('BAD_REQUEST', '全體加抽最多 50 輪');
+  const prizeIds = JSON.stringify(picked.map((p) => p.id));
+  const tiers = JSON.stringify([...new Set(picked.map((p) => p.tier))]);
+  await ctx.db.batch([
+    ctx.db
+      .prepare(
+        `UPDATE events SET bonus_draws = json_insert(bonus_draws, '$[#]', json_object(
+           'id', ?3, 'n', ?4, 'prizeIds', json(?5), 'tiers', json(?6),
+           'excluded', json((SELECT json_group_array(json_object('id', discord_id, 'name', name)) FROM (
+             SELECT discord_id, MAX(name) AS name FROM draws
+             WHERE event_id = ?1 AND prize_id IN (SELECT value FROM json_each(?5))
+             GROUP BY discord_id ORDER BY MIN(time)))),
+           'at', ?7, 'byId', ?8, 'byName', ?9))
+         WHERE id = ?1 AND space_id = ?2`,
+      )
+      .bind(ev.id, ctx.space.id, uuid(), v, prizeIds, tiers, ctx.now, user.id, user.name),
+    ctx.db
+      .prepare(
+        `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public)
+         SELECT ?2, ?3, ?4, ?5, ?1, 'draws.bonus', json_extract(bonus_draws, '$[#-1]'), 1 FROM events WHERE id = ?1 AND space_id = ?2`,
+      )
+      .bind(ev.id, ctx.space.id, ctx.now, user.id, user.name),
+    bumpStmt(ctx, ev.id),
+  ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/** 撤回一輪全體加抽：還沒用掉的加抽收回，已經抽到的獎不動 */
+export async function revokeBonus(ctx: Ctx, user: SessionUser, eventId: unknown, roundId: unknown) {
+  const id = String(roundId || '');
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  const rounds = bonusRounds(ev);
+  const i = rounds.findIndex((r) => r.id === id);
+  if (i < 0) throw err('NOT_FOUND', '找不到這一輪加抽，請重新整理');
+  const r = rounds[i];
+  if (r.revokedAt) throw err('BAD_REQUEST', '這一輪已經撤回了');
+  const path = `$[${i}]`;
+  const res = await ctx.db.batch([
+    ctx.db
+      .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, ?3, ?4) WHERE id = ?1 AND space_id = ?2 AND json_extract(bonus_draws, ?5) = ?6 AND json_extract(bonus_draws, ?3) IS NULL`)
+      .bind(ev.id, ctx.space.id, path + '.revokedAt', ctx.now, path + '.id', id),
+    logStmtIf(ctx, user, ev.id, 'draws.bonusRevoke', { id, n: r.n, tiers: r.tiers, excluded: r.excluded.length, at: r.at }, 'changes() > 0', []),
+    bumpStmt(ctx, ev.id),
+  ]);
+  if (!res[0].meta.changes) throw err('BAD_REQUEST', '加抽剛被別人改過，請重新整理');
   return getEventAdminData(ctx, user, ev.id);
 }
 

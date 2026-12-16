@@ -244,6 +244,20 @@ export interface AdminData {
   guildRoles?: GuildRole[] | null;
   savedRoles?: Role[];
   extraDraws?: ExtraDraw[];
+  bonusRounds?: BonusRound[];
+}
+
+/** 一輪全體加抽：excluded 是發放當下已抽中 prizeIds 的人 */
+export interface BonusRound {
+  id: string;
+  n: number;
+  prizeIds: string[];
+  tiers: string[];
+  excluded: { id: string; name: string }[];
+  at: string;
+  byId: string;
+  byName: string;
+  revokedAt: string | null;
 }
 
 export interface ExtraDraw {

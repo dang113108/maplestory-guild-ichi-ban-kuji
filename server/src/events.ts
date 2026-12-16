@@ -367,7 +367,10 @@ function noDrawsLeft(ev: EventRow, discordId: string) {
 }
 
 /* 這個人在這個活動可抽幾次（SQL 版，與 drawQuota 相同規則；?1 = 活動、?2 = 使用者） */
-const QUOTA_SQL = `MAX(0, e.draws_per_user + COALESCE(CAST(json_extract(e.extra_draws, '$."' || ?2 || '".n') AS INTEGER), 0))`;
+const QUOTA_SQL = `MAX(0, e.draws_per_user + COALESCE(CAST(json_extract(e.extra_draws, '$."' || ?2 || '".n') AS INTEGER), 0)
+  + COALESCE((SELECT SUM(CAST(json_extract(b.value, '$.n') AS INTEGER)) FROM json_each(e.bonus_draws) b
+      WHERE json_extract(b.value, '$.revokedAt') IS NULL
+        AND NOT EXISTS (SELECT 1 FROM json_each(json_extract(b.value, '$.excluded')) x WHERE json_extract(x.value, '$.id') = ?2)), 0))`;
 
 /**
  * 抽一張。reqId：前端每按一次抽獎產生一個編號，自動重送時沿用同一個；同一個編號只會抽一次。

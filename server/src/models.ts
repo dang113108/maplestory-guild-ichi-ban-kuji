@@ -12,6 +12,14 @@ export interface EventRow {
   draws_per_user: number; extra_draws: string; theme: string; created_by: string; created_at: number; version: number;
   /** 測試模式（0009）：1 = 只有管理員能進、能抽 */
   test_mode?: number;
+  /** 全體加抽（0010）：BonusRound[] 的 JSON */
+  bonus_draws?: string;
+}
+
+/** 一輪全體加抽：發放當下已抽中 prizeIds 的人（excluded）不加，其他人（含之後才來的）都 +n */
+export interface BonusRound {
+  id: string; n: number; prizeIds: string[]; tiers: string[]; excluded: { id: string; name: string }[];
+  at: number; byId: string; byName: string; revokedAt?: number | null;
 }
 
 export interface PrizeRow {
@@ -93,9 +101,24 @@ export function extraDraws(ev: EventRow): Record<string, { n: number; name: stri
   return o && typeof o === 'object' && !Array.isArray(o) ? (o as Record<string, { n: number; name: string }>) : {};
 }
 
+export function bonusRounds(ev: EventRow): BonusRound[] {
+  const a = parseJson<unknown>(ev.bonus_draws || '[]', []);
+  return Array.isArray(a) ? (a as BonusRound[]) : [];
+}
+
+/** 這個人從全體加抽拿到幾抽 */
+export function bonusFor(ev: EventRow, discordId: string) {
+  let n = 0;
+  for (const r of bonusRounds(ev)) {
+    if (r.revokedAt || (Array.isArray(r.excluded) && r.excluded.some((x) => x.id === discordId))) continue;
+    n += Math.floor(Number(r.n)) || 0;
+  }
+  return n;
+}
+
 export function drawQuota(ev: EventRow, discordId: string) {
   const x = extraDraws(ev)[discordId];
-  return Math.max(0, drawsPerUser(ev) + (x ? Math.floor(Number(x.n)) || 0 : 0));
+  return Math.max(0, drawsPerUser(ev) + (x ? Math.floor(Number(x.n)) || 0 : 0) + bonusFor(ev, discordId));
 }
 
 export function publicEvent(ev: EventRow, status: string) {
