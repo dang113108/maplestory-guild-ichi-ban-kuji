@@ -84,6 +84,17 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
   useEffect(() => {
     if (!drawing && !reveal) catchUp.current();
   }, [drawing, reveal]);
+  /** 強制整份重讀（下面的即時更新裡設定） */
+  const forceRefetch = useRef<() => void>(() => {});
+  // 預告的全體加抽：到生效時間重讀一次（拿到新的可抽次數）；大家錯開 0～3 秒
+  const nextBonusAt = Math.min(...(d?.bonus || []).filter((b) => !b.live).map((b) => Date.parse(b.at)), Infinity);
+  useEffect(() => {
+    if (!Number.isFinite(nextBonusAt)) return;
+    const wait = nextBonusAt - Date.now() + 500 + Math.random() * 3000;
+    if (wait > 2 ** 31 - 1) return;
+    const t = window.setTimeout(() => forceRefetch.current(), Math.max(0, wait));
+    return () => window.clearTimeout(t);
+  }, [nextBonusAt]);
   // 即時更新：別人抽完一兩秒內就推過來（Cloudflare 版才有）；定時更新留著當備援
   useEffect(() => {
     let alive = true;
@@ -118,6 +129,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     catchUp.current = () => {
       if (dirty) refetch();
     };
+    forceRefetch.current = refetch;
     let refetchTimer = 0;
     const live = connectLive(eventId, (m) => {
       if (!alive) return;
@@ -145,7 +157,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       version.current = m.v;
       setD((cur) =>
         cur
-          ? { ...cur, version: m.v, prizes: pub.prizes, admins: pub.admins, publicDraws: pub.publicDraws, publicLog: cur.publicLog.items.length > pub.publicLog.items.length ? cur.publicLog : pub.publicLog }
+          ? { ...cur, version: m.v, prizes: pub.prizes, admins: pub.admins, publicDraws: pub.publicDraws, bonus: pub.bonus ?? cur.bonus, publicLog: cur.publicLog.items.length > pub.publicLog.items.length ? cur.publicLog : pub.publicLog }
           : cur,
       );
     });

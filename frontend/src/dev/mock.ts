@@ -232,7 +232,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
       const ids: string[] = p.prizeIds || [];
       const at = p.at ? Date.parse(p.at) : Date.now() + Number(p.delayMin) * 1000;
       const key = p.n + ':' + [...ids].sort().join(',');
-      if (bonusRounds.some((r) => !r.revokedAt && Date.parse(r.at) > Date.now() && (r as any).key === key)) throw Object.assign(new Error('已經有相同的預約了'), { code: 'BAD_REQUEST' });
+      if (bonusRounds.some((r) => !r.revokedAt && (r as any).key === key && (Date.parse(r.at) > Date.now() || Date.parse(r.createdAt) > Date.now() - 5000))) throw Object.assign(new Error('已經有相同的預約了'), { code: 'BAD_REQUEST' });
       const picked = prizes.filter((x) => ids.includes(x.id));
       bonusRounds.push({ id: String(Date.now()), n: Number(p.n), prizeIds: ids, tiers: [...new Set(picked.map((x) => x.tier))], prizes: picked.map((x) => ({ tier: x.tier, name: x.name })), at: iso(at), createdAt: iso(Date.now()), byName: ME.name, announce: !!p.announce, live: false, revokedAt: null, key } as any);
       return adminData();

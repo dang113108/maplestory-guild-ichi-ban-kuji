@@ -1,3 +1,3 @@
--- 全體加抽：一次給一批人加抽，可排除當下已抽中指定獎項的人（排除名單在發放時固定）
--- [{id, n, prizeIds, tiers, excluded: [{id, name}], at, byId, byName, revokedAt?}]
+-- 全體加抽（預約）：at 起每人 +n；在 at 之前抽中 prizeIds 任一項的人不加（抽獎時從 draws 判斷，不存名單）
+-- [{id, n, prizeIds, tiers, prizes, at, createdAt, byName, announce, key, revokedAt?, live?}]
 ALTER TABLE events ADD COLUMN bonus_draws TEXT NOT NULL DEFAULT '[]';

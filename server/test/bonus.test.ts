@@ -133,8 +133,8 @@ test('預約全體加抽：檢查與權限', async () => {
   fails(await bonus(0), 'BAD_REQUEST');
   fails(await bonus(101), 'BAD_REQUEST');
   fails(await bonus(1, ['nope']), 'BAD_REQUEST');
-  fails(await bonus(1, [], { delayMin: 4 }), 'BAD_REQUEST');
-  fails(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, at: new Date(w.now + 60_000).toISOString() }), 'BAD_REQUEST', /5 分鐘/);
+  fails(await bonus(1, [], { delayMin: -1 }), 'BAD_REQUEST');
+  fails(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, at: new Date(w.now - 5 * 60_000).toISOString() }), 'BAD_REQUEST', /過了/);
   fails(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, at: new Date(w.now + 3 * 86400e3).toISOString() }), 'BAD_REQUEST', /結束/);
   ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, at: new Date(w.now + 10 * 60_000).toISOString() }));
   fails(await w.as(P_HOST, OWNER, 'draws.bonusRevoke', { eventId: ev, roundId: 'nope' }), 'NOT_FOUND');
@@ -187,4 +187,53 @@ test('預約全體加抽：和個人加抽、基本抽數相加', async () => {
   // Alice：基本 2 + 第一輪 1 + 個人 3 − 已抽 1
   assert.equal(await left(ALICE), 5);
   assert.equal(await left(BOB), 4);
+});
+
+test('全體加抽：現在生效；5 分鐘內不能再發一次相同的', async () => {
+  const { w, ev, id, drawAs, get, left, bonus } = await setup();
+  await drawAs(ALICE, 'A');
+  w.advance(1000);
+  ok(await bonus(1, [id('A')], { delayMin: 0 }));
+  assert.equal(await left(ALICE), 0);
+  assert.equal(await left(BOB), 2);
+  fails(await bonus(1, [id('A')], { delayMin: 0 }), 'BAD_REQUEST', /相同/);
+  w.advance(5 * MIN + 1000);
+  ok(await bonus(1, [id('A')], { delayMin: 0 }));
+  assert.equal(await left(BOB), 3);
+  const b = (await get(DAVE)).bonus as Bonus[];
+  assert.deepEqual(b.map((x) => x.live), [true, true]);
+  // 生效紀錄的時間是生效時間
+  const logs = w.d1.db.prepare("SELECT time FROM audit_log WHERE event_id = ? AND action = 'draws.bonusLive' ORDER BY id").all(ev) as { time: number }[];
+  assert.equal(logs.length, 2);
+});
+
+test('全體加抽：只打開公開紀錄也會標成生效、寫紀錄（時間是生效時間）', async () => {
+  const { w, ev, bonus } = await setup();
+  ok(await bonus(1, [], { delayMin: 5 }));
+  const at = w.now + 5 * MIN;
+  w.advance(20 * MIN);
+  const pub = ok(await w.as(P_HOST, DAVE, 'event.publicLog', { eventId: ev })).items as { action: string; time: string }[];
+  const l = pub.find((x) => x.action === 'draws.bonusLive')!;
+  assert.equal(Date.parse(l.time), at);
+});
+
+test('全體加抽：刪過紀錄的人，加抽多出來的那一抽不標成重抽', async () => {
+  const { w, ev, drawAs, bonus } = await setup();
+  const d = await drawAs(ALICE, 'C');
+  ok(await w.as(P_HOST, OWNER, 'draw.delete', { eventId: ev, drawId: d.draw.id, restock: true, reason: '測試' }));
+  await drawAs(ALICE, 'C');
+  ok(await bonus(1, [], { delayMin: 0 }));
+  w.advance(1000);
+  await drawAs(ALICE, 'C');
+  const rows = w.d1.db.prepare('SELECT redo_times FROM draws WHERE event_id = ? AND discord_id = ? ORDER BY time').all(ev, ALICE) as { redo_times: number }[];
+  assert.deepEqual(rows.map((r) => r.redo_times), [1, 0]);
+});
+
+test('全體加抽：同賞別有多個獎品只排除其中一個時，公開文字寫獎品名稱', async () => {
+  const w = await standardWorld();
+  const ev = await openEvent(w, P_HOST, [['A', '大抱枕', 5], ['A', '小吊飾', 5], ['B', 'B賞', 5]]);
+  const prizes = ok(await w.as(P_HOST, OWNER, 'event.adminData', { eventId: ev })).prizes as { id: string; name: string }[];
+  const pid = (name: string) => prizes.find((p) => p.name === name)!.id;
+  const r = ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, prizeIds: [pid('大抱枕'), pid('B賞')], delayMin: 0 }));
+  assert.deepEqual(r.bonusRounds[0].tiers, ['A 大抱枕', 'B']);
 });

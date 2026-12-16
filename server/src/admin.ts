@@ -329,32 +329,33 @@ export async function grantDraws(ctx: Ctx, user: SessionUser, eventId: unknown, 
   return getEventAdminData(ctx, user, ev.id);
 }
 
-/** 全體加抽最快幾分鐘後生效（給管理員發現重複、取消的時間） */
-export const BONUS_MIN_DELAY_MS = 5 * 60_000;
+/** 同樣內容（抽數＋排除獎項）的全體加抽，這段時間內不能再發一次（重複按、兩個分頁、兩位管理員） */
+export const BONUS_DUP_MS = 5 * 60_000;
 
 /**
  * 預約全體加抽：at 起每人 +n；在 at 之前抽中 prizeIds 任一項的人不加（抽獎時才判斷，不先存名單）。
- * delayMin（幾分鐘後）或 at（ISO 時間）擇一。announce：生效前在活動頁預告（公開紀錄也這時才寫）。
+ * delayMin（幾分鐘後，0 = 現在）或 at（ISO 時間）擇一。announce：生效前在活動頁預告（公開紀錄也這時才寫）。
  */
 export async function grantBonus(ctx: Ctx, user: SessionUser, eventId: unknown, p: { n?: unknown; prizeIds?: unknown; delayMin?: unknown; at?: unknown; announce?: unknown }) {
   const v = int(p.n, 1, LIMITS.maxDraws, '加抽次數');
   if (p.prizeIds !== undefined && !Array.isArray(p.prizeIds)) throw err('BAD_REQUEST', '排除的獎項格式不正確');
-  const at = p.delayMin !== undefined && p.delayMin !== null && p.delayMin !== '' ? ctx.now + int(p.delayMin, 5, 7 * 24 * 60, '幾分鐘後') * 60_000 : dateMs(p.at, '生效時間');
-  if (at < ctx.now + BONUS_MIN_DELAY_MS - 1000) throw err('BAD_REQUEST', '生效時間最快是 5 分鐘後');
+  const at = p.delayMin !== undefined && p.delayMin !== null && p.delayMin !== '' ? ctx.now + int(p.delayMin, 0, 7 * 24 * 60, '幾分鐘後') * 60_000 : dateMs(p.at, '生效時間');
+  if (at < ctx.now - 60_000) throw err('BAD_REQUEST', '生效時間已經過了');
   const announce = p.announce === true;
   const { ev } = await requirePerm(ctx, user, eventId, 'access');
   if (ev.test_mode) throw err('BAD_REQUEST', '測試模式中不能預約全體加抽');
-  if (at > ev.end_at) throw err('BAD_REQUEST', '生效時間在活動結束之後');
+  if (at >= ev.end_at) throw err('BAD_REQUEST', '生效時間在活動結束之後');
   const prizes = (await ctx.db.prepare('SELECT id, tier, name FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(ev.id).all<{ id: string; tier: string; name: string }>()).results;
   const want = new Set((p.prizeIds as unknown[] | undefined || []).map(String));
   const picked = prizes.filter((x) => want.has(x.id));
   if (picked.length !== want.size) throw err('BAD_REQUEST', '找不到要排除的獎項，請重新整理');
   const ids = picked.map((x) => x.id);
-  // 同樣內容（抽數＋排除獎項）的預約還沒生效又送一次：擋下（重複按、兩個分頁）
+  // 同樣內容（抽數＋排除獎項）：還沒生效、或 5 分鐘內剛發過，就擋下
   const key = v + ':' + [...ids].sort().join(',');
-  if (bonusRounds(ev).some((r) => !r.revokedAt && r.at > ctx.now && r.key === key)) throw err('BAD_REQUEST', '已經有相同的預約了');
+  if (bonusRounds(ev).some((r) => !r.revokedAt && r.key === key && (r.at > ctx.now || r.createdAt > ctx.now - BONUS_DUP_MS))) throw err('BAD_REQUEST', '已經有相同的全體加抽（還沒生效或 5 分鐘內剛發過）');
   const round = {
-    id: uuid(), n: v, prizeIds: ids, tiers: [...new Set(picked.map((x) => x.tier))], prizes: picked.map((x) => ({ tier: x.tier, name: x.name })),
+    // 公開顯示用：同賞別有好幾個獎品、只排除其中幾個時，寫出獎品名稱（免得抽到另一個的人以為自己被排除）
+    id: uuid(), n: v, prizeIds: ids, tiers: [...new Set(picked.map((x) => (prizes.filter((y) => y.tier === x.tier).every((y) => want.has(y.id)) ? x.tier : `${x.tier} ${x.name}`)))], prizes: picked.map((x) => ({ tier: x.tier, name: x.name })),
     at, createdAt: ctx.now, byName: user.name, announce, key,
   };
   const res = await ctx.db.batch([
@@ -363,15 +364,15 @@ export async function grantBonus(ctx: Ctx, user: SessionUser, eventId: unknown, 
         `UPDATE events SET bonus_draws = json_insert(bonus_draws, '$[#]', json(?3)), version = version + 1
          WHERE id = ?1 AND space_id = ?2 AND test_mode = 0 AND json_array_length(bonus_draws) < 100
            AND NOT EXISTS (SELECT 1 FROM json_each(bonus_draws) b WHERE json_extract(b.value, '$.revokedAt') IS NULL
-             AND json_extract(b.value, '$.at') > ?4 AND json_extract(b.value, '$.key') = ?5)`,
+             AND json_extract(b.value, '$.key') = ?5 AND (json_extract(b.value, '$.at') > ?4 OR json_extract(b.value, '$.createdAt') > ?6))`,
       )
-      .bind(ev.id, ctx.space.id, JSON.stringify(round), ctx.now, key),
+      .bind(ev.id, ctx.space.id, JSON.stringify(round), ctx.now, key, ctx.now - BONUS_DUP_MS),
     // 有預告才現在公開；沒預告的等生效時再寫公開紀錄（activateBonus）
     logStmtIf(ctx, user, ev.id, announce ? 'draws.bonus' : 'draws.bonus.private', { n: v, tiers: round.tiers, at: iso(at), announce }, 'changes() > 0', []),
   ]);
   if (!res[0].meta.changes) {
     if (bonusRounds(ev).length >= 100) throw err('BAD_REQUEST', '全體加抽最多 100 輪（含已取消）');
-    throw err('BAD_REQUEST', '沒有預約成功：已經有相同的預約，或活動剛切到測試模式，請重新整理再試');
+    throw err('BAD_REQUEST', '沒有成功：已經有相同的全體加抽，或活動剛切到測試模式，請重新整理再試');
   }
   return getEventAdminData(ctx, user, ev.id);
 }
@@ -411,13 +412,14 @@ export async function setBonusAnnounce(ctx: Ctx, user: SessionUser, eventId: unk
   if (r.revokedAt || r.at <= ctx.now) throw err('BAD_REQUEST', '只有還沒生效的預約能改');
   if (!!r.announce === want) return getEventAdminData(ctx, user, ev.id);
   const path = `$[${i}]`;
-  await ctx.db.batch([
+  const res = await ctx.db.batch([
     ctx.db
       .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, ?3, json(?4)), version = version + 1 WHERE id = ?1 AND space_id = ?2 AND json_extract(bonus_draws, ?5) = ?6 AND json_extract(bonus_draws, ?7) IS NULL AND json_extract(bonus_draws, ?8) > ?9`)
       .bind(ev.id, ctx.space.id, path + '.announce', want ? 'true' : 'false', path + '.id', id, path + '.revokedAt', path + '.at', ctx.now),
     // 改成預告：這時公開預約內容
     logStmtIf(ctx, user, ev.id, want ? 'draws.bonus' : 'draws.bonusHide', { n: r.n, tiers: r.tiers, at: iso(r.at), announce: want }, 'changes() > 0', []),
   ]);
+  if (!res[0].meta.changes) throw err('BAD_REQUEST', '沒有改到：這一輪剛生效或被取消了，請重新整理');
   return getEventAdminData(ctx, user, ev.id);
 }
 

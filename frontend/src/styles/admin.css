@@ -1676,3 +1676,10 @@
 .quota-table .draws-actions {
   gap: 4px;
 }
+.quota-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}

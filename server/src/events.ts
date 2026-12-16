@@ -188,6 +188,8 @@ function publicBonus(ev: EventRow, rows: { discord_id: string; name: string; pri
  * 同時寫一筆公開紀錄（預約時沒預告的，這時才公開）。回傳有沒有改到。
  */
 export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
+  // 測試模式中先不標（結束測試後再標）；抽數本身照時間算，不靠這個旗標
+  if (ev.test_mode) return false;
   const rounds = bonusRounds(ev);
   const due = rounds.map((r, i) => ({ r, i })).filter(({ r }) => !r.revokedAt && !r.live && r.at <= ctx.now);
   if (!due.length) return false;
@@ -199,7 +201,8 @@ export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
         .bind(ev.id, ctx.space.id, r.id),
       ctx.db
         .prepare(`INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) SELECT ?1, ?2, '', ?3, ?4, 'draws.bonusLive', ?5, 1 WHERE changes() > 0`)
-        .bind(ctx.space.id, ctx.now, r.byName, ev.id, JSON.stringify({ n: r.n, tiers: r.tiers, at: iso(r.at) })),
+        // 紀錄時間用生效時間（標記可能晚一點才發生：有人打開活動頁時）
+        .bind(ctx.space.id, r.at, r.byName, ev.id, JSON.stringify({ n: r.n, tiers: r.tiers, at: iso(r.at) })),
     );
   }
   const res = await ctx.db.batch(stmts);
@@ -321,7 +324,8 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
   }
   // 預約的全體加抽到時間了：標成生效、加版本號，推給開著活動頁的人
   if (await activateBonus(ctx, ev)) {
-    pushEvent(ctx, ev.id, false);
+    // 每個人的抽數都變了：叫開著頁面的人整個重讀（公開資料推送不含個人抽數）
+    pushEvent(ctx, ev.id, true);
     ev = (await ctx.db.prepare('SELECT * FROM events WHERE id = ?').bind(ev.id).first<EventRow>()) || ev;
   }
   const pollMs = status === 'open' || status === 'upcoming' ? POLL_OPEN_MS : POLL_IDLE_MS;
@@ -369,6 +373,7 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
 
 export async function getPublicLogPage(ctx: Ctx, user: SessionUser, eventId: unknown, offset: unknown) {
   const { ev } = await enterEvent(ctx, user, eventId);
+  if (await activateBonus(ctx, ev)) pushEvent(ctx, ev.id, true);
   return publicLog(ctx, ev.id, Math.max(0, Math.floor(Number(offset) || 0)));
 }
 
@@ -513,7 +518,9 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
          NULL,
          -- 重抽：這一抽用的是「被刪掉的紀錄退回來的次數」（已抽 + 被刪 ≥ 可抽次數）；公開時才寫「重抽結果」
          -- 測試模式抽的不算重抽（否則開籤時會寫公開的「重抽結果」，測試結束清掉籤也留在公開紀錄）
-         CASE WHEN ?11 > 0 AND (SELECT test_mode FROM events WHERE id = ?1) = 0 AND (SELECT COUNT(*) FROM draws x WHERE x.event_id = ?1 AND x.discord_id = ?2) + ?11 >= (SELECT ${QUOTA_SQL} FROM events e WHERE e.id = ?1) THEN ?11 ELSE 0 END
+         -- 被刪幾次就最多標幾張重抽（之後因加抽多出來的抽數不算重抽）
+         CASE WHEN ?11 > 0 AND (SELECT test_mode FROM events WHERE id = ?1) = 0 AND (SELECT COUNT(*) FROM draws x WHERE x.event_id = ?1 AND x.discord_id = ?2) + ?11 >= (SELECT ${QUOTA_SQL} FROM events e WHERE e.id = ?1)
+           AND (SELECT COUNT(*) FROM draws x WHERE x.event_id = ?1 AND x.discord_id = ?2 AND x.redo_times > 0) < ?11 THEN ?11 ELSE 0 END
        FROM prizes WHERE event_id = ?1 AND last_draw_id = ?3`,
     ).bind(ev.id, user.id, drawId, null, sp, ctx.now, reqId, user.name, guildTagOf(ctx, roles), JSON.stringify(guildAllowed(ctx, roles)), deletes),
     // 3. 紀錄（只有真的抽到才寫）

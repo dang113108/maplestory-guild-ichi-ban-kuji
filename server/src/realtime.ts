@@ -79,7 +79,7 @@ export function pushEvent(ctx: Ctx, id: string, refetch: boolean) {
     // 測試模式：不把資料（測試抽的籤）直接推出去，叫大家自己重讀；重讀會檢查權限，一般人讀不到
     if (refetch || ev.test_mode) return void (await stub.fetch('https://room/notify', { method: 'POST', headers, body: JSON.stringify({ v: ev.version, refetch: true }) }));
     const pub = await eventPublicData(ctx, ev);
-    let msg = JSON.stringify({ v: pub.version, refetch, pub: { prizes: pub.prizes, publicDraws: pub.publicDraws, publicLog: pub.publicLog, admins: pub.admins } });
+    let msg = JSON.stringify({ v: pub.version, refetch, pub: { prizes: pub.prizes, publicDraws: pub.publicDraws, publicLog: pub.publicLog, admins: pub.admins, bonus: pub.bonus } });
     if (msg.length > MAX_PUSH) msg = JSON.stringify({ v: pub.version, refetch: true });
     await stub.fetch('https://room/notify', { method: 'POST', body: msg, headers });
   })().catch((e) => console.warn('notify failed:', String((e as Error)?.message || e)));

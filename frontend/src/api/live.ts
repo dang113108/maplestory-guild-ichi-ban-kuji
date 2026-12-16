@@ -1,5 +1,5 @@
 import { IS_APP } from '../space';
-import type { AdminEntry, Draw, LogPage, Prize } from '../types';
+import type { AdminEntry, Draw, LogPage, Prize, PublicBonus } from '../types';
 
 /** 伺服器推來的活動更新：v = 活動版本號；refetch = 請自己重新讀（影響個人狀態的變更） */
 export interface LiveMsg {
@@ -7,7 +7,7 @@ export interface LiveMsg {
   refetch: boolean;
   /** 請讀一次活動（伺服器會順便公開超過時間沒開的籤） */
   poke?: boolean;
-  pub?: { prizes: Prize[]; publicDraws: Draw[]; publicLog: LogPage; admins: AdminEntry[] };
+  pub?: { prizes: Prize[]; publicDraws: Draw[]; publicLog: LogPage; admins: AdminEntry[]; bonus?: PublicBonus[] };
 }
 
 export interface LiveConn {

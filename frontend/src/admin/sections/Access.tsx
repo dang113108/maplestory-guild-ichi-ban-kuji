@@ -6,7 +6,7 @@ import { RolePicker } from '../RolePicker';
 import { AsyncButton, StatusStamp, useBusy } from '../../ui/controls';
 import { MemberPicker } from '../../ui/MemberPicker';
 import { useUI } from '../../ui/AppUI';
-import { fmtTime, fromLocalInput } from '../../lib/format';
+import { fmtTime, fromLocalInput, toLocalInput } from '../../lib/format';
 
 export function AccessSection({ data, call }: SectionProps) {
   const { ask } = useUI();
@@ -171,6 +171,8 @@ function PersonalCell({ id, name, value, quota, grant }: { id: string; name: str
 }
 
 type QuotaFilter = 'all' | 'left' | 'done' | 'skipped';
+/** 總覽表一頁幾人 */
+const PAGE = 50;
 const FILTERS: [QuotaFilter, string][] = [
   ['all', '全部'],
   ['left', '還有剩'],
@@ -183,6 +185,7 @@ function QuotaTable({ data, grant }: { data: SectionProps['data']; grant: (id: s
   const t = data.quotaTable;
   const [q, setQ] = useState('');
   const [f, setF] = useState<QuotaFilter>('all');
+  const [page, setPage] = useState(0);
   if (!t) return null;
   const rounds = data.bonusRounds || [];
   const roundText = (id: string) => {
@@ -193,12 +196,32 @@ function QuotaTable({ data, grant }: { data: SectionProps['data']; grant: (id: s
     .filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()) || r.discordId.includes(q))
     .filter((r) => (f === 'left' ? r.quota > r.used : f === 'done' ? r.used > 0 && r.quota <= r.used : f === 'skipped' ? r.skipped.length > 0 : true))
     .sort((a, b) => b.used - a.used || a.name.localeCompare(b.name));
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  const cur = Math.min(page, pages - 1);
+  const shown = rows.slice(cur * PAGE, cur * PAGE + PAGE);
   return (
     <>
       <div className="quota-tools">
-        <input type="search" placeholder="搜尋名字" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input
+          type="search"
+          placeholder="搜尋名字"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPage(0);
+          }}
+        />
         {FILTERS.map(([k, label]) => (
-          <button key={k} type="button" className="bonus-tier" aria-pressed={f === k} onClick={() => setF(k)}>
+          <button
+            key={k}
+            type="button"
+            className="bonus-tier"
+            aria-pressed={f === k}
+            onClick={() => {
+              setF(k);
+              setPage(0);
+            }}
+          >
             {label}
           </button>
         ))}
@@ -217,7 +240,7 @@ function QuotaTable({ data, grant }: { data: SectionProps['data']; grant: (id: s
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {shown.map((r) => (
               <tr key={r.discordId} className={r.quota <= r.used ? 'is-done' : ''}>
                 <td>{r.name || r.discordId}</td>
                 <td>{r.base}</td>
@@ -239,6 +262,19 @@ function QuotaTable({ data, grant }: { data: SectionProps['data']; grant: (id: s
         </table>
         {!rows.length && <p className="muted small">沒有符合的人。</p>}
       </div>
+      {pages > 1 && (
+        <div className="quota-pager small">
+          <button type="button" className="btn btn--small" disabled={cur === 0} onClick={() => setPage(cur - 1)}>
+            上一頁
+          </button>
+          <span>
+            {cur + 1} / {pages}（共 {rows.length} 人）
+          </span>
+          <button type="button" className="btn btn--small" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>
+            下一頁
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -334,6 +370,7 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
 }
 
 const WHEN: [string, string][] = [
+  ['0', '現在'],
   ['5', '5 分鐘後'],
   ['30', '30 分鐘後'],
   ['60', '1 小時後'],
@@ -347,12 +384,13 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const rounds = data.bonusRounds || [];
   const [n, setN] = useState('1');
   // 預設沿用上一輪排除的獎項
-  const [picked, setPick] = useState<string[]>(() => rounds[rounds.length - 1]?.prizeIds || []);
+  const [picked, setPick] = useState<string[]>(() => [...rounds].reverse().find((r) => !r.revokedAt)?.prizeIds || []);
   const pick = picked.filter((id) => prizes.some((p) => p.id === id));
   const [when, setWhen] = useState('5');
   const [at, setAt] = useState('');
   const [announce, setAnnounce] = useState(true);
   const [open, setOpen] = useState('');
+  const [all, setAll] = useState(false);
   const [busy, run] = useBusy();
   const v = Number(n);
   const valid = Number.isInteger(v) && v >= 1 && v <= 100 && (when !== 'at' || !!at);
@@ -372,11 +410,12 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
 
   const grant = () =>
     run(async () => {
-      const whenText = when === 'at' ? fmtTime(fromLocalInput(at)) + ' 起' : `${WHEN.find((x) => x[0] === when)?.[1]}生效`;
+      const whenText = when === 'at' ? fmtTime(fromLocalInput(at)) + ' 起' : when === '0' ? '現在生效' : `${WHEN.find((x) => x[0] === when)?.[1]}生效`;
+      const soon = when === '0';
       const now = live.length ? `\n\n目前已有：\n${live.map((r) => `・${fmtTime(r.at)} ${sign(r.n)}${r.tiers.length ? `（排除 ${r.tiers.join('、')}）` : ''}`).join('\n')}` : '';
-      const msg = `全體加抽 ${sign(v)}，${whenText}${tiers.length ? `\n生效前抽中 ${tiers.join('、')} 的人不加` : ''}${announce ? '\n生效前在活動頁預告' : ''}${now}`;
-      const ok = await ask(msg, [{ label: '預約', value: true, tone: 'primary' }]);
-      if (ok) await call('draws.bonus', { n: v, prizeIds: pick, announce, ...(when === 'at' ? { at: fromLocalInput(at) } : { delayMin: Number(when) }) }, '已預約加抽');
+      const msg = `全體加抽 ${sign(v)}，${whenText}${tiers.length ? `\n${soon ? '已' : '生效前'}抽中 ${tiers.join('、')} 的人不加` : ''}${announce && !soon ? '\n生效前在活動頁預告' : ''}${now}`;
+      const ok = await ask(msg, [{ label: soon ? '發放' : '預約', value: true, tone: 'primary' }]);
+      if (ok) await call('draws.bonus', { n: v, prizeIds: pick, announce: announce && !soon, ...(when === 'at' ? { at: fromLocalInput(at) } : { delayMin: Number(when) }) }, soon ? '已發放加抽' : '已預約加抽');
     });
   const revoke = async (r: BonusRound) => {
     const isLive = Date.parse(r.at) <= Date.now();
@@ -408,26 +447,38 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
       <div className="bonus-tiers bonus-when">
         <span className="muted small">生效</span>
         {WHEN.map(([k, label]) => (
-          <button key={k} type="button" className="bonus-tier" aria-pressed={when === k} onClick={() => setWhen(k)}>
+          <button
+            key={k}
+            type="button"
+            className="bonus-tier"
+            aria-pressed={when === k}
+            onClick={() => {
+              setWhen(k);
+              // 指定時間：預設 5 分鐘後
+              if (k === 'at' && !at) setAt(toLocalInput(new Date(Date.now() + 5 * 60_000).toISOString()));
+            }}
+          >
             {label}
           </button>
         ))}
         {when === 'at' && <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />}
       </div>
-      <label className="check bonus-announce">
-        <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} />
-        <span>生效前在活動頁預告</span>
-      </label>
+      {when !== '0' && (
+        <label className="check bonus-announce">
+          <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} />
+          <span>生效前在活動頁預告</span>
+        </label>
+      )}
       <p className="bonus-preview small">
         {pick.length ? (names.length ? `目前會排除 ${names.length} 人：${names.join('、')}` : '目前沒人抽中這些賞') : '所有人都加'}
       </p>
       <AsyncButton tone="primary" disabled={!valid || busy || testMode} onClick={grant}>
-        預約
+        {when === '0' ? '發放' : '預約'}
       </AsyncButton>
 
       {rounds.length > 0 && (
         <ul className="role-list bonus-list">
-          {[...rounds].reverse().map((r) => {
+          {[...rounds].reverse().slice(0, all ? undefined : 10).map((r) => {
             const isLive = Date.parse(r.at) <= Date.now();
             const ex = r.tiers.length ? excludedBy(r.prizeIds, Date.parse(r.at)) : [];
             return (
@@ -462,6 +513,11 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
             );
           })}
         </ul>
+      )}
+      {rounds.length > 10 && (
+        <button type="button" className="link-btn small" onClick={() => setAll(!all)}>
+          {all ? '只顯示最近 10 輪' : `顯示全部 ${rounds.length} 輪`}
+        </button>
       )}
     </>
   );
