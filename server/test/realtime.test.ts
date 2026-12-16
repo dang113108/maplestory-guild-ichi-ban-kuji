@@ -70,6 +70,23 @@ test('即時更新', async (t) => {
     assert.equal(rooms.calls[1].due, 0, 'opened: nothing left to auto-reveal, room cancels its alarm');
   });
 
+  await t.test('全體加抽：預約後房間鬧鐘設在生效時間；到時讀活動時標生效、叫大家重讀並取消鬧鐘', async () => {
+    const w = await standardWorld();
+    const ev = await openEvent(w, P_HOST);
+    const rooms = fakeRooms();
+    w.env.ROOMS = rooms;
+    const r = ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, prizeIds: [], delayMin: 5 }));
+    await tick();
+    const at = Date.parse(r.bonusRounds[0].at);
+    assert.equal(rooms.calls.at(-1)!.due, at + 2000);
+    w.advance(5 * 60_000 + 2000);
+    ok(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev }));
+    await tick();
+    const last = rooms.calls.at(-1)!;
+    assert.equal(JSON.parse(last.body).refetch, true);
+    assert.equal(last.due, 0);
+  });
+
   await t.test('admin changes that affect personal state ask to refetch; reads do not notify', async () => {
     const w = await standardWorld();
     const ev = await openEvent(w, P_HOST);

@@ -934,7 +934,7 @@
   text-align: left;
 }
 .table-wrap {
-  overflow-x: auto;
+  overflow-x: auto; /* 窄螢幕才橫向捲 */
 }
 
 /* 抽獎紀錄：抽完留言 */
@@ -1632,7 +1632,7 @@
   padding: 5px 8px;
 }
 .quota-table-wrap {
-  overflow-x: auto;
+  overflow-x: auto; /* 窄螢幕才橫向捲 */
   border: 1.5px solid rgba(33, 26, 20, 0.25);
 }
 .quota-table {

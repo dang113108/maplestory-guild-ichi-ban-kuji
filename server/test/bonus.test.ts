@@ -294,3 +294,15 @@ test('全體加抽：超過 20 輪同時到期，一次全部標成生效', asyn
   assert.equal(b.length, 25);
   assert.ok(b.every((x) => x.live));
 });
+
+test('全體加抽：房間鬧鐘取下一張籤公開與下一輪加抽生效較早者；過期未標的也算；測試模式不算', async () => {
+  const { nextDue } = await import('../src/realtime.ts');
+  const ev = (rounds: object[], test_mode = 0) => ({ bonus_draws: JSON.stringify(rounds), test_mode }) as never;
+  const r = (at: number, extra: object = {}) => ({ id: String(at), n: 1, prizeIds: [], tiers: [], prizes: [], at, createdAt: 0, byName: '', announce: false, key: '', ...extra });
+  assert.equal(nextDue(0, ev([])), 0);
+  assert.equal(nextDue(5000, ev([r(9000)])), 5000);
+  assert.equal(nextDue(50000, ev([r(9000), r(7000)])), 9000);
+  assert.equal(nextDue(0, ev([r(9000, { live: 1 }), r(8000, { revokedAt: 1 })])), 0);
+  assert.equal(nextDue(0, ev([r(100)])), 2100); // 過期的也算（房間馬上叫）
+  assert.equal(nextDue(0, ev([r(9000)], 1)), 0);
+});

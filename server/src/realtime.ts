@@ -2,7 +2,7 @@
 import type { Ctx } from './context.ts';
 import { blockedByMaintenance, currentUser } from './auth.ts';
 import { REVEAL_HOLD_MS, UNCHANGED, enterEvent, eventPublicData } from './events.ts';
-import { bonusRounds, requireEvent } from './models.ts';
+import { type EventRow, bonusRounds, requireEvent } from './models.ts';
 import { rateLimit } from './ratelimit.ts';
 import { REVEAL_DUE_HEADER } from './room.ts';
 
@@ -56,6 +56,16 @@ async function nextRevealDue(ctx: Ctx, eventId: string): Promise<number> {
   return r?.t ? r.t + REVEAL_HOLD_MS + 5000 : 0;
 }
 
+/**
+ * 房間鬧鐘要設在什麼時候（0 = 不用）：下一張籤該公開的時間、下一個預約的全體加抽生效時間（+2 秒），取早的。
+ * 加抽已經過了還沒標生效的也算（時間在過去 = 房間馬上叫一個分頁讀，讀的時候標）；測試模式中不標，所以不算。
+ */
+export function nextDue(revealDue: number, ev: EventRow): number {
+  const ts = ev.test_mode ? [] : bonusRounds(ev).filter((r) => !r.revokedAt && !r.live).map((r) => r.at + 2000);
+  if (revealDue > 0) ts.push(revealDue);
+  return ts.length ? Math.max(1, Math.min(...ts)) : 0;
+}
+
 /** 把活動目前的公開資料推給房間（refetch = 請前端自己重新讀）；順便告訴房間下一張沒開的籤什麼時候該公開 */
 export function pushEvent(ctx: Ctx, id: string, refetch: boolean) {
   const stub = id ? room(ctx, id) : null;
@@ -74,12 +84,7 @@ export function pushEvent(ctx: Ctx, id: string, refetch: boolean) {
     }
     const at = Date.now();
     const [ev, revealDue] = await Promise.all([requireEvent(ctx, id), nextRevealDue(ctx, id)]);
-    // 預約的全體加抽（含沒預告的）到時間也叫一個分頁讀一次：伺服器讀的時候標生效並叫大家重讀
-    // （只看還沒到的；已經過了還沒標的，下一個打開頁面的人會標，不重複叫免得一直響）
-    const now = Date.now();
-    const bonusAt = ev.test_mode ? Infinity : Math.min(...bonusRounds(ev).filter((r) => !r.revokedAt && !r.live && r.at + 2000 > now).map((r) => r.at + 2000), Infinity);
-    const due = [revealDue, Number.isFinite(bonusAt) ? bonusAt : 0].filter((t) => t > 0).reduce((a, b) => Math.min(a, b), Infinity);
-    const dueAt = Number.isFinite(due) ? due : 0;
+    const dueAt = nextDue(revealDue, ev);
     // 附上計算的時間：兩個推送先後顛倒時，房間不會被比較舊的蓋掉
     const headers = { [REVEAL_DUE_HEADER]: `${dueAt}@${at}` };
     // 測試模式：不把資料（測試抽的籤）直接推出去，叫大家自己重讀；重讀會檢查權限，一般人讀不到
