@@ -31,8 +31,9 @@ const WORST: GiftVars = {
   最大獎: 'あ'.repeat(GIFT_TOP_MAX) + '…',
 };
 
-export type GiftMsgs = { useDefault: boolean; lines: string[] };
-export const GIFT_DEFAULT_MSGS: GiftMsgs = { useDefault: true, lines: [] };
+/** off：不要用的預設訊息（原文）；lines：自訂訊息 */
+export type GiftMsgs = { off: string[]; lines: string[] };
+export const GIFT_DEFAULT_MSGS: GiftMsgs = { off: [], lines: [] };
 
 /** 預設訊息 */
 export const GIFT_DEFAULT_LINES = [
@@ -111,24 +112,30 @@ export function clipName(s: string, max = GIFT_NAME_MAX): string {
   return a.length > max ? a.slice(0, max).join('') + '…' : a.join('');
 }
 
-/** 資料庫存的 JSON → 設定（壞掉或沒設定 = 預設） */
+/** 有勾選的預設訊息 */
+export function activeDefaults(msgs: GiftMsgs): string[] {
+  return GIFT_DEFAULT_LINES.filter((l) => !msgs.off.includes(l));
+}
+
+/** 資料庫存的 JSON → 設定（壞掉、沒設定、或什麼都沒勾 = 全部預設） */
 export function parseGiftMsgs(raw: unknown): GiftMsgs {
   try {
-    const o = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw;
-    if (!o || typeof o !== 'object') return { ...GIFT_DEFAULT_MSGS };
-    const lines = Array.isArray((o as GiftMsgs).lines) ? (o as GiftMsgs).lines.filter((x) => typeof x === 'string' && !giftLineError(x)).slice(0, GIFT_MAX_LINES) : [];
-    const useDefault = (o as GiftMsgs).useDefault !== false || !lines.length;
-    return { useDefault, lines };
+    const o = (typeof raw === 'string' ? JSON.parse(raw || '{}') : raw) as Partial<GiftMsgs> | null;
+    if (!o || typeof o !== 'object') return { off: [], lines: [] };
+    const lines = Array.isArray(o.lines) ? o.lines.filter((x) => typeof x === 'string' && !giftLineError(x)).slice(0, GIFT_MAX_LINES) : [];
+    const off = Array.isArray(o.off) ? GIFT_DEFAULT_LINES.filter((l) => o.off!.includes(l)) : [];
+    return off.length >= GIFT_DEFAULT_LINES.length && !lines.length ? { off: [], lines } : { off, lines };
   } catch {
-    return { ...GIFT_DEFAULT_MSGS };
+    return { off: [], lines: [] };
   }
 }
 
-/** 從設定裡隨機挑一句（rand 方便測試）。沒有最大獎時跳過提到最大獎的句子 */
+/** 從設定裡隨機挑一句（rand 方便測試）。沒有最大獎時跳過提到最大獎的句子；都挑不到就退回全部預設 */
 export function pickGiftLine(msgs: GiftMsgs, hasTop: boolean, rand = Math.random): string {
   const ok = (l: string) => hasTop || !l.includes('{{最大獎}}');
   const custom = msgs.lines.filter(ok);
-  const def = msgs.useDefault || !custom.length ? GIFT_DEFAULT_LINES.filter(ok) : [];
+  let def = activeDefaults(msgs).filter(ok);
+  if (!custom.length && !def.length) def = GIFT_DEFAULT_LINES.filter(ok);
   const pool = custom.length && (!def.length || rand() < GIFT_CUSTOM_WEIGHT) ? custom : def;
   return pool[Math.floor(rand() * pool.length)] || GIFT_DEFAULT_LINES[0];
 }

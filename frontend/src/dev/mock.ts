@@ -1,5 +1,5 @@
 import { b64url, hmacSha256 } from './hmac';
-import { GIFT_MAX_LINES, type GiftMsgs, cleanGiftLine, giftLineError } from '../lib/giftMsg';
+import { GIFT_DEFAULT_LINES, GIFT_MAX_LINES, type GiftMsgs, cleanGiftLine, giftLineError } from '../lib/giftMsg';
 /* 只在 `npm run dev` 並加上 ?mock 時使用的假後端，正式版不會打包進去 */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -107,14 +107,14 @@ const myGift = () => {
   const rs = activeRounds().filter((r) => !skippedBy(r, ME.id));
   const last = [...rs].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[rs.length - 1];
   const left = Math.min(rs.reduce((n, r) => n + r.n, 0), myLeft());
-  return last && left > 0 ? { id: last.id, at: Date.parse(last.at), n: last.n, by: last.byName, left, ...(giftMsgs.lines.length ? { msgs: giftMsgs } : {}) } : null;
+  return last && left > 0 ? { id: last.id, at: Date.parse(last.at), n: last.n, by: last.byName, left, ...(giftMsgs.lines.length || giftMsgs.off.length ? { msgs: giftMsgs } : {}) } : null;
 };
 // 祝賀訊息（?giftmsg：一開始就有兩句自訂）
 let giftMsgs: GiftMsgs = new URLSearchParams(location.search).has('giftmsg')
-  ? { useDefault: true, lines: ['{{發放人}} 請 {{抽獎人}} 再抽 {{加幾抽}} 次', '{{抽獎人}}，{{最大獎}} 還在等你'] }
+  ? { off: [], lines: ['{{發放人}} 請 {{抽獎人}} 再抽 {{加幾抽}} 次', '{{抽獎人}}，{{最大獎}} 還在等你'] }
   : new URLSearchParams(location.search).has('giftlong')
-  ? { useDefault: false, lines: ['{{發放人}}請{{抽獎人}}再抽{{加幾抽}}次衝{{最大獎}}'] }
-  : { useDefault: true, lines: [] };
+  ? { off: [...GIFT_DEFAULT_LINES], lines: ['{{發放人}}請{{抽獎人}}再抽{{加幾抽}}次衝{{最大獎}}'] }
+  : { off: [], lines: [] };
 let closed = false;
 // 測試模式（網址加 &test 一開始就是測試模式）
 let testMode = new URLSearchParams(location.search).has('test');
@@ -277,8 +277,9 @@ export async function mockApi(action: string, p: any): Promise<any> {
         if (!lines.includes(l)) lines.push(l);
       }
       if (lines.length > GIFT_MAX_LINES) throw Object.assign(new Error(`自訂訊息最多 ${GIFT_MAX_LINES} 句`), { code: 'BAD_REQUEST' });
-      if (p.useDefault === false && !lines.length) throw Object.assign(new Error('不用預設訊息時，至少要有一句自訂訊息'), { code: 'BAD_REQUEST' });
-      giftMsgs = { useDefault: p.useDefault !== false || !lines.length, lines };
+      const off = GIFT_DEFAULT_LINES.filter((l) => ((p.off as string[]) || []).includes(l));
+      if (off.length >= GIFT_DEFAULT_LINES.length && !lines.length) throw Object.assign(new Error('至少要留一句訊息：勾一句預設訊息，或加一句自訂訊息'), { code: 'BAD_REQUEST' });
+      giftMsgs = { off, lines };
       return adminData();
     }
     case 'draws.bonusRevoke': {

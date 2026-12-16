@@ -107,7 +107,7 @@ export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): 
     case 'draws.bonus': return A.grantBonus(ctx, user, p.eventId, p);
     case 'draws.bonusAnnounce': return A.setBonusAnnounce(ctx, user, p.eventId, p.roundId, p.on);
     case 'draws.bonusRevoke': return A.revokeBonus(ctx, user, p.eventId, p.roundId);
-    case 'event.setGiftMsgs': return A.setGiftMsgs(ctx, user, p.eventId, p.useDefault, p.lines);
+    case 'event.setGiftMsgs': return A.setGiftMsgs(ctx, user, p.eventId, p.off, p.lines);
     case 'guild.roles':
       await requireCreator(ctx, user);
       return { roles: await A.guildRoles(ctx), saved: await A.savedRoles(ctx) };

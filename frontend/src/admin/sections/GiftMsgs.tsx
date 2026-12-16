@@ -15,6 +15,7 @@ import {
   type WeatherManifest,
 } from "../../event/Celebration";
 import {
+  activeDefaults,
   GIFT_DEFAULT_LINES,
   GIFT_MAX_LINES,
   GIFT_MAX_SHOWN,
@@ -37,7 +38,7 @@ export function GiftPanel({
   readOnly: boolean;
   adminName: string;
 }) {
-  const server: GiftMsgs = data.giftMsgs || { useDefault: true, lines: [] };
+  const server: GiftMsgs = data.giftMsgs || { off: [], lines: [] };
   const { draft, patch, isDirty, reset } = useDraft<GiftMsgs>(
     server,
     "giftMsgs",
@@ -51,13 +52,29 @@ export function GiftPanel({
     return c ? giftLineError(c) : "";
   });
   const filled = draft.lines.map(cleanGiftLine).filter(Boolean);
-  const noneLeft = !draft.useDefault && !filled.length;
+  const total = GIFT_DEFAULT_LINES.length;
+  const enabled = total - draft.off.length;
+  const noneLeft = !enabled && !filled.length;
+  const toggleDefault = (l: string, on: boolean) =>
+    patch({
+      off: GIFT_DEFAULT_LINES.filter((x) =>
+        x === l ? !on : draft.off.includes(x),
+      ),
+    });
+  // 「全部」勾選框：部分勾選時顯示成半勾
+  const allBox = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (allBox.current)
+      allBox.current.indeterminate = enabled > 0 && enabled < total;
+  }, [enabled, total]);
+  // 預覽：正在編輯的自訂訊息，或點了「預覽」的那句預設訊息
+  const [peekDefault, setPeekDefault] = useState("");
   const canSave = !errs.some(Boolean) && !noneLeft;
   const save = () =>
     run(() =>
       call(
         "event.setGiftMsgs",
-        { useDefault: draft.useDefault, lines: draft.lines },
+        { off: draft.off, lines: draft.lines },
         "已儲存祝賀訊息",
         "giftMsgs",
       ),
@@ -95,26 +112,49 @@ export function GiftPanel({
         <div className="gift-form">
           <label className="check">
             <input
+              ref={allBox}
               type="checkbox"
-              checked={draft.useDefault}
-              onChange={(e) => patch({ useDefault: e.target.checked })}
+              checked={enabled === total}
+              onChange={(e) =>
+                patch({ off: e.target.checked ? [] : [...GIFT_DEFAULT_LINES] })
+              }
             />
-            <span>使用預設訊息（{GIFT_DEFAULT_LINES.length} 句）</span>
+            <span>
+              預設訊息（已選 {enabled} / {total} 句）
+            </span>
           </label>
           <details className="gift-defaults">
-            <summary>看全部</summary>
-            <ol>
+            <summary>逐句選擇</summary>
+            <ul>
               {GIFT_DEFAULT_LINES.map((l) => (
-                <li key={l}>{l}</li>
+                <li key={l} className={draft.off.includes(l) ? "is-off" : ""}>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={!draft.off.includes(l)}
+                      onChange={(e) => toggleDefault(l, e.target.checked)}
+                    />
+                    <span>{l}</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="gift-peek"
+                    onClick={() => {
+                      setFocus(-1);
+                      setPeekDefault(l);
+                    }}
+                  >
+                    預覽
+                  </button>
+                </li>
               ))}
-            </ol>
+            </ul>
           </details>
 
           <h3 className="draws-sub">
             自訂訊息
             <small className="muted">
-              （最多 {GIFT_MAX_LINES} 句
-              {draft.useDefault ? "，比預設訊息常出現" : ""}）
+              （最多 {GIFT_MAX_LINES} 句{enabled ? "，比預設訊息常出現" : ""}）
             </small>
           </h3>
           {draft.lines.length > 0 && (
@@ -131,10 +171,13 @@ export function GiftPanel({
                         }}
                         value={l}
                         maxLength={120}
-                        placeholder="例如：{{發放人}} 請你再抽 {{加幾抽}} 次"
+                        placeholder="{{發放人}} 請你再抽 {{加幾抽}} 次"
                         aria-label={`自訂訊息第 ${i + 1} 句`}
                         aria-invalid={!!errs[i]}
-                        onFocus={() => setFocus(i)}
+                        onFocus={() => {
+                          setFocus(i);
+                          setPeekDefault("");
+                        }}
                         onChange={(e) => setLine(i, e.target.value)}
                       />
                       <span
@@ -192,7 +235,7 @@ export function GiftPanel({
           </button>
           {noneLeft && (
             <p className="gift-line__err">
-              不用預設訊息時，至少要有一句自訂訊息。
+              至少要留一句：勾一句預設訊息，或加一句自訂訊息。
             </p>
           )}
         </div>
@@ -201,7 +244,9 @@ export function GiftPanel({
       <GiftPreview
         data={data}
         draft={draft}
-        focusLine={focus >= 0 ? cleanGiftLine(draft.lines[focus] || "") : ""}
+        focusLine={
+          focus >= 0 ? cleanGiftLine(draft.lines[focus] || "") : peekDefault
+        }
         adminName={adminName}
       />
 
@@ -234,6 +279,16 @@ function GiftPreview({
   const [idx, setIdx] = useState(0);
   const [phone, setPhone] = useState(false);
   const [play, setPlay] = useState(0);
+  // 預覽區的寬度：框的大小照這個寬度算（不是整個視窗），才不會超出預覽區
+  const stage = useRef<HTMLDivElement | null>(null);
+  const [stageW, setStageW] = useState(0);
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setStageW(el.clientWidth - 16));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useEffect(() => {
     let alive = true;
     loadWeather()
@@ -260,7 +315,9 @@ function GiftPreview({
       .filter((l) => l && !giftLineError(l));
     return [
       ...custom,
-      ...(draft.useDefault || !custom.length ? GIFT_DEFAULT_LINES : []),
+      ...(activeDefaults(draft).length || custom.length
+        ? activeDefaults(draft)
+        : GIFT_DEFAULT_LINES),
     ].filter((l) => top || !l.includes("{{最大獎}}"));
   }, [draft, top]);
   // 正在編輯的那句優先；沒有就輪流看全部
@@ -270,6 +327,12 @@ function GiftPreview({
       : pool[idx % Math.max(1, pool.length)] || "";
   const text = fillGift(line, vars);
   const box = m && fx ? boxOf(m, fx) : undefined;
+  const vw = phone ? PHONE_W : stageW || undefined;
+  // 這句放不下目前的框（兩邊裝飾很寬的框）：換一個放得下的，跟活動頁的挑法一樣
+  useEffect(() => {
+    if (m && fx && vw && !boxFits(boxOf(m, fx), text, vw))
+      setFx(pickEffect(m, text, vw).effect);
+  }, [m, fx, text, vw]);
 
   return (
     <div className="gift-preview">
@@ -287,9 +350,7 @@ function GiftPreview({
           type="button"
           className="btn btn--small btn--ghost"
           disabled={!m}
-          onClick={() =>
-            m && setFx(pickEffect(m, text, phone ? PHONE_W : undefined).effect)
-          }
+          onClick={() => m && setFx(pickEffect(m, text, vw).effect)}
         >
           換一個框
         </button>
@@ -297,12 +358,7 @@ function GiftPreview({
           type="button"
           className="btn btn--small btn--ghost"
           aria-pressed={phone}
-          onClick={() => {
-            setPhone(!phone);
-            // 切到手機寬度時，目前的框放不下這句就換一個放得下的（活動頁也會這樣挑）
-            if (!phone && m && fx && !boxFits(boxOf(m, fx), text, PHONE_W))
-              setFx(pickEffect(m, text, PHONE_W).effect);
-          }}
+          onClick={() => setPhone(!phone)}
         >
           {phone ? "看電腦寬度" : "看手機寬度"}
         </button>
@@ -316,11 +372,12 @@ function GiftPreview({
         </button>
       </div>
       <div
+        ref={stage}
         className={`gift-preview__stage ${phone ? "is-phone" : ""}`}
         style={phone ? { width: PHONE_W } : undefined}
       >
         {box ? (
-          <NoticeBox box={box} text={text} vw={phone ? PHONE_W : undefined} />
+          <NoticeBox box={box} text={text} vw={vw} />
         ) : (
           <p className="small muted">{text}</p>
         )}

@@ -382,7 +382,7 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
   const msgs = last ? parseGiftMsgs(ev.gift_msgs) : null;
   const bonusGift =
     last && Math.min(got, drawsLeft) > 0
-      ? { id: last.id, at: last.at, n: last.n, by: last.byName, left: Math.min(got, drawsLeft), ...(msgs && msgs.lines.length ? { msgs } : {}) }
+      ? { id: last.id, at: last.at, n: last.n, by: last.byName, left: Math.min(got, drawsLeft), ...(msgs && (msgs.lines.length || msgs.off.length) ? { msgs } : {}) }
       : null;
   return {
     version: pub.version,
