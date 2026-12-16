@@ -192,10 +192,10 @@ function publicBonus(ev: EventRow, rows: { discord_id: string; name: string; pri
  */
 export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
   // 測試模式中先不標（結束測試後再標）；抽數本身照時間算，不靠這個旗標
-  if (ev.test_mode) return false;
+  if (ev.test_mode || ev.closed) return false;
   const rounds = bonusRounds(ev);
   // 一次最多標 20 輪（久沒人開頁面累積很多輪時，下一個請求再繼續）
-  const due = rounds.map((r, i) => ({ r, i })).filter(({ r }) => !r.revokedAt && !r.live && r.at <= ctx.now).slice(0, 20);
+  const due = rounds.map((r, i) => ({ r, i })).filter(({ r }) => !r.revokedAt && !r.live && r.at <= ctx.now && r.at < ev.end_at).slice(0, 20);
   if (!due.length) return false;
   const stmts: D1PreparedStatement[] = [];
   for (const { r, i } of due) {
@@ -209,8 +209,14 @@ export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
         .bind(ctx.space.id, r.at, r.byName, ev.id, JSON.stringify({ n: r.n, tiers: r.tiers, at: iso(r.at) })),
     );
   }
-  const res = await ctx.db.batch(stmts);
-  return res.some((x, k) => k % 2 === 0 && (x.meta.changes || 0) > 0);
+  // 標記失敗不影響看頁面（抽數照時間算）：下一個請求再標
+  try {
+    const res = await ctx.db.batch(stmts);
+    return res.some((x, k) => k % 2 === 0 && (x.meta.changes || 0) > 0);
+  } catch (e) {
+    console.warn('activateBonus failed:', String((e as Error)?.message || e));
+    return false;
+  }
 }
 
 function cacheKey(ctx: Ctx, eventId: string, version: number) {

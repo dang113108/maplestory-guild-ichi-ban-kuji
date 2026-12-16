@@ -250,3 +250,18 @@ test('全體加抽：到期後第一個請求就是抽獎：用完的人靠加�
   await get(CAROL);
   assert.equal(count(), 1);
 });
+
+test('全體加抽：標生效失敗不影響看活動頁，下一次再標', async () => {
+  const { w, ev, bonus, get, left } = await setup();
+  ok(await bonus(1, [], { delayMin: 5 }));
+  w.advance(6 * MIN);
+  w.d1.beforeBatch = (stmts) => {
+    if (!stmts.some((x) => x.sql.includes('.live'))) return;
+    w.d1.beforeBatch = undefined;
+    throw new Error('D1_ERROR: database is locked');
+  };
+  assert.equal(await left(DAVE), 2);
+  assert.equal((await get(DAVE)).bonus[0].live, true);
+  const c = (w.d1.db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event_id = ? AND action = 'draws.bonusLive'").get(ev) as { c: number }).c;
+  assert.equal(c, 1);
+});
