@@ -109,12 +109,13 @@ export function ManagePage({ eventId, section, me }: { eventId: string; section:
       {active.key === 'overview' && <OverviewSection {...props} />}
       {active.key === 'draws' && <DrawsSection {...props} />}
       {active.key === 'logs' && <LogsSection {...props} />}
+      {/* 開放與資格：唯讀時自己停用會改到東西的部分（抽數總覽仍可搜尋、篩選、換頁） */}
+      {active.key === 'access' && <AccessSection {...props} readOnly={!can(active.need)} />}
       {/* 會改到東西的頁面：唯讀時整頁停用（伺服器也會擋） */}
       <fieldset className="ro-fieldset" disabled={!can(active.need)} key={active.key}>
         {active.key === 'info' && <InfoSection {...props} />}
         {active.key === 'look' && <LookSection {...props} />}
         {active.key === 'prizes' && <PrizesSection {...props} />}
-        {active.key === 'access' && <AccessSection {...props} />}
         {active.key === 'admins' && <AdminsSection {...props} />}
       </fieldset>
     </Workspace>

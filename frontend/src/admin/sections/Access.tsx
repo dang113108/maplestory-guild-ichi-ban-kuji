@@ -8,7 +8,12 @@ import { MemberPicker } from "../../ui/MemberPicker";
 import { useUI } from "../../ui/AppUI";
 import { fmtTime, fromLocalInput, toLocalInput } from "../../lib/format";
 
-export function AccessSection({ data, call }: SectionProps) {
+/** readOnly：沒有「開放與資格」權限時唯讀；抽數總覽仍可搜尋、篩選、換頁 */
+export function AccessSection({
+  data,
+  call,
+  readOnly = false,
+}: SectionProps & { readOnly?: boolean }) {
   const { ask } = useUI();
   const ev = data.event;
   const closing = !ev.closed;
@@ -75,103 +80,105 @@ export function AccessSection({ data, call }: SectionProps) {
 
   return (
     <>
-      <Panel
-        title="測試模式"
-        desc="只有管理員能進、能抽，其他人看到「尚未開始」。"
-      >
-        {ev.testMode ? (
-          <div className="closed-alert test-alert" role="alert">
-            <b>測試中</b>
-            <span>
-              已抽 {testN} 張。{afterTest}
-            </span>
-          </div>
-        ) : null}
-        <div className="toggle-card">
-          <span className="toggle-card__text">
-            {ev.testMode
-              ? "時間到也不會開放。"
-              : testN
-                ? "已有人抽過，不能開。"
-                : phase === "after"
-                  ? "活動已結束。"
-                  : "結束時可清掉測試籤。"}
-          </span>
-          <span className="toggle-card__actions">
-            {ev.testMode ? (
-              <AsyncButton tone="primary" onClick={endTest}>
-                結束測試
-              </AsyncButton>
-            ) : (
-              <AsyncButton
-                disabled={!!testN || phase === "after"}
-                onClick={startTest}
-              >
-                開啟測試模式
-              </AsyncButton>
-            )}
-          </span>
-        </div>
-      </Panel>
-      <Panel
-        title="活動開關"
-        desc={ev.testMode ? "結束測試後才生效。" : "關閉後可查看、不能抽。"}
-      >
-        {ev.closed && (
-          <div className="closed-alert" role="alert">
-            <b>手動關閉中：時間到了也不會自動開放</b>
-            <span>{openText}</span>
-          </div>
-        )}
-        <div className="toggle-card">
-          <div>
-            <StatusStamp status={ev.status} />
+      <fieldset className="ro-fieldset" disabled={readOnly}>
+        <Panel
+          title="測試模式"
+          desc="只有管理員能進、能抽，其他人看到「尚未開始」。"
+        >
+          {ev.testMode ? (
+            <div className="closed-alert test-alert" role="alert">
+              <b>測試中</b>
+              <span>
+                已抽 {testN} 張。{afterTest}
+              </span>
+            </div>
+          ) : null}
+          <div className="toggle-card">
             <span className="toggle-card__text">
-              {ev.closed
-                ? "手動關閉中"
-                : `依活動時間開放：${fmtTime(ev.startAt)} ～ ${fmtTime(ev.endAt)}`}
+              {ev.testMode
+                ? "時間到也不會開放。"
+                : testN
+                  ? "已有人抽過，不能開。"
+                  : phase === "after"
+                    ? "活動已結束。"
+                    : "結束時可清掉測試籤。"}
+            </span>
+            <span className="toggle-card__actions">
+              {ev.testMode ? (
+                <AsyncButton tone="primary" onClick={endTest}>
+                  結束測試
+                </AsyncButton>
+              ) : (
+                <AsyncButton
+                  disabled={!!testN || phase === "after"}
+                  onClick={startTest}
+                >
+                  開啟測試模式
+                </AsyncButton>
+              )}
             </span>
           </div>
-          <span className="toggle-card__actions">
-            {canOpenNow && (
-              <AsyncButton tone="primary" onClick={openNow}>
-                立即開放
-              </AsyncButton>
-            )}
-            <AsyncButton
-              tone={closing ? "danger" : canOpenNow ? undefined : "primary"}
-              onClick={async () => {
-                const ok = await ask(
-                  closing
-                    ? "關閉後只能看結果、不能抽獎，時間到了也不會自動開放。確定關閉？"
-                    : `${openText}確定？`,
-                  [
-                    {
-                      label: closing ? "關閉活動" : "依時間開放",
-                      value: true,
-                      tone: closing ? "danger" : "primary",
-                    },
-                  ],
-                );
-                if (ok)
-                  await call(
-                    "event.setClosed",
-                    { closed: closing },
+        </Panel>
+        <Panel
+          title="活動開關"
+          desc={ev.testMode ? "結束測試後才生效。" : "關閉後可查看、不能抽。"}
+        >
+          {ev.closed && (
+            <div className="closed-alert" role="alert">
+              <b>手動關閉中：時間到了也不會自動開放</b>
+              <span>{openText}</span>
+            </div>
+          )}
+          <div className="toggle-card">
+            <div>
+              <StatusStamp status={ev.status} />
+              <span className="toggle-card__text">
+                {ev.closed
+                  ? "手動關閉中"
+                  : `依活動時間開放：${fmtTime(ev.startAt)} ～ ${fmtTime(ev.endAt)}`}
+              </span>
+            </div>
+            <span className="toggle-card__actions">
+              {canOpenNow && (
+                <AsyncButton tone="primary" onClick={openNow}>
+                  立即開放
+                </AsyncButton>
+              )}
+              <AsyncButton
+                tone={closing ? "danger" : canOpenNow ? undefined : "primary"}
+                onClick={async () => {
+                  const ok = await ask(
                     closing
-                      ? "已關閉活動"
-                      : phase === "during"
-                        ? "已開放"
-                        : "已改成依時間開放",
+                      ? "關閉後只能看結果、不能抽獎，時間到了也不會自動開放。確定關閉？"
+                      : `${openText}確定？`,
+                    [
+                      {
+                        label: closing ? "關閉活動" : "依時間開放",
+                        value: true,
+                        tone: closing ? "danger" : "primary",
+                      },
+                    ],
                   );
-              }}
-            >
-              {closing ? "手動關閉活動" : "改成依時間開放"}
-            </AsyncButton>
-          </span>
-        </div>
-      </Panel>
-      <RolesPanel {...{ data, call }} />
-      <DrawsPanel {...{ data, call }} />
+                  if (ok)
+                    await call(
+                      "event.setClosed",
+                      { closed: closing },
+                      closing
+                        ? "已關閉活動"
+                        : phase === "during"
+                          ? "已開放"
+                          : "已改成依時間開放",
+                    );
+                }}
+              >
+                {closing ? "手動關閉活動" : "改成依時間開放"}
+              </AsyncButton>
+            </span>
+          </div>
+        </Panel>
+        <RolesPanel {...{ data, call }} />
+      </fieldset>
+      <DrawsPanel {...{ data, call, readOnly }} />
     </>
   );
 }
@@ -235,8 +242,16 @@ function PersonalCell({
         +
       </AsyncButton>
       {/* 一直佔位，改了數字才出現，表格不會左右跳 */}
-      <span className={`quota-set ${changed ? "" : "is-idle"}`} aria-hidden={!changed}>
-        <AsyncButton small tone="primary" disabled={!changed} onClick={() => send(n)}>
+      <span
+        className={`quota-set ${changed ? "" : "is-idle"}`}
+        aria-hidden={!changed}
+      >
+        <AsyncButton
+          small
+          tone="primary"
+          disabled={!changed}
+          onClick={() => send(n)}
+        >
           設定
         </AsyncButton>
       </span>
@@ -258,9 +273,11 @@ const FILTERS: [QuotaFilter, string][] = [
 function QuotaTable({
   data,
   grant,
+  readOnly,
 }: {
   data: SectionProps["data"];
   grant: (id: string, name: string, v: number) => Promise<boolean>;
+  readOnly: boolean;
 }) {
   const t = data.quotaTable;
   const [q, setQ] = useState("");
@@ -361,14 +378,16 @@ function QuotaTable({
                   )}
                 </td>
                 <td>
-                  <PersonalCell
-                    key={`${r.discordId}:${r.personal}`}
-                    id={r.discordId}
-                    name={r.name || r.discordId}
-                    value={r.personal}
-                    quota={r.quota}
-                    grant={grant}
-                  />
+                  <fieldset className="ro-fieldset" disabled={readOnly}>
+                    <PersonalCell
+                      key={`${r.discordId}:${r.personal}`}
+                      id={r.discordId}
+                      name={r.name || r.discordId}
+                      value={r.personal}
+                      quota={r.quota}
+                      grant={grant}
+                    />
+                  </fieldset>
                 </td>
                 <td>
                   <b>{r.quota}</b>
@@ -416,7 +435,11 @@ function QuotaTable({
 }
 
 /** 抽數：總覽＋基本抽數＋預約全體加抽＋個人加抽。都會寫進公開紀錄 */
-function DrawsPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
+function DrawsPanel({
+  data,
+  call,
+  readOnly,
+}: Pick<SectionProps, "data" | "call"> & { readOnly: boolean }) {
   const { ask } = useUI();
   const ev = data.event;
   const base = ev.drawsPerUser ?? 1;
@@ -458,29 +481,34 @@ function DrawsPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
 
   return (
     <>
-      <Panel title="基本抽數" desc="每個人都有的抽數，變更會公開在活動頁紀錄。">
-        <div className="draws-base">
-          <span>每人</span>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            value={n}
-            onChange={(e) => setN(e.target.value)}
-            aria-label="每人基本抽數"
-          />
-          <span>抽</span>
-          <AsyncButton
-            tone="primary"
-            disabled={String(base) === n || n === ""}
-            onClick={saveBase}
-          >
-            儲存
-          </AsyncButton>
-        </div>
-      </Panel>
+      <fieldset className="ro-fieldset" disabled={readOnly}>
+        <Panel
+          title="基本抽數"
+          desc="每個人都有的抽數，變更會公開在活動頁紀錄。"
+        >
+          <div className="draws-base">
+            <span>每人</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={n}
+              onChange={(e) => setN(e.target.value)}
+              aria-label="每人基本抽數"
+            />
+            <span>抽</span>
+            <AsyncButton
+              tone="primary"
+              disabled={String(base) === n || n === ""}
+              onClick={saveBase}
+            >
+              儲存
+            </AsyncButton>
+          </div>
+        </Panel>
 
-      <BonusPanel {...{ data, call }} />
+        <BonusPanel {...{ data, call }} />
+      </fieldset>
 
       <Panel title="抽數總覽" desc="每個人目前的抽數；個人加抽直接在表上調。">
         {table && (
@@ -494,49 +522,51 @@ function DrawsPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
             ))}
           </div>
         )}
-        <QuotaTable data={data} grant={grant} />
+        <QuotaTable data={data} grant={grant} readOnly={readOnly} />
 
-        <h3 className="draws-sub">個人加抽（加在現有值上）</h3>
-        <form
-          className="add-row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const v = Number(extra);
-            if (!who || !v) return;
-            const name =
-              users.find((u) => u.discordId === who)?.name ||
-              known.find((x) => x.discordId === who)?.name ||
-              who;
-            const cur = known.find((x) => x.discordId === who)?.personal ?? 0;
-            run(async () => {
-              if (await grant(who, name, cur + v)) {
-                setWho("");
-                setResetKey((k) => k + 1);
-                setExtra("1");
-              }
-            });
-          }}
-        >
-          <Field label="成員">
-            <MemberPicker key={resetKey} users={users} onChange={setWho} />
-          </Field>
-          <Field label="加幾抽">
-            <input
-              type="number"
-              min={-100}
-              max={100}
-              value={extra}
-              onChange={(e) => setExtra(e.target.value)}
-            />
-          </Field>
-          <button
-            type="submit"
-            className={`btn btn--primary ${busy ? "is-busy" : ""}`}
-            disabled={busy || !who || !Number(extra)}
+        <fieldset className="ro-fieldset" disabled={readOnly}>
+          <h3 className="draws-sub">個人加抽（加在現有值上）</h3>
+          <form
+            className="add-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const v = Number(extra);
+              if (!who || !v) return;
+              const name =
+                users.find((u) => u.discordId === who)?.name ||
+                known.find((x) => x.discordId === who)?.name ||
+                who;
+              const cur = known.find((x) => x.discordId === who)?.personal ?? 0;
+              run(async () => {
+                if (await grant(who, name, cur + v)) {
+                  setWho("");
+                  setResetKey((k) => k + 1);
+                  setExtra("1");
+                }
+              });
+            }}
           >
-            加抽
-          </button>
-        </form>
+            <Field label="成員">
+              <MemberPicker key={resetKey} users={users} onChange={setWho} />
+            </Field>
+            <Field label="加幾抽">
+              <input
+                type="number"
+                min={-100}
+                max={100}
+                value={extra}
+                onChange={(e) => setExtra(e.target.value)}
+              />
+            </Field>
+            <button
+              type="submit"
+              className={`btn btn--primary ${busy ? "is-busy" : ""}`}
+              disabled={busy || !who || !Number(extra)}
+            >
+              加抽
+            </button>
+          </form>
+        </fieldset>
       </Panel>
     </>
   );

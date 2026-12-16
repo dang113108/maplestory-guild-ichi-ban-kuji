@@ -162,7 +162,7 @@ const publicBonus = () =>
       if (live) for (const d of allDraws()) if (r.prizeIds.includes(d.prizeId) && Date.parse(d.time) < Date.parse(r.at)) ex.set(d.discordId, d.name);
       return { n: r.n, tiers: r.tiers, at: r.at, live, excluded: [...ex.values()] };
     });
-const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: { prize: true, access: true }, prizes, draws: [...myDraws, ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles], extraDraws: Object.entries(extra).map(([id, x]) => ({ discordId: id, name: x.name, extra: x.n, used: mineOf(id).length, quota: quotaOf(id) })), bonusRounds: bonusRounds.map((r) => ({ ...r, live: Date.parse(r.at) <= Date.now() })), quotaTable: quotaTable() });
+const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: location.search.includes('ro') ? { prize: false, access: false, readOnly: true } : { prize: true, access: true }, prizes, draws: [...myDraws, ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles], extraDraws: Object.entries(extra).map(([id, x]) => ({ discordId: id, name: x.name, extra: x.n, used: mineOf(id).length, quota: quotaOf(id) })), bonusRounds: bonusRounds.map((r) => ({ ...r, live: Date.parse(r.at) <= Date.now() })), quotaTable: quotaTable() });
 
 export async function mockApi(action: string, p: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 250));
