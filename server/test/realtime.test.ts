@@ -87,6 +87,36 @@ test('即時更新', async (t) => {
     assert.equal(last.due, 0);
   });
 
+  await t.test('全體加抽：過了生效時間還沒標，別人抽獎的推送不會把鬧鐘取消', async () => {
+    const w = await standardWorld();
+    const ev = await openEvent(w, P_HOST);
+    const rooms = fakeRooms();
+    w.env.ROOMS = rooms;
+    const r = ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, prizeIds: [], delayMin: 5 }));
+    const at = Date.parse(r.bonusRounds[0].at);
+    w.advance(10 * 60_000);
+    const d = ok(await w.as(P_HOST, BOB, 'event.draw', { eventId: ev, reqId: rid() }));
+    ok(await w.as(P_HOST, BOB, 'draw.reveal', { eventId: ev, drawId: d.draw.id }));
+    await tick();
+    assert.equal(rooms.calls.at(-1)!.due, at + 2000);
+  });
+
+  await t.test('全體加抽：測試模式中到期，結束測試時房間鬧鐘補上', async () => {
+    const w = await standardWorld();
+    const ev = await openEvent(w, P_HOST);
+    const rooms = fakeRooms();
+    w.env.ROOMS = rooms;
+    const r = ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, prizeIds: [], delayMin: 5 }));
+    const at = Date.parse(r.bonusRounds[0].at);
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+    await tick();
+    assert.equal(rooms.calls.at(-1)!.due, 0);
+    w.advance(10 * 60_000);
+    ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: false }));
+    await tick();
+    assert.equal(rooms.calls.at(-1)!.due, at + 2000);
+  });
+
   await t.test('admin changes that affect personal state ask to refetch; reads do not notify', async () => {
     const w = await standardWorld();
     const ev = await openEvent(w, P_HOST);
