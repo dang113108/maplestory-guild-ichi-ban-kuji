@@ -306,3 +306,19 @@ test('全體加抽：房間鬧鐘取下一張籤公開與下一輪加抽生效�
   assert.equal(nextDue(0, ev([r(100)])), 2100); // 過期的也算（房間馬上叫）
   assert.equal(nextDue(0, ev([r(9000)], 1)), 0);
 });
+
+test('全體加抽：祝賀特效資料只在自己拿到、還沒用完時給', async () => {
+  const { w, id, drawAs, get, bonus } = await setup();
+  await drawAs(ALICE, 'A');
+  w.advance(1000);
+  ok(await bonus(2, [id('A')], { delayMin: 0 }));
+  assert.equal((await get(ALICE)).bonusGift, null);
+  const g = (await get(BOB)).bonusGift;
+  assert.equal(g.n, 2);
+  assert.equal(g.left, 2);
+  w.advance(1000);
+  await drawAs(BOB, 'C');
+  await drawAs(BOB, 'C');
+  await drawAs(BOB, 'C');
+  assert.equal((await get(BOB)).bonusGift, null);
+});

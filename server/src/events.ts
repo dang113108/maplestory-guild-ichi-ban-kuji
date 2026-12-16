@@ -3,7 +3,7 @@ import type { Ctx, SessionUser } from './context.ts';
 import { ACTIVE_ADMIN, type AdminPermRow, liveRoles, makePerms } from './auth.ts';
 import { bumpStmt, logStmtIf, mapPublicLog, publicLog, publicLogStmts } from './log.ts';
 import {
-  type DrawRow, type EventRow, type MineDraw, type Organizer, type PrizeRow, adminsStmt, bonusRounds, eventOrganizer, mapOrganizer, organizerStmt, attachChoices, canSeeEvent, drawQuota, eventStatusFor, guildAllowed, guildTagOf, hasEventRole, hasEventRoleLive,
+  type DrawRow, type EventRow, type MineDraw, type Organizer, type PrizeRow, activeRounds, adminsStmt, bonusExcludes, bonusRounds, eventOrganizer, mapOrganizer, organizerStmt, attachChoices, canSeeEvent, drawQuota, eventStatusFor, guildAllowed, guildTagOf, hasEventRole, hasEventRoleLive,
   listEventAdmins, mapAdmins, mapPrizes, parseRoles, prizeSummary, prizeSummaryStmt, publicEvent, serializeDraw, statusMessage, variantDrawsStmt,
 } from './models.ts';
 import { type Actor } from './log.ts';
@@ -372,8 +372,14 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
   }
   const quota = drawQuota(ev, user.id, mine, ctx.now);
   const drawsLeft = Math.max(0, quota - myDraws.length);
+  // 祝賀特效：自己拿到、還沒用完的全體加抽（加抽算最後用）。只給自己，名字是發放的管理員
+  const mineRounds = activeRounds(ev, ctx.now).filter((r) => !bonusExcludes(r, mine));
+  const got = mineRounds.reduce((n, r) => n + (Math.floor(Number(r.n)) || 0), 0);
+  const last = mineRounds[mineRounds.length - 1];
+  const bonusGift = last && Math.min(got, drawsLeft) > 0 ? { id: last.id, n: last.n, by: last.byName, left: Math.min(got, drawsLeft) } : null;
   return {
     version: pub.version,
+    bonusGift,
     pollMs,
     event: { ...publicEvent(ev, status), ...(testStaff ? { testMode: true } : {}) },
     prizes: pub.prizes,
