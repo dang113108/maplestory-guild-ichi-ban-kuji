@@ -92,8 +92,10 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     if (!Number.isFinite(nextBonusAt)) return;
     const wait = nextBonusAt - Date.now() + 500 + Math.random() * 3000;
     if (wait > 2 ** 31 - 1) return;
-    const t = window.setTimeout(() => forceRefetch.current(), Math.max(0, wait));
-    return () => window.clearTimeout(t);
+    // 裝置時鐘比伺服器快時，第一次可能讀得太早：之後每 20 秒再讀一次，最多 3 次（生效後 nextBonusAt 變了就停）
+    const ts: number[] = [];
+    for (let k = 0; k < 4; k++) ts.push(window.setTimeout(() => forceRefetch.current(), Math.max(0, wait) + k * 20_000));
+    return () => ts.forEach((t) => window.clearTimeout(t));
   }, [nextBonusAt]);
   // 即時更新：別人抽完一兩秒內就推過來（Cloudflare 版才有）；定時更新留著當備援
   useEffect(() => {
@@ -447,7 +449,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
                   <b>全體加抽 +{b.n}</b>
                   {b.tiers.length > 0 && (
                     <small>
-                      {b.live ? '' : '之前'}抽中 {b.tiers.join('、')} 的除外{b.live && b.excluded.length > 0 ? `：${b.excluded.join('、')}` : ''}
+                      {b.live ? '' : '之前'}抽中 {b.tiers.join('、')} 的除外
+                      {b.live && b.excluded.length > 0 ? `：${b.excluded.join('、')}${(b.excludedCount ?? 0) > b.excluded.length ? ` 等 ${b.excludedCount} 人` : ''}` : ''}
                     </small>
                   )}
                 </li>

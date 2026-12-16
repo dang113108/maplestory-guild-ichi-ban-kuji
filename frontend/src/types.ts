@@ -280,6 +280,8 @@ export interface PublicBonus {
   at: string;
   live: boolean;
   excluded: string[];
+  /** 被排除的人數（excluded 最多列 50 個） */
+  excludedCount?: number;
 }
 
 export interface ExtraDraw {

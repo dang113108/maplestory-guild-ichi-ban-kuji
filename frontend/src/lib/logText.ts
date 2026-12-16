@@ -95,9 +95,10 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
       const s = (n: number) => (n > 0 ? `+${n}` : n < 0 ? String(n) : '不加抽');
       return `給 ${who()} ${s(d.before)} → ${s(d.after)}`;
     }
+    case 'draws.bonusHide':
+      return `${fmtTime(d.at)} 起每人 +${d.n} 改成不預告（加抽照常）`;
     case 'draws.bonus':
     case 'draws.bonus.private':
-    case 'draws.bonusHide':
       return `${fmtTime(d.at)} 起每人 +${d.n}${d.tiers?.length ? `，之前抽中 ${d.tiers.join('、')} 的除外` : ''}`;
     case 'draws.bonusLive':
       return `每人 +${d.n}${d.tiers?.length ? `，${fmtTime(d.at)} 前抽中 ${d.tiers.join('、')} 的除外` : ''}`;

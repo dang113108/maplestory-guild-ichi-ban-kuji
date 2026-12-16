@@ -166,7 +166,9 @@ type PublicData = {
   names: Record<string, string>;
 };
 
-type PublicBonus = { n: number; tiers: string[]; at: string; live: boolean; excluded: string[] };
+type PublicBonus = { n: number; tiers: string[]; at: string; live: boolean; excluded: string[]; excludedCount: number };
+/** 活動頁每輪最多列幾個被排除的名字（其餘只給人數，免得資料太大） */
+const BONUS_NAMES_MAX = 50;
 
 /**
  * 活動頁顯示的全體加抽。快取依版本號，所以「生效了沒」用 live 旗標（activateBonus 會加版本號），不看現在時間。
@@ -178,7 +180,8 @@ function publicBonus(ev: EventRow, rows: { discord_id: string; name: string; pri
     if (r.revokedAt || (!r.live && !r.announce)) continue;
     const excluded = new Map<string, string>();
     if (r.live) for (const d of rows) if (d.revealed_at !== null && d.time < r.at && r.prizeIds.includes(d.prize_id) && !excluded.has(d.discord_id)) excluded.set(d.discord_id, d.name);
-    out.push({ n: r.n, tiers: r.tiers, at: iso(r.at), live: !!r.live, excluded: [...excluded.values()] });
+    const names = [...excluded.values()];
+    out.push({ n: r.n, tiers: r.tiers, at: iso(r.at), live: !!r.live, excluded: names.slice(0, BONUS_NAMES_MAX), excludedCount: names.length });
   }
   return out;
 }
@@ -466,6 +469,8 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   if (status !== 'open') throw err('EVENT_CLOSED', statusMessage(status));
   // 抽獎：嚴格向 Discord 確認（不用畫面顯示用的背景更新）。測試模式的管理員不檢查身分組
   if (!testing && !(await hasEventRoleLive(ctx, user, ev, 'draw'))) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
+  // 有預約的全體加抽到時間了：先標生效、寫公開紀錄（抽數本身照時間算，這裡是讓紀錄不晚於使用）
+  if (bonusRounds(ev).some((r) => !r.revokedAt && !r.live && r.at <= ctx.now) && (await activateBonus(ctx, ev))) pushEvent(ctx, ev.id, true);
   const mineBefore = usedRes.results as MineDraw[];
   const used = mineBefore.length;
   const quotaBefore = drawQuota(ev, user.id, mineBefore, ctx.now);
