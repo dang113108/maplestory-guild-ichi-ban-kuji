@@ -470,14 +470,7 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   if (status !== 'open') throw err('EVENT_CLOSED', statusMessage(status));
   // 抽獎：嚴格向 Discord 確認（不用畫面顯示用的背景更新）。測試模式的管理員不檢查身分組
   if (!testing && !(await hasEventRoleLive(ctx, user, ev, 'draw'))) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
-  // 有預約的全體加抽到時間了：先標生效、寫公開紀錄（抽數本身照時間算，這裡是讓紀錄不晚於使用）
-  // 不擋抽獎：失敗也沒關係（抽數照時間算），下一個請求會再標
-  if (bonusRounds(ev).some((r) => !r.revokedAt && !r.live && r.at <= ctx.now)) {
-    const job = activateBonus(ctx, ev)
-      .then((changed) => changed && pushEvent(ctx, ev.id, true))
-      .catch((e) => console.warn('activateBonus failed:', String((e as Error)?.message || e)));
-    if (ctx.waitUntil) ctx.waitUntil(job);
-  }
+  // 全體加抽的生效標記不在這裡做（抽數照時間算；標記與公開紀錄由打開活動頁／公開紀錄的請求處理，不跟抽獎搶寫入）
   const mineBefore = usedRes.results as MineDraw[];
   const used = mineBefore.length;
   const quotaBefore = drawQuota(ev, user.id, mineBefore, ctx.now);
