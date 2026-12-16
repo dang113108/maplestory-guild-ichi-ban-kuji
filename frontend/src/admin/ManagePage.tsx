@@ -10,7 +10,7 @@ import { InfoSection } from './sections/Info';
 import { PrizesSection } from './sections/Prizes';
 import { LookSection } from './sections/Look';
 import { DrawsSection } from './sections/Draws';
-import { AccessSection } from './sections/Access';
+import { AccessSection, QuotaSection } from './sections/Access';
 import { AdminsSection } from './sections/Admins';
 import { LogsSection } from './sections/Logs';
 import { OwnerBanner } from './TempAdmin';
@@ -26,7 +26,7 @@ export interface SectionProps {
 
 const SHOW_PREVIEW = false;
 
-type SectionKey = 'overview' | 'info' | 'prizes' | 'look' | 'draws' | 'access' | 'admins' | 'logs';
+type SectionKey = 'overview' | 'info' | 'prizes' | 'look' | 'draws' | 'quota' | 'access' | 'admins' | 'logs';
 
 const SECTIONS: { key: SectionKey; label: string; group: string; need: 'any' | 'prize' | 'access' }[] = [
   { key: 'overview', label: '總覽', group: '活動', need: 'any' },
@@ -34,6 +34,7 @@ const SECTIONS: { key: SectionKey; label: string; group: string; need: 'any' | '
   { key: 'look', label: '外觀', group: '活動', need: 'prize' },
   { key: 'prizes', label: '獎品', group: '獎品與抽獎', need: 'prize' },
   { key: 'draws', label: '抽獎紀錄', group: '獎品與抽獎', need: 'any' },
+  { key: 'quota', label: '抽數', group: '獎品與抽獎', need: 'access' },
   { key: 'access', label: '開放與資格', group: '權限', need: 'access' },
   { key: 'admins', label: '管理員', group: '權限', need: 'access' },
   { key: 'logs', label: '操作紀錄', group: '權限', need: 'access' },
@@ -109,8 +110,9 @@ export function ManagePage({ eventId, section, me }: { eventId: string; section:
       {active.key === 'overview' && <OverviewSection {...props} />}
       {active.key === 'draws' && <DrawsSection {...props} />}
       {active.key === 'logs' && <LogsSection {...props} />}
-      {/* 開放與資格：唯讀時自己停用會改到東西的部分（抽數總覽仍可搜尋、篩選、換頁） */}
+      {/* 開放與資格、抽數：唯讀時自己停用會改到東西的部分（抽數總覽仍可搜尋、篩選、換頁） */}
       {active.key === 'access' && <AccessSection {...props} readOnly={!can(active.need)} />}
+      {active.key === 'quota' && <QuotaSection {...props} readOnly={!can(active.need)} />}
       {/* 會改到東西的頁面：唯讀時整頁停用（伺服器也會擋） */}
       <fieldset className="ro-fieldset" disabled={!can(active.need)} key={active.key}>
         {active.key === 'info' && <InfoSection {...props} />}

@@ -8,7 +8,7 @@ import { MemberPicker } from "../../ui/MemberPicker";
 import { useUI } from "../../ui/AppUI";
 import { fmtTime, fromLocalInput, toLocalInput } from "../../lib/format";
 
-/** readOnly：沒有「開放與資格」權限時唯讀；抽數總覽仍可搜尋、篩選、換頁 */
+/** 開放與資格：測試模式、活動時間、可參加的身分組。readOnly：沒有「開放與資格」權限時唯讀 */
 export function AccessSection({
   data,
   call,
@@ -178,9 +178,17 @@ export function AccessSection({
         </Panel>
         <RolesPanel {...{ data, call }} />
       </fieldset>
-      <DrawsPanel {...{ data, call, readOnly }} />
     </>
   );
+}
+
+/** 抽數：基本抽數、全體加抽、抽數總覽、個人加抽。readOnly 時抽數總覽仍可搜尋、篩選、換頁 */
+export function QuotaSection({
+  data,
+  call,
+  readOnly = false,
+}: SectionProps & { readOnly?: boolean }) {
+  return <DrawsPanel {...{ data, call, readOnly }} />;
 }
 
 const sign = (k: number) => (k > 0 ? `+${k}` : String(k));
