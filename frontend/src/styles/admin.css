@@ -1683,3 +1683,7 @@
   gap: 10px;
   margin-top: 6px;
 }
+.bonus-when input[type='datetime-local'] {
+  flex: none;
+  width: auto;
+}
