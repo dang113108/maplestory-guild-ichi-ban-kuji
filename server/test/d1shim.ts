@@ -51,7 +51,7 @@ class Stmt {
 export class FakeD1 {
   db: DatabaseSync;
   /** 測試用：在 batch 的第 n 句之前插入一段程式（模擬同時有別人寫入） */
-  beforeBatch?: () => void;
+  beforeBatch?: (stmts: Stmt[]) => void;
   constructor() {
     this.db = new DatabaseSync(':memory:');
   }
@@ -59,7 +59,7 @@ export class FakeD1 {
     return new Stmt(this.db, sql);
   }
   async batch(stmts: Stmt[]) {
-    this.beforeBatch?.();
+    this.beforeBatch?.(stmts);
     this.db.exec('BEGIN');
     try {
       const out = stmts.map((s) => s._exec());

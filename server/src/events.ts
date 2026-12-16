@@ -194,13 +194,14 @@ export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
   // 測試模式中先不標（結束測試後再標）；抽數本身照時間算，不靠這個旗標
   if (ev.test_mode) return false;
   const rounds = bonusRounds(ev);
-  const due = rounds.map((r, i) => ({ r, i })).filter(({ r }) => !r.revokedAt && !r.live && r.at <= ctx.now);
+  // 一次最多標 20 輪（久沒人開頁面累積很多輪時，下一個請求再繼續）
+  const due = rounds.map((r, i) => ({ r, i })).filter(({ r }) => !r.revokedAt && !r.live && r.at <= ctx.now).slice(0, 20);
   if (!due.length) return false;
   const stmts: D1PreparedStatement[] = [];
   for (const { r, i } of due) {
     stmts.push(
       ctx.db
-        .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, '$[${i}].live', 1), version = version + 1 WHERE id = ?1 AND space_id = ?2 AND json_extract(bonus_draws, '$[${i}].id') = ?3 AND json_extract(bonus_draws, '$[${i}].live') IS NULL AND json_extract(bonus_draws, '$[${i}].revokedAt') IS NULL`)
+        .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, '$[${i}].live', 1), version = version + 1 WHERE id = ?1 AND space_id = ?2 AND json_extract(bonus_draws, '$[${i}].id') = ?3 AND json_extract(bonus_draws, '$[${i}].live') IS NULL AND json_extract(bonus_draws, '$[${i}].revokedAt') IS NULL AND test_mode = 0`)
         .bind(ev.id, ctx.space.id, r.id),
       ctx.db
         .prepare(`INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) SELECT ?1, ?2, '', ?3, ?4, 'draws.bonusLive', ?5, 1 WHERE changes() > 0`)
@@ -470,7 +471,13 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   // 抽獎：嚴格向 Discord 確認（不用畫面顯示用的背景更新）。測試模式的管理員不檢查身分組
   if (!testing && !(await hasEventRoleLive(ctx, user, ev, 'draw'))) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
   // 有預約的全體加抽到時間了：先標生效、寫公開紀錄（抽數本身照時間算，這裡是讓紀錄不晚於使用）
-  if (bonusRounds(ev).some((r) => !r.revokedAt && !r.live && r.at <= ctx.now) && (await activateBonus(ctx, ev))) pushEvent(ctx, ev.id, true);
+  // 不擋抽獎：失敗也沒關係（抽數照時間算），下一個請求會再標
+  if (bonusRounds(ev).some((r) => !r.revokedAt && !r.live && r.at <= ctx.now)) {
+    const job = activateBonus(ctx, ev)
+      .then((changed) => changed && pushEvent(ctx, ev.id, true))
+      .catch((e) => console.warn('activateBonus failed:', String((e as Error)?.message || e)));
+    if (ctx.waitUntil) ctx.waitUntil(job);
+  }
   const mineBefore = usedRes.results as MineDraw[];
   const used = mineBefore.length;
   const quotaBefore = drawQuota(ev, user.id, mineBefore, ctx.now);

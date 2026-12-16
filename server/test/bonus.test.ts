@@ -237,3 +237,31 @@ test('全體加抽：同賞別有多個獎品只排除其中一個時，公開�
   const r = ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, prizeIds: [pid('大抱枕'), pid('B賞')], delayMin: 0 }));
   assert.deepEqual(r.bonusRounds[0].tiers, ['A 大抱枕', 'B']);
 });
+
+test('全體加抽：到期後第一個請求就是抽獎：用完的人靠加抽抽得到，生效紀錄只寫一筆', async () => {
+  const { w, ev, drawAs, bonus } = await setup();
+  await drawAs(BOB, 'C');
+  ok(await bonus(1, [], { delayMin: 5 }));
+  w.advance(6 * MIN);
+  await drawAs(BOB, 'C', false);
+  await new Promise((r) => setTimeout(r, 20));
+  const logs = w.d1.db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event_id = ? AND action = 'draws.bonusLive'").get(ev) as { c: number };
+  assert.equal(logs.c, 1);
+});
+
+test('全體加抽：抽獎時標生效失敗，不影響抽獎', async () => {
+  const { w, ev, drawAs, bonus, get } = await setup();
+  await drawAs(BOB, 'C');
+  ok(await bonus(1, [], { delayMin: 5 }));
+  w.advance(6 * MIN);
+  w.d1.beforeBatch = (stmts) => {
+    if (!stmts.some((x) => x.sql.includes('.live'))) return;
+    w.d1.beforeBatch = undefined;
+    throw new Error('D1_ERROR: database is locked');
+  };
+  await drawAs(BOB, 'C', false);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await get(DAVE)).bonus[0].live, true); // 下一個請求補標
+  const logs = w.d1.db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event_id = ? AND action = 'draws.bonusLive'").get(ev) as { c: number };
+  assert.equal(logs.c, 1);
+});
