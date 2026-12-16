@@ -1550,15 +1550,6 @@
   color: #5a3d00;
 }
 /* 全體加抽 */
-.bonus-form {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-}
-.bonus-form .field {
-  width: 110px;
-}
 .bonus-tiers {
   display: flex;
   align-items: center;
@@ -1582,7 +1573,11 @@
   color: #fff;
 }
 .bonus-preview {
-  margin: 10px 0;
+  margin: 4px 0 10px calc(4em + 10px);
+}
+.bonus-form > .btn,
+.bonus-form > button {
+  margin-left: calc(4em + 10px);
 }
 .bonus-list {
   margin-top: 12px;
@@ -1685,4 +1680,47 @@
 .bonus-when input[type='datetime-local'] {
   flex: none;
   width: auto;
+}
+/* 全體加抽：左邊設定、右邊已排的（窄螢幕上下排） */
+.bonus-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 20px;
+}
+@media (max-width: 760px) {
+  .bonus-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.bonus-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.bonus-label {
+  flex: none;
+  width: 4em;
+  font-size: 13px;
+  color: var(--muted, #6b5e50);
+}
+.bonus-opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.bonus-row input[type='number'] {
+  width: 72px;
+}
+.bonus-side .draws-sub {
+  margin-top: 0;
+}
+.draws-base {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.draws-base input[type='number'] {
+  width: 72px;
 }
