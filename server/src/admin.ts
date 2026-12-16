@@ -397,7 +397,7 @@ export async function revokeBonus(ctx: Ctx, user: SessionUser, eventId: unknown,
   if (r.revokedAt) throw err('BAD_REQUEST', '這一輪已經取消了');
   const live = r.at <= ctx.now;
   // 到點了但還沒人打開頁面標生效：先補「生效」公開紀錄，免得只看到撤回、找不到發放
-  if (live && !r.live) await activateBonus(ctx, ev);
+  if (live && !r.live) await activateBonus(ctx, ev).catch(() => false); // 補不成也照常撤回
   const path = `$[${i}]`;
   const res = await ctx.db.batch([
     ctx.db
