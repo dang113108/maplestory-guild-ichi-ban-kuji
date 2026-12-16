@@ -147,7 +147,7 @@ function ExtraRow({ x, grant }: { x: ExtraDraw; grant: (id: string, name: string
         </span>
       </span>
       <span className="draws-actions">
-        <AsyncButton small disabled={x.quota <= 0} onClick={() => grant(x.discordId, name, x.extra - 1)}>
+        <AsyncButton small disabled={x.quota <= 0 || x.extra <= -100} onClick={() => grant(x.discordId, name, x.extra - 1)}>
           −1
         </AsyncButton>
         <label className="extra-row__input">
@@ -168,7 +168,7 @@ function ExtraRow({ x, grant }: { x: ExtraDraw; grant: (id: string, name: string
           />
           <span>抽</span>
         </label>
-        <AsyncButton small onClick={() => grant(x.discordId, name, x.extra + 1)}>
+        <AsyncButton small disabled={x.extra >= 100} onClick={() => grant(x.discordId, name, x.extra + 1)}>
           +1
         </AsyncButton>
         {changed && (

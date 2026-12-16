@@ -5,6 +5,7 @@ import {
 } from './auth.ts';
 import { secretPrint, signUploadTicket } from './crypto.ts';
 import { DISCORD_API } from './discord.ts';
+import { REVEAL_HOLD_MS, revealDraws } from './events.ts';
 import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
 import {
   type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, bonusRounds, drawQuota, drawsPerUser, eventStatus, extraDraws, listEventAdmins, listUsers,
@@ -315,12 +316,14 @@ export async function grantBonus(ctx: Ctx, user: SessionUser, eventId: unknown, 
   const picked = prizes.filter((p) => want.has(p.id));
   if (picked.length !== want.size) throw err('BAD_REQUEST', '找不到要排除的獎項，請重新整理');
   if (ev.test_mode) throw err('BAD_REQUEST', '測試模式中不能發全體加抽');
-  if (bonusRounds(ev).length >= 50) throw err('BAD_REQUEST', '全體加抽最多 50 輪');
+  if (bonusRounds(ev).length >= 100) throw err('BAD_REQUEST', '全體加抽最多 100 輪（含已撤回）');
   const prizeIds = JSON.stringify(picked.map((p) => p.id));
   const tiers = JSON.stringify([...new Set(picked.map((p) => p.tier))]);
-  // 有人抽中、還沒開籤：名單會提前公開他抽到什麼，等開完再發
+  // 有人抽中、還沒開籤：名單會提前公開他抽到什麼，等開完再發。超過時間的本來就該公開了，先公開
+  await revealDraws(ctx, ev.id, 'time < ?3', [ctx.now - REVEAL_HOLD_MS]);
   const UNREVEALED = 'SELECT 1 FROM draws WHERE event_id = ?1 AND revealed_at IS NULL AND prize_id IN (SELECT value FROM json_each(?2))';
   if (picked.length && (await ctx.db.prepare(UNREVEALED).bind(ev.id, prizeIds).first())) throw err('BAD_REQUEST', '有人剛抽中還沒開籤，稍後再發');
+  const roundId = uuid();
   const res = await ctx.db.batch([
     ctx.db
       .prepare(
@@ -334,17 +337,18 @@ export async function grantBonus(ctx: Ctx, user: SessionUser, eventId: unknown, 
          WHERE id = ?1 AND space_id = ?2 AND test_mode = 0
            AND NOT EXISTS (SELECT 1 FROM draws WHERE event_id = ?1 AND revealed_at IS NULL AND prize_id IN (SELECT value FROM json_each(?5)))`,
       )
-      .bind(ev.id, ctx.space.id, uuid(), v, prizeIds, tiers, ctx.now, user.name),
+      .bind(ev.id, ctx.space.id, roundId, v, prizeIds, tiers, ctx.now, user.name),
     ctx.db
       .prepare(
         `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public)
-         SELECT ?2, ?3, ?4, ?5, ?1, 'draws.bonus', json_remove(json_extract(bonus_draws, '$[#-1]'), '$.prizeIds', '$.at', '$.byName'), 1
-         FROM events WHERE id = ?1 AND space_id = ?2 AND changes() > 0`,
+         SELECT ?2, ?3, ?4, ?5, ?1, 'draws.bonus', json_remove(b.value, '$.prizeIds', '$.at', '$.byName'), 1
+         FROM events e, json_each(e.bonus_draws) b
+         WHERE e.id = ?1 AND e.space_id = ?2 AND json_extract(b.value, '$.id') = ?6 AND changes() > 0`,
       )
-      .bind(ev.id, ctx.space.id, ctx.now, user.id, user.name),
-    bumpStmt(ctx, ev.id),
+      .bind(ev.id, ctx.space.id, ctx.now, user.id, user.name, roundId),
+    ctx.db.prepare('UPDATE events SET version = version + 1 WHERE id = ? AND space_id = ? AND changes() > 0').bind(ev.id, ctx.space.id),
   ]);
-  if (!res[0].meta.changes) throw err('BAD_REQUEST', '有人剛抽中還沒開籤，稍後再發');
+  if (!res[0].meta.changes) throw err('BAD_REQUEST', '沒有發出去：有人剛抽中還沒開籤，或活動剛切到測試模式，請重新整理再試');
   return getEventAdminData(ctx, user, ev.id);
 }
 
@@ -361,12 +365,12 @@ export async function revokeBonus(ctx: Ctx, user: SessionUser, eventId: unknown,
   const path = `$[${i}]`;
   const res = await ctx.db.batch([
     ctx.db
-      .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, ?3, ?4) WHERE id = ?1 AND space_id = ?2 AND json_extract(bonus_draws, ?5) = ?6 AND json_extract(bonus_draws, ?3) IS NULL`)
+      .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, ?3, ?4) WHERE id = ?1 AND space_id = ?2 AND test_mode = 0 AND json_extract(bonus_draws, ?5) = ?6 AND json_extract(bonus_draws, ?3) IS NULL`)
       .bind(ev.id, ctx.space.id, path + '.revokedAt', ctx.now, path + '.id', id),
     logStmtIf(ctx, user, ev.id, 'draws.bonusRevoke', { id, n: r.n, tiers: r.tiers, excluded: r.excluded.length, at: r.at }, 'changes() > 0', []),
-    bumpStmt(ctx, ev.id),
+    ctx.db.prepare('UPDATE events SET version = version + 1 WHERE id = ? AND space_id = ? AND changes() > 0').bind(ev.id, ctx.space.id),
   ]);
-  if (!res[0].meta.changes) throw err('BAD_REQUEST', '加抽剛被別人改過，請重新整理');
+  if (!res[0].meta.changes) throw err('BAD_REQUEST', '沒有撤回：剛被別人改過，或活動剛切到測試模式，請重新整理再試');
   return getEventAdminData(ctx, user, ev.id);
 }
 

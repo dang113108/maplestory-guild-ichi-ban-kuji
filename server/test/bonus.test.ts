@@ -132,3 +132,28 @@ test('全體加抽：測試模式中不能發、不能撤回', async () => {
   ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
   fails(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1 }), 'BAD_REQUEST', /測試模式/);
 });
+
+test('全體加抽：撤回時剛好切到測試模式，不會撤回', async () => {
+  const w = await standardWorld();
+  const ev = await openEvent(w, P_HOST);
+  const r = ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1 }));
+  const v0 = (w.d1.db.prepare('SELECT version FROM events WHERE id = ?').get(ev) as { version: number }).version;
+  w.d1.beforeBatch = () => {
+    w.d1.beforeBatch = undefined;
+    w.d1.db.prepare('UPDATE events SET test_mode = 1 WHERE id = ?').run(ev);
+  };
+  fails(await w.as(P_HOST, OWNER, 'draws.bonusRevoke', { eventId: ev, roundId: r.bonusRounds[0].id }), 'BAD_REQUEST', /測試模式/);
+  const row = w.d1.db.prepare('SELECT bonus_draws, version FROM events WHERE id = ?').get(ev) as { bonus_draws: string; version: number };
+  assert.equal(JSON.parse(row.bonus_draws)[0].revokedAt, undefined);
+  assert.equal(row.version, v0, '沒改到就不加版本號');
+});
+
+test('全體加抽：超過開籤時間還沒開的籤，發放時先公開，不會一直擋住', async () => {
+  const { w, ev, id, left } = await setup();
+  w.d1.db.exec(`UPDATE prizes SET remaining = CASE WHEN tier = 'A' THEN 5 ELSE 0 END WHERE event_id = '${ev}'`);
+  ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() }));
+  w.advance(4 * 60_000);
+  const r = ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, prizeIds: [id('A')] }));
+  assert.deepEqual(r.bonusRounds[0].excluded.map((x: { id: string }) => x.id), [ALICE]);
+  assert.equal(await left(ALICE), 0);
+});
