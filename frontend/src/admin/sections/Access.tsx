@@ -343,12 +343,12 @@ function QuotaTable({
           {/* 欄寬固定：換頁、改數字時欄位不會忽寬忽窄 */}
           <colgroup>
             <col />
-            <col style={{ width: 52 }} />
-            <col style={{ width: 150 }} />
-            <col style={{ width: 196 }} />
-            <col style={{ width: 52 }} />
-            <col style={{ width: 52 }} />
-            <col style={{ width: 52 }} />
+            <col style={{ width: 64 }} />
+            <col style={{ width: 140 }} />
+            <col style={{ width: 236 }} />
+            <col style={{ width: 64 }} />
+            <col style={{ width: 64 }} />
+            <col style={{ width: 64 }} />
           </colgroup>
           <thead>
             <tr>
