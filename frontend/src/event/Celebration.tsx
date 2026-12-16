@@ -48,7 +48,8 @@ type Particle = { id: number; p: Piece; x: number; y: number; delay: number; dur
 
 function makeParticles(e: WeatherEffect, mode: 'fall' | 'burst'): Particle[] {
   const ps = piecesOf(e);
-  if (!ps.length) return [];
+  // 系統設定減少動態效果：不放粒子（連圖都不抓），只留訊息框
+  if (!ps.length || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return [];
   const pick = () => ps[Math.floor(Math.random() * ps.length)];
   const out: Particle[] = [];
   if (mode === 'fall') {
@@ -220,16 +221,17 @@ export function boxOf(m: WeatherManifest, e: WeatherEffect) {
 /**
  * 活動頁：自己拿到、還沒用完的全體加抽 → 播一次祝賀特效（打開頁面播；這頁開著時又拿到新的一輪再播）
  */
-export function BonusGiftFx({ gift, top }: { gift: { id: string; n: number; by: string; left: number } | null | undefined; top?: string }) {
-  const [shown, setShown] = useState('');
+export function BonusGiftFx({ gift, top }: { gift: { id: string; at: number; n: number; by: string; left: number } | null | undefined; top?: string }) {
+  // 播過的最新一輪生效時間：只有「更新的一輪」出現才再播（撤回最新一輪、退回舊的那輪時不重播）
+  const [shown, setShown] = useState(0);
   const [fx, setFx] = useState<{ effect: WeatherEffect; box: WeatherBox | undefined; text: string; key: string } | null>(null);
   useEffect(() => {
-    if (!gift || gift.id === shown) return;
+    if (!gift || !(Number(gift.at) > shown)) return;
     let alive = true;
     loadWeather()
       .then((m) => {
         if (!alive) return;
-        setShown(gift.id);
+        setShown(Number(gift.at));
         const { effect, box } = pickEffect(m);
         // 抽數講「現在還剩幾抽加抽」（多輪、先用掉一些時跟實際對得上）
         if (effect) setFx({ effect, box, text: giftText(gift.by, gift.left, top), key: gift.id });

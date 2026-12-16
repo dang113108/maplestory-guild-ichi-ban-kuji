@@ -106,7 +106,7 @@ const myGift = () => {
   const rs = activeRounds().filter((r) => !skippedBy(r, ME.id));
   const last = rs[rs.length - 1];
   const left = Math.min(rs.reduce((n, r) => n + r.n, 0), myLeft());
-  return last && left > 0 ? { id: last.id, n: last.n, by: last.byName, left } : null;
+  return last && left > 0 ? { id: last.id, at: Date.parse(last.at), n: last.n, by: last.byName, left } : null;
 };
 let closed = false;
 // 測試模式（網址加 &test 一開始就是測試模式）

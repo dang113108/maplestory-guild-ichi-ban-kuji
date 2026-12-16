@@ -210,7 +210,7 @@ export interface EventDetail {
   /** 全體加抽（舊後端沒有） */
   bonus?: PublicBonus[];
   /** 自己拿到、還沒用完的全體加抽（祝賀特效） */
-  bonusGift?: { id: string; n: number; by: string; left: number } | null;
+  bonusGift?: { id: string; /** 生效時間（ms） */ at: number; n: number; by: string; left: number } | null;
 }
 
 export interface DrawResult {

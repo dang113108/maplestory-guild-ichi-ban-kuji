@@ -4,6 +4,7 @@ import {
   ACTIVE_ADMIN, canCreateEvents, canManageSessions, createAccess, hasCreateGrant, isOwner, liveRoles, requireCreator, requireFullCreator, requireOwner,
 } from './auth.ts';
 import { secretPrint, signUploadTicket } from './crypto.ts';
+import { activateBonus } from './events.ts';
 import { DISCORD_API } from './discord.ts';
 import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
 import {
@@ -339,8 +340,10 @@ export const BONUS_DUP_MS = 5 * 60_000;
 export async function grantBonus(ctx: Ctx, user: SessionUser, eventId: unknown, p: { n?: unknown; prizeIds?: unknown; delayMin?: unknown; at?: unknown; announce?: unknown }) {
   const v = int(p.n, 1, LIMITS.maxDraws, '加抽次數');
   if (p.prizeIds !== undefined && !Array.isArray(p.prizeIds)) throw err('BAD_REQUEST', '排除的獎項格式不正確');
-  const at = p.delayMin !== undefined && p.delayMin !== null && p.delayMin !== '' ? ctx.now + int(p.delayMin, 0, 7 * 24 * 60, '幾分鐘後') * 60_000 : dateMs(p.at, '生效時間');
-  if (at < ctx.now - 60_000) throw err('BAD_REQUEST', '生效時間已經過了');
+  const at0 = p.delayMin !== undefined && p.delayMin !== null && p.delayMin !== '' ? ctx.now + int(p.delayMin, 0, 7 * 24 * 60, '幾分鐘後') * 60_000 : dateMs(p.at, '生效時間');
+  if (at0 < ctx.now - 60_000) throw err('BAD_REQUEST', '生效時間已經過了');
+  // 不能回溯：選了剛過去的那一分鐘就當「現在」（不然這幾十秒內抽中排除獎項的人也會拿到）
+  const at = Math.max(at0, ctx.now);
   const announce = p.announce === true;
   const { ev } = await requirePerm(ctx, user, eventId, 'access');
   if (ev.test_mode) throw err('BAD_REQUEST', '測試模式中不能預約全體加抽');
@@ -393,6 +396,8 @@ export async function revokeBonus(ctx: Ctx, user: SessionUser, eventId: unknown,
   const { ev, r, i, id } = await bonusRoundAt(ctx, user, eventId, roundId);
   if (r.revokedAt) throw err('BAD_REQUEST', '這一輪已經取消了');
   const live = r.at <= ctx.now;
+  // 到點了但還沒人打開頁面標生效：先補「生效」公開紀錄，免得只看到撤回、找不到發放
+  if (live && !r.live) await activateBonus(ctx, ev);
   const path = `$[${i}]`;
   const res = await ctx.db.batch([
     ctx.db
@@ -414,7 +419,7 @@ export async function setBonusAnnounce(ctx: Ctx, user: SessionUser, eventId: unk
   const path = `$[${i}]`;
   const res = await ctx.db.batch([
     ctx.db
-      .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, ?3, json(?4)), version = version + 1 WHERE id = ?1 AND space_id = ?2 AND json_extract(bonus_draws, ?5) = ?6 AND json_extract(bonus_draws, ?7) IS NULL AND json_extract(bonus_draws, ?8) > ?9`)
+      .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, ?3, json(?4)), version = version + 1 WHERE id = ?1 AND space_id = ?2 AND test_mode = 0 AND json_extract(bonus_draws, ?5) = ?6 AND json_extract(bonus_draws, ?7) IS NULL AND json_extract(bonus_draws, ?8) > ?9`)
       .bind(ev.id, ctx.space.id, path + '.announce', want ? 'true' : 'false', path + '.id', id, path + '.revokedAt', path + '.at', ctx.now),
     // 改成預告：這時公開預約內容
     logStmtIf(ctx, user, ev.id, want ? 'draws.bonus' : 'draws.bonusHide', { n: r.n, tiers: r.tiers, at: iso(r.at), announce: want }, 'changes() > 0', []),

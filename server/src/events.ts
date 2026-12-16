@@ -375,8 +375,9 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
   // 祝賀特效：自己拿到、還沒用完的全體加抽（加抽算最後用）。只給自己，名字是發放的管理員
   const mineRounds = activeRounds(ev, ctx.now).filter((r) => !bonusExcludes(r, mine));
   const got = mineRounds.reduce((n, r) => n + (Math.floor(Number(r.n)) || 0), 0);
-  const last = mineRounds[mineRounds.length - 1];
-  const bonusGift = last && Math.min(got, drawsLeft) > 0 ? { id: last.id, n: last.n, by: last.byName, left: Math.min(got, drawsLeft) } : null;
+  // 最新生效的那一輪（照生效時間，不照建立順序）
+  const last = [...mineRounds].sort((a, b) => a.at - b.at)[mineRounds.length - 1];
+  const bonusGift = last && Math.min(got, drawsLeft) > 0 ? { id: last.id, at: last.at, n: last.n, by: last.byName, left: Math.min(got, drawsLeft) } : null;
   return {
     version: pub.version,
     bonusGift,

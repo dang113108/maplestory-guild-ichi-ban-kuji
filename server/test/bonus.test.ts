@@ -322,3 +322,23 @@ test('全體加抽：祝賀特效資料只在自己拿到、還沒用完時給',
   await drawAs(BOB, 'C');
   assert.equal((await get(BOB)).bonusGift, null);
 });
+
+test('全體加抽：指定時間選了剛過去的那一分鐘，當成現在（不回溯）', async () => {
+  const { w, ev, id, drawAs, left } = await setup();
+  await drawAs(ALICE, 'A');
+  w.advance(20_000);
+  // Alice 20 秒前抽中 A；管理員把生效時間填成 40 秒前（分鐘欄位截掉秒數）、排除 A
+  ok(await w.as(P_HOST, OWNER, 'draws.bonus', { eventId: ev, n: 1, prizeIds: [id('A')], at: new Date(w.now - 40_000).toISOString() }));
+  assert.equal(await left(ALICE), 0);
+  assert.equal(await left(DAVE), 2);
+});
+
+test('全體加抽：到點還沒標生效就撤回，公開紀錄先有生效、再有撤回', async () => {
+  const { w, ev, bonus } = await setup();
+  const r = ok(await bonus(1));
+  w.advance(6 * MIN);
+  // 沒有任何人打開頁面（還沒標生效）就撤回
+  ok(await w.as(P_HOST, OWNER, 'draws.bonusRevoke', { eventId: ev, roundId: (r.bonusRounds as Round[])[0].id }));
+  const acts = (w.d1.db.prepare("SELECT action FROM audit_log WHERE event_id = ? AND action LIKE 'draws.bonus%' AND public = 1 ORDER BY id").all(ev) as { action: string }[]).map((x) => x.action);
+  assert.deepEqual(acts.filter((a) => a === 'draws.bonusLive' || a === 'draws.bonusRevoke'), ['draws.bonusLive', 'draws.bonusRevoke']);
+});

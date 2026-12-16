@@ -17,7 +17,7 @@ import { SessionsPage } from './pages/SessionsPage';
 import { GrantsPage } from './pages/GrantsPage';
 import { Colophon } from './ui/Colophon';
 // 管理介面只有管理員會用到，分開載入
-const WeatherGallery = lazy(() => import('./dev/WeatherGallery'));
+const WeatherGallery = import.meta.env.DEV ? lazy(() => import('./dev/WeatherGallery')) : () => null;
 const ManagePage = lazy(() => import('./admin/ManagePage').then((m) => ({ default: m.ManagePage })));
 
 type Boot = { kind: 'loading' } | { kind: 'login'; message?: string } | { kind: 'ready'; me: Me };

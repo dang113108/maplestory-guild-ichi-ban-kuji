@@ -360,7 +360,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       {import.meta.env.DEV && new URLSearchParams(location.search).has('fxloop') ? (
         <FxLoop top={topLeft(d.prizes)} />
       ) : (
-        !asMember && <BonusGiftFx gift={d.bonusGift} top={topLeft(d.prizes)} />
+        !asMember && d.canDraw && <BonusGiftFx gift={d.bonusGift} top={topLeft(d.prizes)} />
       )}
       {asMember && (
         <div className="preview-banner">

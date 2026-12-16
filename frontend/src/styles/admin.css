@@ -1550,13 +1550,6 @@
   color: #5a3d00;
 }
 /* 全體加抽 */
-.bonus-tiers {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-bottom: 4px;
-}
 .bonus-tier {
   min-width: 40px;
   padding: 5px 10px;
@@ -1597,15 +1590,6 @@
 .bonus-names {
   display: block;
   margin-top: 4px;
-}
-.bonus-when {
-  margin-top: 10px;
-}
-.bonus-when input {
-  padding: 4px 6px;
-}
-.bonus-announce {
-  margin-top: 8px;
 }
 /* 抽數總覽 */
 .quota-summary {
@@ -1709,7 +1693,7 @@
   gap: 10px;
   margin-top: 6px;
 }
-.bonus-when input[type='datetime-local'] {
+.bonus-opts input[type='datetime-local'] {
   flex: none;
   width: auto;
 }

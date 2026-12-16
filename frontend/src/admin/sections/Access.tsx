@@ -496,7 +496,7 @@ function DrawsPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
         )}
         <QuotaTable data={data} grant={grant} />
 
-        <h3 className="draws-sub">個人加抽（用名字或 Discord ID 找人，加在現有值上）</h3>
+        <h3 className="draws-sub">個人加抽（加在現有值上）</h3>
         <form
           className="add-row"
           onSubmit={(e) => {
@@ -772,7 +772,7 @@ function BonusPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
                           {" "}
                           {fmtTime(r.at)}{" "}
                           {r.revokedAt
-                            ? isLive
+                            ? Date.parse(r.revokedAt) >= Date.parse(r.at)
                               ? "・已撤回"
                               : "・已取消"
                             : isLive
