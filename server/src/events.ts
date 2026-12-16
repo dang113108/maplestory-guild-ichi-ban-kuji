@@ -195,7 +195,7 @@ export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
   if (ev.test_mode) return false;
   const rounds = bonusRounds(ev);
   // 一次最多標 20 輪（久沒人開頁面累積很多輪時，下一個請求再繼續）
-  const due = rounds.map((r, i) => ({ r, i })).filter(({ r }) => !r.revokedAt && !r.live && r.at <= ctx.now && r.at < ev.end_at).slice(0, 20); // 生效時間在活動結束後（事後改了結束時間）：沒人用得到，不標
+  const due = rounds.map((r, i) => ({ r, i })).filter(({ r }) => !r.revokedAt && !r.live && r.at <= ctx.now).slice(0, 20);
   if (!due.length) return false;
   const stmts: D1PreparedStatement[] = [];
   for (const { r, i } of due) {

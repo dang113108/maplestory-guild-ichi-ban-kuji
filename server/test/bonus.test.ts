@@ -275,3 +275,13 @@ test('全體加抽：生效後活動被關閉，看頁面時仍補寫生效紀�
   const c = (w.d1.db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event_id = ? AND action = 'draws.bonusLive'").get(ev) as { c: number }).c;
   assert.equal(c, 1);
 });
+
+test('全體加抽：生效後把結束時間改到生效前，看頁面時仍補寫生效紀錄', async () => {
+  const { w, ev, bonus } = await setup();
+  ok(await bonus(1, [], { delayMin: 5 }));
+  w.advance(6 * MIN);
+  w.d1.db.prepare('UPDATE events SET end_at = ? WHERE id = ?').run(w.now - 30 * MIN, ev);
+  await w.as(P_HOST, OWNER, 'event.get', { eventId: ev });
+  const c = (w.d1.db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event_id = ? AND action = 'draws.bonusLive'").get(ev) as { c: number }).c;
+  assert.equal(c, 1);
+});
