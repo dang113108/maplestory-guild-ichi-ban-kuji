@@ -353,7 +353,7 @@ function QuotaTable({
             <col />
             <col style={{ width: 84 }} />
             <col style={{ width: 140 }} />
-            <col style={{ width: 236 }} />
+            <col style={{ width: 248 }} />
             <col style={{ width: 76 }} />
             <col style={{ width: 64 }} />
             <col style={{ width: 64 }} />
