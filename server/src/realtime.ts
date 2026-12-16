@@ -2,7 +2,7 @@
 import type { Ctx } from './context.ts';
 import { blockedByMaintenance, currentUser } from './auth.ts';
 import { REVEAL_HOLD_MS, UNCHANGED, enterEvent, eventPublicData } from './events.ts';
-import { requireEvent } from './models.ts';
+import { bonusRounds, requireEvent } from './models.ts';
 import { rateLimit } from './ratelimit.ts';
 import { REVEAL_DUE_HEADER } from './room.ts';
 
@@ -73,9 +73,15 @@ export function pushEvent(ctx: Ctx, id: string, refetch: boolean) {
       }
     }
     const at = Date.now();
-    const [ev, due] = await Promise.all([requireEvent(ctx, id), nextRevealDue(ctx, id)]);
+    const [ev, revealDue] = await Promise.all([requireEvent(ctx, id), nextRevealDue(ctx, id)]);
+    // 預約的全體加抽（含沒預告的）到時間也叫一個分頁讀一次：伺服器讀的時候標生效並叫大家重讀
+    // （只看還沒到的；已經過了還沒標的，下一個打開頁面的人會標，不重複叫免得一直響）
+    const now = Date.now();
+    const bonusAt = ev.test_mode ? Infinity : Math.min(...bonusRounds(ev).filter((r) => !r.revokedAt && !r.live && r.at + 2000 > now).map((r) => r.at + 2000), Infinity);
+    const due = [revealDue, Number.isFinite(bonusAt) ? bonusAt : 0].filter((t) => t > 0).reduce((a, b) => Math.min(a, b), Infinity);
+    const dueAt = Number.isFinite(due) ? due : 0;
     // 附上計算的時間：兩個推送先後顛倒時，房間不會被比較舊的蓋掉
-    const headers = { [REVEAL_DUE_HEADER]: `${due}@${at}` };
+    const headers = { [REVEAL_DUE_HEADER]: `${dueAt}@${at}` };
     // 測試模式：不把資料（測試抽的籤）直接推出去，叫大家自己重讀；重讀會檢查權限，一般人讀不到
     if (refetch || ev.test_mode) return void (await stub.fetch('https://room/notify', { method: 'POST', headers, body: JSON.stringify({ v: ev.version, refetch: true }) }));
     const pub = await eventPublicData(ctx, ev);

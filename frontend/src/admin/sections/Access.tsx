@@ -171,8 +171,8 @@ function PersonalCell({ id, name, value, quota, grant }: { id: string; name: str
 }
 
 type QuotaFilter = 'all' | 'left' | 'done' | 'skipped';
-/** 總覽表一頁幾人 */
-const PAGE = 50;
+/** 總覽表一頁幾人（不用捲軸，超過換頁） */
+const PAGE = 10;
 const FILTERS: [QuotaFilter, string][] = [
   ['all', '全部'],
   ['left', '還有剩'],
