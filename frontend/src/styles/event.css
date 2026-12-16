@@ -3536,7 +3536,7 @@ button.blog__item {
   z-index: 60;
   pointer-events: none;
   overflow: hidden;
-  animation: wx-in 0.8s ease-out both;
+  animation: wx-in 0.8s ease-out backwards;
   transition: opacity 0.8s;
 }
 .wx.is-leaving {

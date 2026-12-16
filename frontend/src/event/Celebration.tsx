@@ -194,7 +194,7 @@ export function giftText(by: string, n: number, top?: string) {
   // 名字太長先截短：手機上整行放不下時，被「…」吃掉的才不會是抽數
   const name = [...(by || '管理員')];
   const who = name.length > 8 ? name.slice(0, 8).join('') + '…' : name.join('');
-  return t.replace('{by}', who).replace('{n}', String(n)).replace('{top}', top || '');
+  return t.replace('{by}', () => who).replace('{n}', String(n)).replace('{top}', () => top || '');
 }
 
 /** 籤箱裡還有剩的最大獎（獎項照名次排，SP 不算） */
@@ -202,7 +202,7 @@ export function topLeft(prizes: { tier: string; remaining: number; sp?: boolean 
   const p = prizes.find((x) => !x.sp && x.remaining > 0);
   if (!p) return undefined;
   const t = p.tier.trim();
-  return /賞$/.test(t) ? t : `${t}賞`;
+  return /^[A-Za-z0-9]+$/.test(t) ? `${t}賞` : t; // 「A」補成「A賞」；「頭獎」「A賞」照用
 }
 
 /** 隨機挑一個特效（素材缺圖的略過）與它在遊戲裡配的訊息框 */
@@ -249,12 +249,15 @@ export function FxLoop({ top }: { top?: string }) {
   const [i, setI] = useState(0);
   const order = useMemo(() => (m ? [...m.effects].sort(() => Math.random() - 0.5) : []), [m, Math.floor(i / Math.max(1, m?.effects.length || 1))]);
   useEffect(() => void loadWeather().then(setM), []);
+  // 文字每輪固定（頁面重新 render 時不換句）
+  const n = useMemo(() => 1 + Math.floor(Math.random() * 3), [i]);
+  const text = useMemo(() => giftText('測試擁有者', n, top), [n, top]);
   if (!m || !order.length) return null;
   const e = order[i % order.length];
   const name = [...new Set(e.items.map((x) => x.name).filter(Boolean))].join('、') || e.node;
   return (
     <>
-      <Celebration key={i} effect={e} box={boxOf(m, e)} text={giftText('測試擁有者', 1 + Math.floor(Math.random() * 3), top)} onDone={() => setI((v) => v + 1)} />
+      <Celebration key={i} effect={e} box={boxOf(m, e)} text={text} onDone={() => setI((v) => v + 1)} />
       <div className="wx-loop-tag">
         {(i % order.length) + 1} / {order.length}・{name}・框 {e.box}
         <button type="button" onClick={() => setI((v) => v + 1)}>下一個</button>
