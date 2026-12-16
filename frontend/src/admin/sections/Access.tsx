@@ -475,7 +475,7 @@ function DrawsPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
         )}
         <QuotaTable data={data} grant={grant} />
 
-        <h3 className="draws-sub">個人加抽（不在表上的人）</h3>
+        <h3 className="draws-sub">個人加抽（用名字或 Discord ID 找人，加在現有值上）</h3>
         <form
           className="add-row"
           onSubmit={(e) => {
