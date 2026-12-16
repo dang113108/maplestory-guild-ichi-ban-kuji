@@ -4,9 +4,10 @@ import { Celebration, NoticeBox, boxOf, giftText, loadWeather, type WeatherEffec
 /** 開發用：所有祝賀特效與訊息框一覽（#/dev/weather） */
 export default function WeatherGallery() {
   const [m, setM] = useState<WeatherManifest | null>(null);
+  const [err, setErr] = useState('');
   const [play, setPlay] = useState<{ e: WeatherEffect; key: number } | null>(null);
-  useEffect(() => void loadWeather().then(setM), []);
-  if (!m) return <p>載入中…</p>;
+  useEffect(() => void loadWeather().then(setM, (e) => setErr(String(e))), []);
+  if (!m) return <p>{err || '載入中…'}</p>;
   const label = (e: WeatherEffect) => [...new Set(e.items.map((i) => i.name).filter(Boolean))].join('、') || e.node;
   return (
     <div className="wx-gallery">

@@ -52,13 +52,14 @@ function makeParticles(e: WeatherEffect, mode: 'fall' | 'burst'): Particle[] {
   const out: Particle[] = [];
   if (mode === 'fall') {
     // 一開始就有一些在畫面上，之後陸續落下；最後 2 秒不再生新的
-    for (let i = 0; i < 46; i++)
+    const many = window.innerWidth < 600 ? 24 : 46; // 手機少一點
+    for (let i = 0; i < many; i++)
       out.push({
         id: i,
         p: pick(),
         x: Math.random() * 100,
         y: 0,
-        delay: i < 14 ? -Math.random() * 4000 : Math.random() * (SHOW_MS - 4000),
+        delay: i < many / 3 ? -Math.random() * 4000 : Math.random() * (SHOW_MS - 4000),
         dur: 5000 + Math.random() * 4000,
         drift: (Math.random() - 0.5) * 18,
         spin: (Math.random() - 0.5) * 120,
@@ -67,7 +68,7 @@ function makeParticles(e: WeatherEffect, mode: 'fall' | 'burst'): Particle[] {
   } else {
     // 整幅大圖少放幾個，小煙火多放
     const big = Math.max(...ps.map((p) => Math.max(p.w, p.h)));
-    const count = big > 300 ? 5 : 14;
+    const count = big > 300 ? 3 : window.innerWidth < 600 ? 8 : 14;
     for (let i = 0; i < count; i++)
       out.push({
         id: i,
@@ -169,20 +170,21 @@ export function boxOf(m: WeatherManifest, e: WeatherEffect) {
 /**
  * 活動頁：自己拿到、還沒用完的全體加抽 → 播一次祝賀特效（打開頁面播；這頁開著時又拿到新的一輪再播）
  */
-export function BonusGiftFx({ gift }: { gift: { id: string; n: number; by: string } | null | undefined }) {
+export function BonusGiftFx({ gift }: { gift: { id: string; n: number; by: string; left: number } | null | undefined }) {
   const [shown, setShown] = useState('');
   const [fx, setFx] = useState<{ effect: WeatherEffect; box: WeatherBox | undefined; text: string; key: string } | null>(null);
   useEffect(() => {
     if (!gift || gift.id === shown) return;
-    setShown(gift.id);
     let alive = true;
     loadWeather()
       .then((m) => {
         if (!alive) return;
+        setShown(gift.id);
         const { effect, box } = pickEffect(m);
-        if (effect) setFx({ effect, box, text: giftText(gift.by, gift.n), key: gift.id });
+        // 抽數講「現在還剩幾抽加抽」（多輪、先用掉一些時跟實際對得上）
+        if (effect) setFx({ effect, box, text: giftText(gift.by, gift.left), key: gift.id });
       })
-      .catch(() => {}); // 素材讀不到就不播
+      .catch(() => {}); // 素材讀不到就先不播（下次活動資料更新再試）
     return () => {
       alive = false;
     };

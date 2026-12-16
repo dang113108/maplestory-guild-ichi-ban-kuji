@@ -3592,10 +3592,15 @@ button.blog__item {
   position: static;
   flex: none;
 }
+.wx-box {
+  max-width: 96vw;
+}
 .wx-box-m {
   position: relative;
   background-repeat: repeat-x;
   min-width: 40px;
+  flex: 0 1 auto;
+  overflow: hidden;
 }
 .wx-box-m span {
   position: relative;
@@ -3603,6 +3608,8 @@ button.blog__item {
   translate: 0 -50%;
   padding: 0 6px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: #fff;
   font: 13px/1.2 'PMingLiU', '新細明體', 'MingLiU', 'Noto Sans TC', sans-serif;
   letter-spacing: 0.02em;
