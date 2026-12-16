@@ -209,17 +209,20 @@ function PersonalCell({
         −
       </AsyncButton>
       <input
-        className="quota-input"
+        className={`quota-input ${v !== String(value) ? "is-dirty" : ""}`}
         type="number"
         min={-100}
         max={100}
         value={v}
         aria-label={`${name} 個人加抽`}
         onChange={(e) => setV(e.target.value)}
+        onFocus={(e) => e.target.select()}
         onKeyDown={(e) => {
           if (e.key === "Enter" && changed) {
             e.preventDefault();
             void send(n);
+          } else if (e.key === "Escape") {
+            setV(String(value));
           }
         }}
       />
@@ -231,11 +234,12 @@ function PersonalCell({
       >
         +
       </AsyncButton>
-      {changed && (
-        <AsyncButton small tone="primary" onClick={() => send(n)}>
+      {/* 一直佔位，改了數字才出現，表格不會左右跳 */}
+      <span className={`quota-set ${changed ? "" : "is-idle"}`} aria-hidden={!changed}>
+        <AsyncButton small tone="primary" disabled={!changed} onClick={() => send(n)}>
           設定
         </AsyncButton>
-      )}
+      </span>
     </span>
   );
 }
@@ -319,6 +323,16 @@ function QuotaTable({
       </div>
       <div className="quota-table-wrap">
         <table className="quota-table">
+          {/* 欄寬固定：換頁、改數字時欄位不會忽寬忽窄 */}
+          <colgroup>
+            <col />
+            <col style={{ width: 52 }} />
+            <col style={{ width: 150 }} />
+            <col style={{ width: 196 }} />
+            <col style={{ width: 52 }} />
+            <col style={{ width: 52 }} />
+            <col style={{ width: 52 }} />
+          </colgroup>
           <thead>
             <tr>
               <th>名字</th>
@@ -363,6 +377,13 @@ function QuotaTable({
                 <td>{Math.max(0, r.quota - r.used)}</td>
               </tr>
             ))}
+            {/* 最後一頁補空列，高度固定、換頁按鈕不跳 */}
+            {pages > 1 &&
+              Array.from({ length: PAGE - shown.length }, (_, i) => (
+                <tr key={`pad${i}`} className="is-pad" aria-hidden>
+                  <td colSpan={7}>&nbsp;</td>
+                </tr>
+              ))}
           </tbody>
         </table>
         {!rows.length && <p className="muted small">沒有符合的人。</p>}

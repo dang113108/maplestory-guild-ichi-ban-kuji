@@ -22,12 +22,18 @@ export default function WeatherGallery() {
       </div>
       <h2>訊息框</h2>
       <div className="wx-boxes">
-        {m.effects.map((e) => (
-          <div key={e.node} className="wx-boxes-item">
+        {[...new Map(m.effects.map((e) => [e.box, e])).values()].map((e) => (
+          <div key={e.box} className="wx-boxes-item">
             <div className="muted small">
-              {label(e)}・框 {e.box}
+              框 {e.box}・
+              {m.effects
+                .filter((x) => x.box === e.box)
+                .map(label)
+                .join('、')}
             </div>
-            <div className="wx-boxes-stage">{<NoticeBox box={boxOf(m, e)!} text="貓尾草 說：這 2 抽我請客，衝 A 賞！" />}</div>
+            <div className="wx-boxes-stage">
+              <NoticeBox box={boxOf(m, e)!} scale={1} text="貓尾草 說：這 2 抽我請客，衝 A 賞！" />
+            </div>
           </div>
         ))}
       </div>

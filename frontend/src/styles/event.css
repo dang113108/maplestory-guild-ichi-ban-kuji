@@ -3584,21 +3584,25 @@ button.blog__item {
   top: 72px;
   left: 50%;
   translate: -50% 0;
+  scale: var(--k, 1);
+  transform-origin: top center;
   display: flex;
   align-items: flex-start;
   animation: wx-box-in 0.35s ease-out both;
 }
 .wx-box img {
+  image-rendering: pixelated;
+}
+.wx-box img {
   position: static;
   flex: none;
-}
-.wx-box {
-  max-width: 96vw;
 }
 .wx-box-m {
   position: relative;
   background-repeat: repeat-x;
-  min-width: 40px;
+  /* 中段可以無限延長：至少拉到這麼寬，字置中 */
+  min-width: 260px;
+  text-align: center;
   flex: 0 1 auto;
   overflow: hidden;
 }
@@ -3613,11 +3617,16 @@ button.blog__item {
   color: #fff;
   font: 13px/1.2 'PMingLiU', '新細明體', 'MingLiU', 'Noto Sans TC', sans-serif;
   letter-spacing: 0.02em;
+  font-weight: 600;
   text-shadow:
-    1px 0 #0009,
-    -1px 0 #0009,
-    0 1px #0009,
-    0 -1px #0009;
+    1px 0 #000c,
+    -1px 0 #000c,
+    0 1px #000c,
+    0 -1px #000c,
+    1px 1px #000a,
+    -1px 1px #000a,
+    1px -1px #000a,
+    -1px -1px #000a;
 }
 @keyframes wx-box-in {
   from {
@@ -3627,9 +3636,10 @@ button.blog__item {
 }
 @media (max-width: 600px) {
   .wx-box {
-    top: 48px;
-    scale: 0.85;
-    transform-origin: top center;
+    top: 56px;
+  }
+  .wx-box-m {
+    min-width: 120px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1642,6 +1642,15 @@
   text-align: left;
   font-weight: 700;
 }
+.quota-table {
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+  min-width: 660px;
+}
+.quota-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .quota-table th,
 .quota-table td {
   padding: 5px 8px;
@@ -1669,6 +1678,29 @@
 }
 .quota-table .draws-actions {
   gap: 4px;
+  flex-wrap: nowrap;
+}
+.quota-table input.quota-input {
+  -moz-appearance: textfield;
+}
+.quota-table input.quota-input::-webkit-inner-spin-button,
+.quota-table input.quota-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.quota-table input.quota-input.is-dirty {
+  border-color: var(--red, #b8322a);
+  background: #fff7e6;
+}
+.quota-set.is-idle {
+  visibility: hidden;
+}
+.quota-table tbody td {
+  height: 50px; /* 跟有按鈕的列一樣高，空列補位才對得齊 */
+  box-sizing: border-box;
+}
+.quota-table tr.is-pad td {
+  border-bottom-color: transparent;
 }
 .quota-pager {
   display: flex;

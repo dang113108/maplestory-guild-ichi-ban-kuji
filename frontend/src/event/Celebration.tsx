@@ -14,7 +14,7 @@ export type WeatherEffect = {
   box: number;
 };
 type BoxPart = Piece;
-export type WeatherBox = { l: BoxPart; m: BoxPart; r: BoxPart; y: number | null; color?: string; fontSize?: number; light?: boolean };
+export type WeatherBox = { l: BoxPart; m: BoxPart; r: BoxPart; y: number | null; ty: number; color?: string; fontSize?: number; light?: boolean };
 export type WeatherManifest = { effects: WeatherEffect[]; boxes: Record<string, WeatherBox> };
 
 const BASE = `${import.meta.env.BASE_URL}weather/`;
@@ -52,7 +52,7 @@ function makeParticles(e: WeatherEffect, mode: 'fall' | 'burst'): Particle[] {
   const out: Particle[] = [];
   if (mode === 'fall') {
     // 一開始就有一些在畫面上，之後陸續落下；最後 2 秒不再生新的
-    const many = window.innerWidth < 600 ? 24 : 46; // 手機少一點
+    const many = window.innerWidth < 600 ? 48 : 92; // 手機少一點
     for (let i = 0; i < many; i++)
       out.push({
         id: i,
@@ -68,7 +68,7 @@ function makeParticles(e: WeatherEffect, mode: 'fall' | 'burst'): Particle[] {
   } else {
     // 整幅大圖少放幾個，小煙火多放
     const big = Math.max(...ps.map((p) => Math.max(p.w, p.h)));
-    const count = big > 300 ? 3 : window.innerWidth < 600 ? 8 : 14;
+    const count = big > 300 ? 6 : window.innerWidth < 600 ? 16 : 28;
     for (let i = 0; i < count; i++)
       out.push({
         id: i,
@@ -126,15 +126,26 @@ export function Celebration({ effect, box, text, onDone }: { effect: WeatherEffe
   );
 }
 
-/** 遊戲裡的訊息框：左、中（橫向重複）、右三段；y 是字的垂直中線 */
-export function NoticeBox({ box, text }: { box: WeatherBox; text: string }) {
+/** 訊息框放大倍數：隨螢幕寬度，手機 1 倍、桌機最多 2 倍（像素圖用整數附近的倍數比較清楚） */
+function boxScale() {
+  const w = window.innerWidth;
+  return Math.max(1, Math.min(2, Math.round((w / 640) * 4) / 4));
+}
+
+/**
+ * 遊戲裡的訊息框：左、中（可無限延長）、右三段。ty 是字的垂直中線（從中段不透明帶算出來）。
+ * 中段至少拉到固定寬度，字置中；整個框依螢幕放大。
+ */
+export function NoticeBox({ box, text, scale }: { box: WeatherBox; text: string; scale?: number }) {
   const h = Math.max(box.l.h, box.m.h, box.r.h);
-  const y = box.y ?? Math.round(h / 2);
+  const k = scale ?? boxScale();
+  // 放大後整個框不超過螢幕 94%
+  const maxMid = Math.max(80, Math.floor((window.innerWidth * 0.94) / k) - box.l.w - box.r.w);
   return (
-    <div className="wx-box" style={{ height: h }}>
+    <div className="wx-box" style={{ height: h, '--k': k } as React.CSSProperties}>
       <img src={BASE + box.l.file} alt="" width={box.l.w} height={box.l.h} />
-      <div className={`wx-box-m ${box.light ? 'is-light' : ''}`} style={{ backgroundImage: `url(${BASE + box.m.file})`, height: box.m.h }}>
-        <span style={{ top: y, color: box.color, fontSize: box.fontSize }}>{text}</span>
+      <div className={`wx-box-m ${box.light ? 'is-light' : ''}`} style={{ backgroundImage: `url(${BASE + box.m.file})`, height: box.m.h, maxWidth: maxMid }}>
+        <span style={{ top: box.ty, color: box.color, fontSize: box.fontSize }}>{text}</span>
       </div>
       <img src={BASE + box.r.file} alt="" width={box.r.w} height={box.r.h} />
     </div>
