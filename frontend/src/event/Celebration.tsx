@@ -152,14 +152,17 @@ const LINES = [
 ];
 export function giftText(by: string, n: number) {
   const t = LINES[Math.floor(Math.random() * LINES.length)];
-  return t.replace('{by}', by || '管理員').replace('{n}', String(n));
+  // 名字太長先截短：手機上整行放不下時，被「…」吃掉的才不會是抽數
+  const name = [...(by || '管理員')];
+  const who = name.length > 8 ? name.slice(0, 8).join('') + '…' : name.join('');
+  return t.replace('{by}', who).replace('{n}', String(n));
 }
 
 /** 隨機挑一個特效（素材缺圖的略過）與它在遊戲裡配的訊息框 */
 export function pickEffect(m: WeatherManifest): { effect: WeatherEffect; box: WeatherBox | undefined } {
   const ok = m.effects.filter((e) => piecesOf(e).length > 0);
   const effect = ok[Math.floor(Math.random() * ok.length)];
-  return { effect, box: boxOf(m, effect) };
+  return { effect, box: effect ? boxOf(m, effect) : undefined };
 }
 export function boxOf(m: WeatherManifest, e: WeatherEffect) {
   const b = m.boxes[String(e.box)];
