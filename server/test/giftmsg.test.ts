@@ -31,8 +31,13 @@ test('祝賀訊息：整理與檢查', () => {
   const sneaky = ['e0041', 'e0100', 'fe00', 'e000', 'd800', '3164', '2800', '115f'].map(ch).join('');
   assert.equal(cleanGiftLine(`好${sneaky}運`), '好運');
   assert.equal(cleanGiftLine(`❤${ch('fe0f')}`), `❤${ch('fe0f')}`);
-  // 疊字：最多留 2 個組合符號
-  assert.equal([...cleanGiftLine('a' + ch('301').repeat(25))].length, 3);
+  // 疊字：最多留 4 個組合符號；緬甸文（一個字 4 個組合符號）不受影響
+  assert.equal([...cleanGiftLine('a' + ch('301').repeat(25))].length, 5);
+  const myanmar = ['1019', '103c', '102d', '102f', '1037'].map(ch).join('');
+  assert.equal(cleanGiftLine(myanmar), myanmar.normalize('NFC'));
+  // 家庭 emoji（用 ZWJ 接起來）保留
+  const family = ['1f468', '200d', '1f469', '200d', '1f467'].map(ch).join('');
+  assert.equal(cleanGiftLine(family), family);
   // 太長的輸入先照字切（不會切出半個 emoji）
   assert.ok(!/[\ud800-\udfff]/.test(cleanGiftLine('😀'.repeat(600)).replace(/[\ud800-\udbff][\udc00-\udfff]/g, '')));
   assert.match(giftLineError('{{你的ID}} 加油'), /沒有「\{\{你的ID\}\}」/);

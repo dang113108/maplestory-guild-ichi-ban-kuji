@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SectionProps } from "../ManagePage";
 import { Panel, SaveBar, useDraft } from "../kit";
 import { useBusy } from "../../ui/controls";
@@ -15,7 +15,7 @@ import {
   type WeatherManifest,
 } from "../../event/Celebration";
 import {
-  activeDefaults,
+  giftPool,
   GIFT_DEFAULT_LINES,
   GIFT_MAX_LINES,
   GIFT_MAX_SHOWN,
@@ -250,6 +250,10 @@ export function GiftPanel({
           focus >= 0 ? cleanGiftLine(draft.lines[focus] || "") : peekDefault
         }
         adminName={adminName}
+        onBrowse={() => {
+          setFocus(-1);
+          setPeekDefault("");
+        }}
       />
 
       <SaveBar
@@ -270,11 +274,14 @@ function GiftPreview({
   draft,
   focusLine,
   adminName,
+  onBrowse,
 }: {
   data: SectionProps["data"];
   draft: GiftMsgs;
   focusLine: string;
   adminName: string;
+  /** 按「換一句」：不再固定顯示正在編輯／點了預覽的那句 */
+  onBrowse: () => void;
 }) {
   const [m, setM] = useState<WeatherManifest | null>(null);
   const [fx, setFx] = useState<WeatherEffect | null>(null);
@@ -284,10 +291,12 @@ function GiftPreview({
   // 預覽區的寬度：框的大小照這個寬度算（不是整個視窗），才不會超出預覽區
   const stage = useRef<HTMLDivElement | null>(null);
   const [stageW, setStageW] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = stage.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setStageW(el.clientWidth - 16));
+    const measure = () => setStageW(Math.max(0, el.clientWidth - 16));
+    measure(); // 第一次畫之前先量，避免先用視窗寬度畫出過大的框
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -311,16 +320,13 @@ function GiftPreview({
     data.quotaTable?.rows.find((r) => r.name && r.name !== adminName)?.name ||
     "小楓";
   const vars = { by: adminName, me: other, n: 1, left: 2, top };
+  // 跟活動頁同一套挑法（giftPool）：自訂、預設都列出來輪流看
   const pool = useMemo(() => {
-    const custom = draft.lines
+    const lines = draft.lines
       .map(cleanGiftLine)
       .filter((l) => l && !giftLineError(l));
-    return [
-      ...custom,
-      ...(activeDefaults(draft).length || custom.length
-        ? activeDefaults(draft)
-        : GIFT_DEFAULT_LINES),
-    ].filter((l) => top || !l.includes("{{最大獎}}"));
+    const { custom, def } = giftPool({ off: draft.off, lines }, !!top);
+    return [...custom, ...def];
   }, [draft, top]);
   // 正在編輯的那句優先；沒有就輪流看全部
   const line =
@@ -331,9 +337,11 @@ function GiftPreview({
   const box = m && fx ? boxOf(m, fx) : undefined;
   const vw = phone ? PHONE_W : stageW || undefined;
   // 這句放不下目前的框（兩邊裝飾很寬的框）：換一個放得下的，跟活動頁的挑法一樣
+  // 挑到的新框也要放得下才換；全部都放不下就不換（避免一直亂跳）
   useEffect(() => {
-    if (m && fx && vw && !boxFits(boxOf(m, fx), text, vw))
-      setFx(pickEffect(m, text, vw).effect);
+    if (!m || !fx || !vw || boxFits(boxOf(m, fx), text, vw)) return;
+    const next = pickEffect(m, text, vw).effect;
+    if (next && next !== fx && boxFits(boxOf(m, next), text, vw)) setFx(next);
   }, [m, fx, text, vw]);
 
   return (
@@ -344,7 +352,10 @@ function GiftPreview({
           type="button"
           className="btn btn--small btn--ghost"
           disabled={pool.length < 2}
-          onClick={() => setIdx((i) => i + 1)}
+          onClick={() => {
+            onBrowse();
+            setIdx((i) => i + 1);
+          }}
         >
           換一句
         </button>

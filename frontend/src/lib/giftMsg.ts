@@ -65,8 +65,9 @@ export const GIFT_DEFAULT_LINES = [
 // 看不見或會擾亂版面的字元：控制字元、格式字元（零寬、改文字方向、Tag 字元）、私用區、單獨的 surrogate、
 // 變體選擇器（保留 FE0F：emoji 樣式）、看起來是空白的字（韓文填充字、點字空白、組合用字形連接符）
 const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u{E0100}-\u{E01EF}\uFE00-\uFE0E\u3164\uFFA0\u115F\u1160\u2800\u034F\u180B-\u180D]/gu;
-/** 疊字（同一個字上疊很多組合符號）：最多留 2 個 */
-const STACKED = /(\p{M}{2})\p{M}+/gu;
+/** 疊字（同一個字上疊很多組合符號）：最多留 4 個（緬甸文等正常文字最多用到 4 個） */
+const STACKED = /(\p{M}{4})\p{M}+/gu;
+const ZWJ = '\u200D';
 const TOKEN = /\{\{\s*([^{}]*?)\s*\}\}/g;
 
 /** 整理一句：去掉看不見的字元（換行當空白）、連續空白合併、{{ 發放人 }} 寫法統一成 {{發放人}} */
@@ -75,7 +76,7 @@ export function cleanGiftLine(input: unknown): string {
     .slice(0, 500) // 照字切，不會把 emoji 切成一半
     .join('')
     .replace(/[\r\n\t]+/g, ' ')
-    .replace(INVISIBLE, '')
+    .replace(INVISIBLE, (c) => (c === ZWJ ? c : '')) // 保留 ZWJ：把幾個 emoji 接成一個（👨‍👩‍👧）
     .normalize('NFC')
     .replace(STACKED, '$1')
     .replace(/\s+/g, ' ')
@@ -139,12 +140,18 @@ export function parseGiftMsgs(raw: unknown): GiftMsgs {
   }
 }
 
-/** 從設定裡隨機挑一句（rand 方便測試）。沒有最大獎時跳過提到最大獎的句子；都挑不到就退回全部預設 */
-export function pickGiftLine(msgs: GiftMsgs, hasTop: boolean, rand = Math.random): string {
+/** 實際會用到的句子：自訂、預設各一組。沒有最大獎時跳過提到最大獎的句子；兩組都空就退回全部預設 */
+export function giftPool(msgs: GiftMsgs, hasTop: boolean): { custom: string[]; def: string[] } {
   const ok = (l: string) => hasTop || !l.includes('{{最大獎}}');
   const custom = msgs.lines.filter(ok);
   let def = activeDefaults(msgs).filter(ok);
   if (!custom.length && !def.length) def = GIFT_DEFAULT_LINES.filter(ok);
+  return { custom, def };
+}
+
+/** 從設定裡隨機挑一句（rand 方便測試）：兩組都有時自訂約 7 成 */
+export function pickGiftLine(msgs: GiftMsgs, hasTop: boolean, rand = Math.random): string {
+  const { custom, def } = giftPool(msgs, hasTop);
   const pool = custom.length && (!def.length || rand() < GIFT_CUSTOM_WEIGHT) ? custom : def;
   return pool[Math.floor(rand() * pool.length)] || GIFT_DEFAULT_LINES[0];
 }
