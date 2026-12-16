@@ -192,10 +192,10 @@ function publicBonus(ev: EventRow, rows: { discord_id: string; name: string; pri
  */
 export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
   // 測試模式中先不標（結束測試後再標）；抽數本身照時間算，不靠這個旗標
-  if (ev.test_mode || ev.closed) return false;
+  if (ev.test_mode) return false;
   const rounds = bonusRounds(ev);
   // 一次最多標 20 輪（久沒人開頁面累積很多輪時，下一個請求再繼續）
-  const due = rounds.map((r, i) => ({ r, i })).filter(({ r }) => !r.revokedAt && !r.live && r.at <= ctx.now && r.at < ev.end_at).slice(0, 20);
+  const due = rounds.map((r, i) => ({ r, i })).filter(({ r }) => !r.revokedAt && !r.live && r.at <= ctx.now && r.at < ev.end_at).slice(0, 20); // 生效時間在活動結束後（事後改了結束時間）：沒人用得到，不標
   if (!due.length) return false;
   const stmts: D1PreparedStatement[] = [];
   for (const { r, i } of due) {

@@ -265,3 +265,13 @@ test('全體加抽：標生效失敗不影響看活動頁，下一次再標', as
   const c = (w.d1.db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event_id = ? AND action = 'draws.bonusLive'").get(ev) as { c: number }).c;
   assert.equal(c, 1);
 });
+
+test('全體加抽：生效後活動被關閉，看頁面時仍補寫生效紀錄', async () => {
+  const { w, ev, bonus, get } = await setup();
+  ok(await bonus(1, [], { delayMin: 5 }));
+  w.advance(6 * MIN);
+  w.d1.db.prepare('UPDATE events SET closed = 1 WHERE id = ?').run(ev);
+  await w.as(P_HOST, OWNER, 'event.get', { eventId: ev });
+  const c = (w.d1.db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event_id = ? AND action = 'draws.bonusLive'").get(ev) as { c: number }).c;
+  assert.equal(c, 1);
+});
