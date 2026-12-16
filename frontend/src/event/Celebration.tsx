@@ -18,7 +18,8 @@ export type WeatherBox = { l: BoxPart; m: BoxPart; r: BoxPart; y: number | null;
 export type WeatherManifest = { effects: WeatherEffect[]; boxes: Record<string, WeatherBox> };
 
 const BASE = `${import.meta.env.BASE_URL}weather/`;
-export const SHOW_MS = 10_000;
+export const SHOW_MS = 10_000; // 特效
+export const BOX_MS = 5_000; // 訊息框（CSS 動畫 wx-box-life 同步）
 
 let manifest: Promise<WeatherManifest> | null = null;
 export function loadWeather(): Promise<WeatherManifest> {
@@ -52,7 +53,7 @@ function makeParticles(e: WeatherEffect, mode: 'fall' | 'burst'): Particle[] {
   const out: Particle[] = [];
   if (mode === 'fall') {
     // 一開始就有一些在畫面上，之後陸續落下；最後 2 秒不再生新的
-    const many = window.innerWidth < 600 ? 48 : 92; // 手機少一點
+    const many = window.innerWidth <= 600 ? 48 : 92; // 手機少一點
     for (let i = 0; i < many; i++)
       out.push({
         id: i,
@@ -68,7 +69,7 @@ function makeParticles(e: WeatherEffect, mode: 'fall' | 'burst'): Particle[] {
   } else {
     // 整幅大圖少放幾個，小煙火多放
     const big = Math.max(...ps.map((p) => Math.max(p.w, p.h)));
-    const count = big > 300 ? 6 : window.innerWidth < 600 ? 16 : 28;
+    const count = big > 300 ? 6 : window.innerWidth <= 600 ? 16 : 28;
     for (let i = 0; i < count; i++)
       out.push({
         id: i,
@@ -126,25 +127,33 @@ export function Celebration({ effect, box, text, onDone }: { effect: WeatherEffe
   );
 }
 
-/** 訊息框放大倍數：隨螢幕寬度，手機 1 倍、桌機最多 2 倍（像素圖用整數附近的倍數比較清楚） */
-function boxScale() {
-  const w = window.innerWidth;
-  return Math.max(1, Math.min(2, Math.round((w / 640) * 4) / 4));
+/** 量字寬（跟 .wx-box-m span 同字型；量不到就用字數估） */
+let ctx2d: CanvasRenderingContext2D | null | undefined;
+function textWidth(text: string, size: number) {
+  if (ctx2d === undefined) ctx2d = document.createElement('canvas').getContext('2d');
+  if (ctx2d) {
+    ctx2d.font = `600 ${size}px PMingLiU, 新細明體, MingLiU, 'Noto Sans TC', sans-serif`;
+    return ctx2d.measureText(text).width + text.length * size * 0.02;
+  }
+  return [...text].reduce((n, c) => n + (c.charCodeAt(0) > 255 ? size : size * 0.6), 0);
 }
 
 /**
  * 遊戲裡的訊息框：左、中（可無限延長）、右三段。ty 是字的垂直中線（從中段不透明帶算出來）。
- * 中段至少拉到固定寬度，字置中；整個框依螢幕放大。
+ * 中段拉到放得下整句字（至少 260 / 手機 120）；整個框依螢幕放大（最多 1.5 倍），
+ * 但放大後超過螢幕 94% 就縮小（手機可以小於 1 倍），所以框不會被切、字也不會被截。
  */
 export function NoticeBox({ box, text, scale }: { box: WeatherBox; text: string; scale?: number }) {
   const h = Math.max(box.l.h, box.m.h, box.r.h);
-  const k = scale ?? boxScale();
-  // 放大後整個框不超過螢幕 94%
-  const maxMid = Math.max(80, Math.floor((window.innerWidth * 0.94) / k) - box.l.w - box.r.w);
+  const vw = window.innerWidth;
+  const mid = Math.ceil(Math.max(vw <= 600 ? 120 : 260, textWidth(text, box.fontSize || 13) + 16));
+  const full = box.l.w + mid + box.r.w;
+  const want = scale ?? Math.max(1, Math.min(1.5, Math.round((vw / 640) * 4) / 4));
+  const k = scale ?? Math.max(0.5, Math.min(want, (vw * 0.94) / full));
   return (
     <div className="wx-box" style={{ height: h, '--k': k } as React.CSSProperties}>
       <img src={BASE + box.l.file} alt="" width={box.l.w} height={box.l.h} />
-      <div className={`wx-box-m ${box.light ? 'is-light' : ''}`} style={{ backgroundImage: `url(${BASE + box.m.file})`, height: box.m.h, maxWidth: maxMid }}>
+      <div className={`wx-box-m ${box.light ? 'is-light' : ''}`} style={{ backgroundImage: `url(${BASE + box.m.file})`, height: box.m.h, width: mid }}>
         <span style={{ top: box.ty, color: box.color, fontSize: box.fontSize }}>{text}</span>
       </div>
       <img src={BASE + box.r.file} alt="" width={box.r.w} height={box.r.h} />
@@ -154,19 +163,46 @@ export function NoticeBox({ box, text, scale }: { box: WeatherBox; text: string;
 
 /** 祝賀文字：{by} 發放的人、{n} 抽數 */
 const LINES = [
-  '{by} 說：這 {n} 抽我請客，衝 A 賞！',
+  '{by} 說：這 {n} 抽我請客，衝 {top}！',
   '{by} 偷偷往你的背包塞了 {n} 張籤',
   '{by} 撒了一把幸運草，再抽 {n} 次',
   '叮咚～{by} 寄來 {n} 抽，請簽收',
   '{by}：運氣不夠？借你 {n} 抽',
   '{by} 包了個紅包，裡面是 {n} 抽',
+  '{by} 從倉庫翻出 {n} 張籤，送你',
+  '{by}：{top} 還在，再給你 {n} 次機會',
+  '{by}：{top} 在等你，{n} 抽拿去',
+  '{by} 把好運分你 {n} 抽',
+  '{by} 送你 {n} 抽，抽到大獎記得分',
+  '{by}：手氣借你，{n} 抽拿去',
+  '{by} 在籤箱裡多塞了 {n} 張',
+  '{by} 拍拍你的肩：再抽 {n} 次吧',
+  '{by} 送的 {n} 抽到貨了，歐氣滿滿',
+  '{by} 丟來 {n} 張籤，接好！',
+  '{by}：抽不到別哭，再 {n} 抽',
+  '{by} 加碼！你多了 {n} 抽',
+  '{by} 投餵了 {n} 抽',
+  '{by} 幫你點了 {n} 抽外送',
+  '{by} 說今天是你的日子，{n} 抽給你',
+  '{by} 默默放下 {n} 張籤就走了',
+  '{by} 的祝福到了：多抽 {n} 次',
 ];
-export function giftText(by: string, n: number) {
-  const t = LINES[Math.floor(Math.random() * LINES.length)];
+/** top：籤箱裡還有剩的最大獎（例如「A 賞」）；沒有就不用提到獎名的句子 */
+export function giftText(by: string, n: number, top?: string) {
+  const pool = top ? LINES : LINES.filter((l) => !l.includes('{top}'));
+  const t = pool[Math.floor(Math.random() * pool.length)];
   // 名字太長先截短：手機上整行放不下時，被「…」吃掉的才不會是抽數
   const name = [...(by || '管理員')];
   const who = name.length > 8 ? name.slice(0, 8).join('') + '…' : name.join('');
-  return t.replace('{by}', who).replace('{n}', String(n));
+  return t.replace('{by}', who).replace('{n}', String(n)).replace('{top}', top || '');
+}
+
+/** 籤箱裡還有剩的最大獎（獎項照名次排，SP 不算） */
+export function topLeft(prizes: { tier: string; remaining: number; sp?: boolean }[]): string | undefined {
+  const p = prizes.find((x) => !x.sp && x.remaining > 0);
+  if (!p) return undefined;
+  const t = p.tier.trim();
+  return /賞$/.test(t) ? t : `${t}賞`;
 }
 
 /** 隨機挑一個特效（素材缺圖的略過）與它在遊戲裡配的訊息框 */
@@ -184,7 +220,7 @@ export function boxOf(m: WeatherManifest, e: WeatherEffect) {
 /**
  * 活動頁：自己拿到、還沒用完的全體加抽 → 播一次祝賀特效（打開頁面播；這頁開著時又拿到新的一輪再播）
  */
-export function BonusGiftFx({ gift }: { gift: { id: string; n: number; by: string; left: number } | null | undefined }) {
+export function BonusGiftFx({ gift, top }: { gift: { id: string; n: number; by: string; left: number } | null | undefined; top?: string }) {
   const [shown, setShown] = useState('');
   const [fx, setFx] = useState<{ effect: WeatherEffect; box: WeatherBox | undefined; text: string; key: string } | null>(null);
   useEffect(() => {
@@ -196,7 +232,7 @@ export function BonusGiftFx({ gift }: { gift: { id: string; n: number; by: strin
         setShown(gift.id);
         const { effect, box } = pickEffect(m);
         // 抽數講「現在還剩幾抽加抽」（多輪、先用掉一些時跟實際對得上）
-        if (effect) setFx({ effect, box, text: giftText(gift.by, gift.left), key: gift.id });
+        if (effect) setFx({ effect, box, text: giftText(gift.by, gift.left, top), key: gift.id });
       })
       .catch(() => {}); // 素材讀不到就先不播（下次活動資料更新再試）
     return () => {
@@ -205,4 +241,24 @@ export function BonusGiftFx({ gift }: { gift: { id: string; n: number; by: strin
   }, [gift, shown]);
   if (!fx) return null;
   return <Celebration key={fx.key} effect={fx.effect} box={fx.box} text={fx.text} onDone={() => setFx(null)} />;
+}
+
+/** 開發用：活動頁網址加 ?fxloop，一直隨機輪播所有特效（每輪不重複，播完重新洗牌） */
+export function FxLoop({ top }: { top?: string }) {
+  const [m, setM] = useState<WeatherManifest | null>(null);
+  const [i, setI] = useState(0);
+  const order = useMemo(() => (m ? [...m.effects].sort(() => Math.random() - 0.5) : []), [m, Math.floor(i / Math.max(1, m?.effects.length || 1))]);
+  useEffect(() => void loadWeather().then(setM), []);
+  if (!m || !order.length) return null;
+  const e = order[i % order.length];
+  const name = [...new Set(e.items.map((x) => x.name).filter(Boolean))].join('、') || e.node;
+  return (
+    <>
+      <Celebration key={i} effect={e} box={boxOf(m, e)} text={giftText('測試擁有者', 1 + Math.floor(Math.random() * 3), top)} onDone={() => setI((v) => v + 1)} />
+      <div className="wx-loop-tag">
+        {(i % order.length) + 1} / {order.length}・{name}・框 {e.box}
+        <button type="button" onClick={() => setI((v) => v + 1)}>下一個</button>
+      </div>
+    </>
+  );
 }

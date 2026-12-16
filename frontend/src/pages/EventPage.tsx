@@ -18,7 +18,7 @@ import { TicketReveal } from '../event/TicketReveal';
 import { Broadcast } from '../event/Broadcast';
 import { BcastLog } from '../event/BcastLog';
 import { BCAST_BGS } from '../event/bcastBgs';
-import { BonusGiftFx } from '../event/Celebration';
+import { BonusGiftFx, FxLoop, topLeft } from '../event/Celebration';
 
 /** 活動頁自動更新的間隔 */
 const POLL_MS = 60_000;
@@ -357,7 +357,11 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
 
   return (
     <section className="page event">
-      {!asMember && <BonusGiftFx gift={d.bonusGift} />}
+      {import.meta.env.DEV && new URLSearchParams(location.search).has('fxloop') ? (
+        <FxLoop top={topLeft(d.prizes)} />
+      ) : (
+        !asMember && <BonusGiftFx gift={d.bonusGift} top={topLeft(d.prizes)} />
+      )}
       {asMember && (
         <div className="preview-banner">
           <span>預覽成員畫面{ev.status === 'upcoming' ? '（活動還沒開始，成員還進不來）' : ''}</span>

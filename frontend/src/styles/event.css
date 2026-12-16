@@ -3536,10 +3536,16 @@ button.blog__item {
   z-index: 60;
   pointer-events: none;
   overflow: hidden;
+  animation: wx-in 0.8s ease-out both;
   transition: opacity 0.8s;
 }
 .wx.is-leaving {
   opacity: 0;
+}
+@keyframes wx-in {
+  from {
+    opacity: 0;
+  }
 }
 .wx img {
   position: absolute;
@@ -3581,14 +3587,16 @@ button.blog__item {
 }
 .wx-box {
   position: absolute;
-  top: 72px;
+  /* 放在畫面上半部中間：避開頂端選單與右上角的特效廣播（手機上廣播是整排） */
+  top: 30vh;
   left: 50%;
   translate: -50% 0;
   scale: var(--k, 1);
   transform-origin: top center;
   display: flex;
   align-items: flex-start;
-  animation: wx-box-in 0.35s ease-out both;
+  /* 只顯示 5 秒（BOX_MS）：淡入、停留、淡出 */
+  animation: wx-box-life 5s ease-out both;
 }
 .wx-box img {
   image-rendering: pixelated;
@@ -3600,10 +3608,9 @@ button.blog__item {
 .wx-box-m {
   position: relative;
   background-repeat: repeat-x;
-  /* 中段可以無限延長：至少拉到這麼寬，字置中 */
-  min-width: 260px;
+  /* 中段可以無限延長：寬度由程式依字長算，字置中 */
+  flex: none;
   text-align: center;
-  flex: 0 1 auto;
   overflow: hidden;
 }
 .wx-box-m span {
@@ -3628,18 +3635,43 @@ button.blog__item {
     1px -1px #000a,
     -1px -1px #000a;
 }
-@keyframes wx-box-in {
-  from {
+@keyframes wx-box-life {
+  0% {
     opacity: 0;
     translate: -50% -12px;
   }
+  10%,
+  86% {
+    opacity: 1;
+    translate: -50% 0;
+  }
+  100% {
+    opacity: 0;
+    translate: -50% -6px;
+  }
+}
+.wx-loop-tag {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 61;
+  padding: 6px 10px;
+  background: #211a14d9;
+  color: #fff;
+  font-size: 12px;
+  border-radius: 4px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.wx-loop-tag button {
+  font: inherit;
+  padding: 2px 8px;
+  cursor: pointer;
 }
 @media (max-width: 600px) {
   .wx-box {
-    top: 56px;
-  }
-  .wx-box-m {
-    min-width: 120px;
+    top: 32vh;
   }
 }
 @media (prefers-reduced-motion: reduce) {
