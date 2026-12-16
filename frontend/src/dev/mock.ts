@@ -102,6 +102,12 @@ const bonusOf = (id: string) => activeRounds().reduce((n, r) => (skippedBy(r, id
 const quotaOf = (id: string) => Math.max(0, perUser + (extra[id]?.n || 0) + bonusOf(id));
 const myQuota = () => quotaOf(ME.id);
 const myLeft = () => Math.max(0, myQuota() - myDraws.length);
+const myGift = () => {
+  const rs = activeRounds().filter((r) => !skippedBy(r, ME.id));
+  const last = rs[rs.length - 1];
+  const left = Math.min(rs.reduce((n, r) => n + r.n, 0), myLeft());
+  return last && left > 0 ? { id: last.id, n: last.n, by: last.byName, left } : null;
+};
 let closed = false;
 // 測試模式（網址加 &test 一開始就是測試模式）
 let testMode = new URLSearchParams(location.search).has('test');
@@ -193,6 +199,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
         publicLog: logs,
         publicDraws: publicDraws(),
         bonus: publicBonus(),
+        bonusGift: myGift(),
       };
     case 'event.draw': {
       await new Promise((r) => setTimeout(r, 700));

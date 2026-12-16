@@ -17,6 +17,7 @@ import { SessionsPage } from './pages/SessionsPage';
 import { GrantsPage } from './pages/GrantsPage';
 import { Colophon } from './ui/Colophon';
 // 管理介面只有管理員會用到，分開載入
+const WeatherGallery = lazy(() => import('./dev/WeatherGallery'));
 const ManagePage = lazy(() => import('./admin/ManagePage').then((m) => ({ default: m.ManagePage })));
 
 type Boot = { kind: 'loading' } | { kind: 'login'; message?: string } | { kind: 'ready'; me: Me };
@@ -148,6 +149,12 @@ function Routes({ me, route }: { me: Me; route: string }) {
     );
   const ev = route.match(/^#\/event\/([A-Za-z0-9-]{1,64})(\/preview)?$/);
   if (ev) return <EventPage key={route} eventId={ev[1]} me={me} preview={!!ev[2]} />;
+  if (import.meta.env.DEV && route === '#/dev/weather')
+    return (
+      <Suspense fallback={<Loading />}>
+        <WeatherGallery />
+      </Suspense>
+    );
   const settings = route.match(/^#\/settings(?:\/(\w+))?$/);
   if (settings && me.isOwner) return <SettingsPage me={me} tab={settings[1] || 'defaults'} />;
   if (route === '#/new' && me.canCreateEvents) return <CreateEventPage />;
