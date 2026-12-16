@@ -3,7 +3,7 @@ import type { Ctx, SessionUser } from './context.ts';
 import { ACTIVE_ADMIN, type AdminPermRow, liveRoles, makePerms } from './auth.ts';
 import { bumpStmt, logStmtIf, mapPublicLog, publicLog, publicLogStmts } from './log.ts';
 import {
-  type DrawRow, type EventRow, type Organizer, type PrizeRow, adminsStmt, eventOrganizer, mapOrganizer, organizerStmt, attachChoices, canSeeEvent, drawQuota, eventStatusFor, guildAllowed, guildTagOf, hasEventRole, hasEventRoleLive,
+  type DrawRow, type EventRow, type MineDraw, type Organizer, type PrizeRow, adminsStmt, bonusRounds, eventOrganizer, mapOrganizer, organizerStmt, attachChoices, canSeeEvent, drawQuota, eventStatusFor, guildAllowed, guildTagOf, hasEventRole, hasEventRoleLive,
   listEventAdmins, mapAdmins, mapPrizes, parseRoles, prizeSummary, prizeSummaryStmt, publicEvent, serializeDraw, statusMessage, variantDrawsStmt,
 } from './models.ts';
 import { type Actor } from './log.ts';
@@ -111,7 +111,7 @@ export async function listEvents(ctx: Ctx, user: SessionUser, page: unknown, fil
       organizer,
       myDraw: best ? { tier: best.tier, prizeName: best.prize_name } : null,
       myDrawCount: my.length,
-      drawsLeft: Math.max(0, drawQuota(ev, user.id) - my.length),
+      drawsLeft: Math.max(0, drawQuota(ev, user.id, my, ctx.now) - my.length),
     });
   }
   return paged ? { items, total: visible.length, page: pageNo, pageSize: EVENT_PAGE_SIZE, counts } : items;
@@ -160,9 +160,51 @@ type PublicData = {
   organizer: Organizer;
   publicLog: Awaited<ReturnType<typeof publicLog>>;
   publicDraws: { time: string; name: string; tier: string; prizeName: string; message?: string; guild?: string; imageUrl?: string; imageUrls?: string[]; variantNames?: string[]; variantPending?: boolean }[];
+  /** 全體加抽：已生效的（含排除名單，只列已開籤的），和要預告的預約 */
+  bonus: PublicBonus[];
   /** 款式名字（只在伺服器端用） */
   names: Record<string, string>;
 };
+
+type PublicBonus = { n: number; tiers: string[]; at: string; live: boolean; excluded: string[] };
+
+/**
+ * 活動頁顯示的全體加抽。快取依版本號，所以「生效了沒」用 live 旗標（activateBonus 會加版本號），不看現在時間。
+ * 排除名單只從已公開的籤算：還沒開的籤不會被提前看出抽到什麼（開了之後版本號會變，名單就補上）。
+ */
+function publicBonus(ev: EventRow, rows: { discord_id: string; name: string; prize_id: string; time: number; revealed_at: number | null }[]): PublicBonus[] {
+  const out: PublicBonus[] = [];
+  for (const r of bonusRounds(ev)) {
+    if (r.revokedAt || (!r.live && !r.announce)) continue;
+    const excluded = new Map<string, string>();
+    if (r.live) for (const d of rows) if (d.revealed_at !== null && d.time < r.at && r.prizeIds.includes(d.prize_id) && !excluded.has(d.discord_id)) excluded.set(d.discord_id, d.name);
+    out.push({ n: r.n, tiers: r.tiers, at: iso(r.at), live: !!r.live, excluded: [...excluded.values()] });
+  }
+  return out;
+}
+
+/**
+ * 預約的全體加抽到了生效時間：標成 live 並加版本號，開著活動頁的人才會重新拿到可抽次數與公告，
+ * 同時寫一筆公開紀錄（預約時沒預告的，這時才公開）。回傳有沒有改到。
+ */
+export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
+  const rounds = bonusRounds(ev);
+  const due = rounds.map((r, i) => ({ r, i })).filter(({ r }) => !r.revokedAt && !r.live && r.at <= ctx.now);
+  if (!due.length) return false;
+  const stmts: D1PreparedStatement[] = [];
+  for (const { r, i } of due) {
+    stmts.push(
+      ctx.db
+        .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, '$[${i}].live', 1), version = version + 1 WHERE id = ?1 AND space_id = ?2 AND json_extract(bonus_draws, '$[${i}].id') = ?3 AND json_extract(bonus_draws, '$[${i}].live') IS NULL AND json_extract(bonus_draws, '$[${i}].revokedAt') IS NULL`)
+        .bind(ev.id, ctx.space.id, r.id),
+      ctx.db
+        .prepare(`INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) SELECT ?1, ?2, '', ?3, ?4, 'draws.bonusLive', ?5, 1 WHERE changes() > 0`)
+        .bind(ctx.space.id, ctx.now, r.byName, ev.id, JSON.stringify({ n: r.n, tiers: r.tiers, at: iso(r.at) })),
+    );
+  }
+  const res = await ctx.db.batch(stmts);
+  return res.some((x, k) => k % 2 === 0 && (x.meta.changes || 0) > 0);
+}
 
 function cacheKey(ctx: Ctx, eventId: string, version: number) {
   // 合成的 GET 網址當快取鍵；只在這個 Worker 內使用，不會真的對外請求
@@ -179,8 +221,8 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
     if (hit) return (await hit.json()) as PublicData;
   }
   const [verRes, drawsRes, prizesRes, adminsRes, orgRes, ...logRes] = await ctx.db.batch([
-    ctx.db.prepare('SELECT version FROM events WHERE id = ? AND space_id = ?').bind(ev.id, ctx.space.id),
-    ctx.db.prepare('SELECT time, name, tier, prize_name, prize_id, message, guild_tag, variant_id, variant_img, revealed_at FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
+    ctx.db.prepare('SELECT version, bonus_draws FROM events WHERE id = ? AND space_id = ?').bind(ev.id, ctx.space.id),
+    ctx.db.prepare('SELECT time, discord_id, name, tier, prize_name, prize_id, message, guild_tag, variant_id, variant_img, revealed_at FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
     // 已抽／待挑張數直接從上面讀到的抽籤紀錄算（不用每個獎品再 COUNT 一次 draws）
     ctx.db.prepare('SELECT * FROM prizes WHERE event_id = ? ORDER BY sp, sort, id').bind(ev.id),
     adminsStmt(ctx, ev.id),
@@ -189,7 +231,7 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
   ]);
   const version = (verRes.results[0] as { version: number } | undefined)?.version ?? ev.version;
   const names = variantNames(prizesRes.results as PrizeRow[]);
-  type Row = { time: number; name: string; tier: string; prize_name: string; prize_id: string; message: string; guild_tag: string; variant_id: string; variant_img: string; revealed_at: number | null };
+  type Row = { time: number; discord_id: string; name: string; tier: string; prize_name: string; prize_id: string; message: string; guild_tag: string; variant_id: string; variant_img: string; revealed_at: number | null };
   const rows = drawsRes.results as Row[];
   const drawn = new Map<string, number>();
   const pending = new Map<string, number>();
@@ -223,6 +265,8 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
     organizer: mapOrganizer(ctx, orgRes.results),
     publicLog: mapPublicLog(logRes, 0),
     publicDraws,
+    // 和版本號同一個快照的加抽設定（呼叫端的 ev 可能比較舊）
+    bonus: publicBonus({ ...ev, bonus_draws: (verRes.results[0] as { bonus_draws?: string } | undefined)?.bonus_draws ?? ev.bonus_draws }, rows),
   };
   if (ctx.cache) {
     const put = ctx.cache.put(cacheKey(ctx, ev.id, version), new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=600' } }));
@@ -275,6 +319,11 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
     ev = { ...ev, version: v?.version ?? ev.version };
     mine = mine.map((d) => (d.revealed_at === null && d.time < cut ? { ...d, revealed_at: ctx.now } : d));
   }
+  // 預約的全體加抽到時間了：標成生效、加版本號，推給開著活動頁的人
+  if (await activateBonus(ctx, ev)) {
+    pushEvent(ctx, ev.id, false);
+    ev = (await ctx.db.prepare('SELECT * FROM events WHERE id = ?').bind(ev.id).first<EventRow>()) || ev;
+  }
   const pollMs = status === 'open' || status === 'upcoming' ? POLL_OPEN_MS : POLL_IDLE_MS;
   if (knownVersion !== undefined && knownVersion !== null && Number(knownVersion) === ev.version) {
     return { unchanged: true, version: ev.version, pollMs };
@@ -294,7 +343,7 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
       } else attachChoices(d, p);
     }
   }
-  const quota = drawQuota(ev, user.id);
+  const quota = drawQuota(ev, user.id, mine, ctx.now);
   const drawsLeft = Math.max(0, quota - myDraws.length);
   return {
     version: pub.version,
@@ -314,6 +363,7 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
     perms: { prize: perms.prize, access: perms.access, view: perms.view },
     publicLog: pub.publicLog,
     publicDraws: pub.publicDraws,
+    bonus: pub.bonus,
   };
 }
 
@@ -325,22 +375,23 @@ export async function getPublicLogPage(ctx: Ctx, user: SessionUser, eventId: unk
 /* ---------------- 抽獎 ---------------- */
 
 const DRAW_BY_REQ = 'SELECT * FROM draws WHERE event_id = ? AND discord_id = ? AND req_id = ?';
-const COUNT_MINE = 'SELECT COUNT(*) AS n FROM draws WHERE event_id = ? AND discord_id = ?';
+/** 這個人的抽獎紀錄（算已抽幾次、全體加抽有沒有被排除） */
+const MINE_ROWS = 'SELECT prize_id, time FROM draws WHERE event_id = ? AND discord_id = ?';
 
-function drawResult(row: DrawRow, ev: EventRow, prizeRows: unknown[], variantRows: unknown[], used: number) {
+function drawResult(ctx: Ctx, row: DrawRow, ev: EventRow, prizeRows: unknown[], variantRows: unknown[], mine: MineDraw[]) {
   const prizes = mapPrizes(prizeRows, variantRows);
   const raw = (prizeRows as PrizeRow[]).find((x) => x.id === row.prize_id);
   const p = prizes.find((x) => x.id === row.prize_id);
   const draw = serializeDraw(row, variantNames(prizeRows as PrizeRow[]));
   if (draw.variantPending) attachChoices(draw, raw);
-  return { draw, imageUrl: draw.imageUrl || (p ? p.imageUrl : ''), drawsLeft: Math.max(0, drawQuota(ev, row.discord_id) - used), prizes };
+  return { draw, imageUrl: draw.imageUrl || (p ? p.imageUrl : ''), drawsLeft: Math.max(0, drawQuota(ev, row.discord_id, mine, ctx.now) - mine.length), prizes };
 }
 
 /** 已經抽過的那一次（同一個 reqId 重送）：一趟讀完回傳需要的資料。隨機款式還沒給（上次中途失敗）就補給 */
 async function replayResult(ctx: Ctx, rowIn: DrawRow, ev: EventRow, isReplay = false) {
   const row = await settleRandom(ctx, rowIn);
-  const [pr, vr, cnt] = await ctx.db.batch([prizeSummaryStmt(ctx, ev.id), variantDrawsStmt(ctx, ev.id), ctx.db.prepare(COUNT_MINE).bind(ev.id, row.discord_id)]);
-  const res = drawResult(row, ev, pr.results, vr.results, (cnt.results[0] as { n: number }).n);
+  const [pr, vr, mr] = await ctx.db.batch([prizeSummaryStmt(ctx, ev.id), variantDrawsStmt(ctx, ev.id), ctx.db.prepare(MINE_ROWS).bind(ev.id, row.discord_id)]);
+  const res = drawResult(ctx, row, ev, pr.results, vr.results, mr.results as MineDraw[]);
   if (isReplay && row === rowIn) UNCHANGED.add(res);
   return res;
 }
@@ -362,15 +413,17 @@ async function settleRandom(ctx: Ctx, row: DrawRow): Promise<DrawRow> {
   }
 }
 
-function noDrawsLeft(ev: EventRow, discordId: string) {
-  return err('ALREADY_DRAWN', drawQuota(ev, discordId) <= 1 ? '你已經抽過這個活動了' : '你的抽獎次數已經用完了');
+function noDrawsLeft(quota: number) {
+  return err('ALREADY_DRAWN', quota <= 1 ? '你已經抽過這個活動了' : '你的抽獎次數已經用完了');
 }
 
 /* 這個人在這個活動可抽幾次（SQL 版，與 drawQuota 相同規則；?1 = 活動、?2 = 使用者） */
+// 全體加抽：已生效（at <= ?6 現在）、沒撤回、這個人在生效前沒抽中指定獎項的輪次
 const QUOTA_SQL = `MAX(0, e.draws_per_user + COALESCE(CAST(json_extract(e.extra_draws, '$."' || ?2 || '".n') AS INTEGER), 0)
   + COALESCE((SELECT SUM(CAST(json_extract(b.value, '$.n') AS INTEGER)) FROM json_each(e.bonus_draws) b
-      WHERE json_extract(b.value, '$.revokedAt') IS NULL
-        AND NOT EXISTS (SELECT 1 FROM json_each(json_extract(b.value, '$.excluded')) x WHERE json_extract(x.value, '$.id') = ?2)), 0))`;
+      WHERE json_extract(b.value, '$.revokedAt') IS NULL AND json_extract(b.value, '$.at') <= ?6
+        AND NOT EXISTS (SELECT 1 FROM draws xd WHERE xd.event_id = ?1 AND xd.discord_id = ?2 AND xd.time < json_extract(b.value, '$.at')
+          AND xd.prize_id IN (SELECT value FROM json_each(json_extract(b.value, '$.prizeIds'))))), 0))`;
 
 /**
  * 抽一張。reqId：前端每按一次抽獎產生一個編號，自動重送時沿用同一個；同一個編號只會抽一次。
@@ -389,7 +442,7 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   const [evRes, replayRes, usedRes, delRes, expiredRes, heldRes, admRes] = await db.batch([
     db.prepare('SELECT * FROM events WHERE id = ? AND space_id = ?').bind(id, sp),
     db.prepare(DRAW_BY_REQ).bind(id, user.id, reqId),
-    db.prepare(COUNT_MINE).bind(id, user.id),
+    db.prepare(MINE_ROWS).bind(id, user.id),
     db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE space_id = ? AND event_id = ? AND action = 'draw.delete' AND json_extract(detail, '$.draw.discordId') = ?").bind(sp, id, user.id),
     db.prepare("SELECT * FROM draws WHERE event_id = ? AND variant_id = '?' AND time < ? LIMIT 5").bind(id, ctx.now - CHOOSE_WINDOW_MIN * 60000),
     // 還沒公開、該公開了的籤：自己之前抽的（要再抽了，一定看過了）或超過時間的
@@ -408,8 +461,10 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   if (status !== 'open') throw err('EVENT_CLOSED', statusMessage(status));
   // 抽獎：嚴格向 Discord 確認（不用畫面顯示用的背景更新）。測試模式的管理員不檢查身分組
   if (!testing && !(await hasEventRoleLive(ctx, user, ev, 'draw'))) throw err('FORBIDDEN', '你沒有參加這個活動的資格');
-  const used = (usedRes.results[0] as { n: number }).n;
-  if (used >= drawQuota(ev, user.id)) throw noDrawsLeft(ev, user.id);
+  const mineBefore = usedRes.results as MineDraw[];
+  const used = mineBefore.length;
+  const quotaBefore = drawQuota(ev, user.id, mineBefore, ctx.now);
+  if (used >= quotaBefore) throw noDrawsLeft(quotaBefore);
   // 抽太快（同一個 reqId 重送在上面就回放了，不算次數）
   await rateLimit(ctx, 'draw', user.id);
 
@@ -477,7 +532,7 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
     db.prepare('SELECT * FROM draws WHERE id = ?').bind(drawId),
     db.prepare(DRAW_BY_REQ).bind(ev.id, user.id, reqId),
     db.prepare('SELECT * FROM events WHERE id = ?').bind(ev.id),
-    db.prepare(COUNT_MINE).bind(ev.id, user.id),
+    db.prepare(MINE_ROWS).bind(ev.id, user.id),
     prizeSummaryStmt(ctx, ev.id),
     variantDrawsStmt(ctx, ev.id),
   ];
@@ -493,19 +548,21 @@ export async function drawEvent(ctx: Ctx, user: SessionUser, eventId: unknown, r
   const mineNow = res[4].results[0] as DrawRow | undefined;
   const dup = res[5].results[0] as DrawRow | undefined;
   const fresh = (res[6].results[0] as EventRow | undefined) || ev;
-  const usedNow = (res[7].results[0] as { n: number }).n;
+  const mineNow2 = res[7].results as MineDraw[];
+  const usedNow = mineNow2.length;
   const prizeRows = res[8].results;
   const got = mineNow || dup;
   if (got) {
     // 有款式（不是自己挑）：再給款式，給完重讀獎品數量
     if (got.variant_id === VARIANT_PENDING) return replayResult(ctx, got, fresh);
-    return drawResult(got, fresh, prizeRows, res[9].results, usedNow);
+    return drawResult(ctx, got, fresh, prizeRows, res[9].results, mineNow2);
   }
 
   // 沒抽到：判斷原因（用同一個 now、同一個快照）
   const st = eventStatusFor(fresh, ctx.now, staff);
   if (st !== 'open') throw err('EVENT_CLOSED', statusMessage(st));
-  if (usedNow >= drawQuota(fresh, user.id)) throw noDrawsLeft(fresh, user.id);
+  const quotaNow = drawQuota(fresh, user.id, mineNow2, ctx.now);
+  if (usedNow >= quotaNow) throw noDrawsLeft(quotaNow);
   if (mapPrizes(prizeRows).every((p) => p.remaining <= 0)) throw err('SOLD_OUT', '獎品已全部抽完');
   throw err('BUSY', '抽獎人數眾多，請再試一次', 'conflict');
 }

@@ -5,16 +5,15 @@ import {
 } from './auth.ts';
 import { secretPrint, signUploadTicket } from './crypto.ts';
 import { DISCORD_API } from './discord.ts';
-import { REVEAL_HOLD_MS, revealDraws } from './events.ts';
 import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
 import {
-  type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, bonusRounds, drawQuota, drawsPerUser, eventStatus, extraDraws, listEventAdmins, listUsers,
+  type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, activeRounds, bonusExcludes, bonusRounds, drawQuota, drawsPerUser, eventStatus, extraDraws, listEventAdmins, listUsers,
   parseRoles, parseTheme, prizeSummary, publicEvent, requireEvent, requirePerm, serializeDraw, userName, userNames, validateEventFields,
 } from './models.ts';
 import {
   VARIANT_LIMITS, VARIANT_PENDING, type Variant, consumePending, drawVariantIds, isDistinct, parseVariants, perDraw, variantCapacity, variantNames,
 } from './variants.ts';
-import { DISCORD_ID_RE, LIMITS, clip, cleanText, err, int, iso, str, url, uuid } from './util.ts';
+import { DISCORD_ID_RE, LIMITS, clip, cleanText, dateMs, err, int, iso, str, url, uuid } from './util.ts';
 
 type P = Record<string, unknown>;
 
@@ -44,14 +43,41 @@ export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: un
     data.logs = await readLogs(ctx, 'event_id = ?', [ev.id], 0);
     data.guildRoles = await guildRoles(ctx);
     data.savedRoles = await savedRoles(ctx);
-    const used: Record<string, number> = {};
-    for (const d of draws) used[d.discordId] = (used[d.discordId] || 0) + 1;
+    const mineOf = new Map<string, { prize_id: string; time: number }[]>();
+    for (const d of dr.results as DrawRow[]) {
+      const a = mineOf.get(d.discord_id) || [];
+      a.push({ prize_id: d.prize_id, time: d.time });
+      mineOf.set(d.discord_id, a);
+    }
     const extra = extraDraws(ev);
     const names = await userNames(ctx, Object.keys(extra));
-    data.extraDraws = Object.keys(extra).map((id) => ({
-      discordId: id, name: names[id] || extra[id].name || '', extra: Math.floor(Number(extra[id].n)) || 0, used: used[id] || 0, quota: drawQuota(ev, id),
+    data.extraDraws = Object.keys(extra).map((id) => {
+      const mine = mineOf.get(id) || [];
+      return { discordId: id, name: names[id] || extra[id].name || '', extra: Math.floor(Number(extra[id].n)) || 0, used: mine.length, quota: drawQuota(ev, id, mine, ctx.now) };
+    });
+    data.bonusRounds = bonusRounds(ev).map((r) => ({
+      id: r.id, n: r.n, prizeIds: r.prizeIds, tiers: r.tiers, prizes: r.prizes, at: iso(r.at), createdAt: iso(r.createdAt), byName: r.byName,
+      announce: !!r.announce, live: r.at <= ctx.now, revokedAt: r.revokedAt ? iso(r.revokedAt) : null,
     }));
-    data.bonusRounds = bonusRounds(ev).map((r) => ({ ...r, at: iso(r.at), revokedAt: r.revokedAt ? iso(r.revokedAt) : null }));
+    // 抽數總覽：登入過的成員＋抽過的人＋有個人加抽的人，每人基本／全體／個人／共幾抽／已抽
+    const base = drawsPerUser(ev);
+    const active = activeRounds(ev, ctx.now);
+    const who = new Map<string, string>();
+    for (const u of data.users as { discordId: string; name: string }[]) who.set(u.discordId, u.name);
+    for (const d of dr.results as DrawRow[]) if (!who.has(d.discord_id)) who.set(d.discord_id, d.name);
+    for (const id of Object.keys(extra)) if (!who.has(id)) who.set(id, names[id] || extra[id].name || id);
+    data.quotaTable = {
+      base,
+      // 還沒抽過的人：基本＋所有已生效的全體加抽
+      fresh: Math.max(0, base + active.reduce((n, r) => n + r.n, 0)),
+      rows: [...who].map(([id, name]) => {
+        const mine = mineOf.get(id) || [];
+        const skipped = active.filter((r) => bonusExcludes(r, mine));
+        const bonus = active.reduce((n, r) => (skipped.includes(r) ? n : n + r.n), 0);
+        const personal = extra[id] ? Math.floor(Number(extra[id].n)) || 0 : 0;
+        return { discordId: id, name, base, bonus, skipped: skipped.map((r) => r.id), personal, quota: drawQuota(ev, id, mine, ctx.now), used: mine.length };
+      }),
+    };
   }
   return data;
 }
@@ -303,74 +329,95 @@ export async function grantDraws(ctx: Ctx, user: SessionUser, eventId: unknown, 
   return getEventAdminData(ctx, user, ev.id);
 }
 
+/** 全體加抽最快幾分鐘後生效（給管理員發現重複、取消的時間） */
+export const BONUS_MIN_DELAY_MS = 5 * 60_000;
+
 /**
- * 全體加抽：每人 +n，發放當下已抽中 prizeIds 任一項的人除外（之後才來、還沒抽的人也有）。
- * 排除名單在同一句 SQL 裡從抽獎紀錄算出來，和同時進行的抽獎不會錯開；紀錄直接取剛寫進去的那一輪。
+ * 預約全體加抽：at 起每人 +n；在 at 之前抽中 prizeIds 任一項的人不加（抽獎時才判斷，不先存名單）。
+ * delayMin（幾分鐘後）或 at（ISO 時間）擇一。announce：生效前在活動頁預告（公開紀錄也這時才寫）。
  */
-export async function grantBonus(ctx: Ctx, user: SessionUser, eventId: unknown, n: unknown, prizeIdsIn: unknown) {
-  const v = int(n, 1, LIMITS.maxDraws, '加抽次數');
-  if (prizeIdsIn !== undefined && !Array.isArray(prizeIdsIn)) throw err('BAD_REQUEST', '排除的獎項格式不正確');
+export async function grantBonus(ctx: Ctx, user: SessionUser, eventId: unknown, p: { n?: unknown; prizeIds?: unknown; delayMin?: unknown; at?: unknown; announce?: unknown }) {
+  const v = int(p.n, 1, LIMITS.maxDraws, '加抽次數');
+  if (p.prizeIds !== undefined && !Array.isArray(p.prizeIds)) throw err('BAD_REQUEST', '排除的獎項格式不正確');
+  const at = p.delayMin !== undefined && p.delayMin !== null && p.delayMin !== '' ? ctx.now + int(p.delayMin, 5, 7 * 24 * 60, '幾分鐘後') * 60_000 : dateMs(p.at, '生效時間');
+  if (at < ctx.now + BONUS_MIN_DELAY_MS - 1000) throw err('BAD_REQUEST', '生效時間最快是 5 分鐘後');
+  const announce = p.announce === true;
   const { ev } = await requirePerm(ctx, user, eventId, 'access');
-  const prizes = (await ctx.db.prepare('SELECT id, tier FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(ev.id).all<{ id: string; tier: string }>()).results;
-  const want = new Set((prizeIdsIn as unknown[] | undefined || []).map(String));
-  const picked = prizes.filter((p) => want.has(p.id));
+  if (ev.test_mode) throw err('BAD_REQUEST', '測試模式中不能預約全體加抽');
+  if (at > ev.end_at) throw err('BAD_REQUEST', '生效時間在活動結束之後');
+  const prizes = (await ctx.db.prepare('SELECT id, tier, name FROM prizes WHERE event_id = ? ORDER BY sort, id').bind(ev.id).all<{ id: string; tier: string; name: string }>()).results;
+  const want = new Set((p.prizeIds as unknown[] | undefined || []).map(String));
+  const picked = prizes.filter((x) => want.has(x.id));
   if (picked.length !== want.size) throw err('BAD_REQUEST', '找不到要排除的獎項，請重新整理');
-  if (ev.test_mode) throw err('BAD_REQUEST', '測試模式中不能發全體加抽');
-  if (bonusRounds(ev).length >= 100) throw err('BAD_REQUEST', '全體加抽最多 100 輪（含已撤回）');
-  const prizeIds = JSON.stringify(picked.map((p) => p.id));
-  const tiers = JSON.stringify([...new Set(picked.map((p) => p.tier))]);
-  // 有人抽中、還沒開籤：名單會提前公開他抽到什麼，等開完再發。超過時間的本來就該公開了，先公開
-  await revealDraws(ctx, ev.id, 'time < ?3', [ctx.now - REVEAL_HOLD_MS]);
-  const UNREVEALED = 'SELECT 1 FROM draws WHERE event_id = ?1 AND revealed_at IS NULL AND prize_id IN (SELECT value FROM json_each(?2))';
-  if (picked.length && (await ctx.db.prepare(UNREVEALED).bind(ev.id, prizeIds).first())) throw err('BAD_REQUEST', '有人剛抽中還沒開籤，稍後再發');
-  const roundId = uuid();
+  const ids = picked.map((x) => x.id);
+  // 同樣內容（抽數＋排除獎項）的預約還沒生效又送一次：擋下（重複按、兩個分頁）
+  const key = v + ':' + [...ids].sort().join(',');
+  if (bonusRounds(ev).some((r) => !r.revokedAt && r.at > ctx.now && r.key === key)) throw err('BAD_REQUEST', '已經有相同的預約了');
+  const round = {
+    id: uuid(), n: v, prizeIds: ids, tiers: [...new Set(picked.map((x) => x.tier))], prizes: picked.map((x) => ({ tier: x.tier, name: x.name })),
+    at, createdAt: ctx.now, byName: user.name, announce, key,
+  };
   const res = await ctx.db.batch([
     ctx.db
       .prepare(
-        `UPDATE events SET bonus_draws = json_insert(bonus_draws, '$[#]', json_object(
-           'id', ?3, 'n', ?4, 'prizeIds', json(?5), 'tiers', json(?6),
-           'excluded', json((SELECT json_group_array(json_object('id', discord_id, 'name', name)) FROM (
-             SELECT discord_id, MAX(name) AS name FROM draws
-             WHERE event_id = ?1 AND prize_id IN (SELECT value FROM json_each(?5))
-             GROUP BY discord_id ORDER BY MIN(time)))),
-           'at', ?7, 'byName', ?8))
-         WHERE id = ?1 AND space_id = ?2 AND test_mode = 0
-           AND NOT EXISTS (SELECT 1 FROM draws WHERE event_id = ?1 AND revealed_at IS NULL AND prize_id IN (SELECT value FROM json_each(?5)))`,
+        `UPDATE events SET bonus_draws = json_insert(bonus_draws, '$[#]', json(?3)), version = version + 1
+         WHERE id = ?1 AND space_id = ?2 AND test_mode = 0 AND json_array_length(bonus_draws) < 100
+           AND NOT EXISTS (SELECT 1 FROM json_each(bonus_draws) b WHERE json_extract(b.value, '$.revokedAt') IS NULL
+             AND json_extract(b.value, '$.at') > ?4 AND json_extract(b.value, '$.key') = ?5)`,
       )
-      .bind(ev.id, ctx.space.id, roundId, v, prizeIds, tiers, ctx.now, user.name),
-    ctx.db
-      .prepare(
-        `INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public)
-         SELECT ?2, ?3, ?4, ?5, ?1, 'draws.bonus', json_remove(b.value, '$.prizeIds', '$.at', '$.byName'), 1
-         FROM events e, json_each(e.bonus_draws) b
-         WHERE e.id = ?1 AND e.space_id = ?2 AND json_extract(b.value, '$.id') = ?6 AND changes() > 0`,
-      )
-      .bind(ev.id, ctx.space.id, ctx.now, user.id, user.name, roundId),
-    ctx.db.prepare('UPDATE events SET version = version + 1 WHERE id = ? AND space_id = ? AND changes() > 0').bind(ev.id, ctx.space.id),
+      .bind(ev.id, ctx.space.id, JSON.stringify(round), ctx.now, key),
+    // 有預告才現在公開；沒預告的等生效時再寫公開紀錄（activateBonus）
+    logStmtIf(ctx, user, ev.id, announce ? 'draws.bonus' : 'draws.bonus.private', { n: v, tiers: round.tiers, at: iso(at), announce }, 'changes() > 0', []),
   ]);
-  if (!res[0].meta.changes) throw err('BAD_REQUEST', '沒有發出去：有人剛抽中還沒開籤，或活動剛切到測試模式，請重新整理再試');
+  if (!res[0].meta.changes) {
+    if (bonusRounds(ev).length >= 100) throw err('BAD_REQUEST', '全體加抽最多 100 輪（含已取消）');
+    throw err('BAD_REQUEST', '沒有預約成功：已經有相同的預約，或活動剛切到測試模式，請重新整理再試');
+  }
   return getEventAdminData(ctx, user, ev.id);
 }
 
-/** 撤回一輪全體加抽：還沒用掉的加抽收回，已經抽到的獎不動 */
-export async function revokeBonus(ctx: Ctx, user: SessionUser, eventId: unknown, roundId: unknown) {
+/** 找到這一輪在陣列裡的位置（只會往後加、不會刪，位置不會變；寫入時再用 id 核對） */
+async function bonusRoundAt(ctx: Ctx, user: SessionUser, eventId: unknown, roundId: unknown) {
   const id = String(roundId || '');
   const { ev } = await requirePerm(ctx, user, eventId, 'access');
   const rounds = bonusRounds(ev);
   const i = rounds.findIndex((r) => r.id === id);
   if (i < 0) throw err('NOT_FOUND', '找不到這一輪加抽，請重新整理');
-  const r = rounds[i];
-  if (r.revokedAt) throw err('BAD_REQUEST', '這一輪已經撤回了');
-  if (ev.test_mode) throw err('BAD_REQUEST', '測試模式中不能撤回全體加抽');
+  if (ev.test_mode) throw err('BAD_REQUEST', '測試模式中不能改全體加抽');
+  return { ev, r: rounds[i], i, id };
+}
+
+/** 取消預約（還沒生效）或撤回（已生效：還沒用掉的收回，已經抽到的獎不動） */
+export async function revokeBonus(ctx: Ctx, user: SessionUser, eventId: unknown, roundId: unknown) {
+  const { ev, r, i, id } = await bonusRoundAt(ctx, user, eventId, roundId);
+  if (r.revokedAt) throw err('BAD_REQUEST', '這一輪已經取消了');
+  const live = r.at <= ctx.now;
   const path = `$[${i}]`;
   const res = await ctx.db.batch([
     ctx.db
-      .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, ?3, ?4) WHERE id = ?1 AND space_id = ?2 AND test_mode = 0 AND json_extract(bonus_draws, ?5) = ?6 AND json_extract(bonus_draws, ?3) IS NULL`)
+      .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, ?3, ?4), version = version + 1 WHERE id = ?1 AND space_id = ?2 AND test_mode = 0 AND json_extract(bonus_draws, ?5) = ?6 AND json_extract(bonus_draws, ?3) IS NULL`)
       .bind(ev.id, ctx.space.id, path + '.revokedAt', ctx.now, path + '.id', id),
-    logStmtIf(ctx, user, ev.id, 'draws.bonusRevoke', { id, n: r.n, tiers: r.tiers, excluded: r.excluded.length, at: r.at }, 'changes() > 0', []),
-    ctx.db.prepare('UPDATE events SET version = version + 1 WHERE id = ? AND space_id = ? AND changes() > 0').bind(ev.id, ctx.space.id),
+    // 公開過的（有預告或已生效）取消時也公開
+    logStmtIf(ctx, user, ev.id, live || r.announce ? 'draws.bonusRevoke' : 'draws.bonusRevoke.private', { n: r.n, tiers: r.tiers, at: iso(r.at), live }, 'changes() > 0', []),
   ]);
-  if (!res[0].meta.changes) throw err('BAD_REQUEST', '沒有撤回：剛被別人改過，或活動剛切到測試模式，請重新整理再試');
+  if (!res[0].meta.changes) throw err('BAD_REQUEST', '沒有取消：剛被別人改過，或活動剛切到測試模式，請重新整理再試');
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/** 生效前要不要在活動頁預告 */
+export async function setBonusAnnounce(ctx: Ctx, user: SessionUser, eventId: unknown, roundId: unknown, on: unknown) {
+  const { ev, r, i, id } = await bonusRoundAt(ctx, user, eventId, roundId);
+  const want = on === true;
+  if (r.revokedAt || r.at <= ctx.now) throw err('BAD_REQUEST', '只有還沒生效的預約能改');
+  if (!!r.announce === want) return getEventAdminData(ctx, user, ev.id);
+  const path = `$[${i}]`;
+  await ctx.db.batch([
+    ctx.db
+      .prepare(`UPDATE events SET bonus_draws = json_set(bonus_draws, ?3, json(?4)), version = version + 1 WHERE id = ?1 AND space_id = ?2 AND json_extract(bonus_draws, ?5) = ?6 AND json_extract(bonus_draws, ?7) IS NULL AND json_extract(bonus_draws, ?8) > ?9`)
+      .bind(ev.id, ctx.space.id, path + '.announce', want ? 'true' : 'false', path + '.id', id, path + '.revokedAt', path + '.at', ctx.now),
+    // 改成預告：這時公開預約內容
+    logStmtIf(ctx, user, ev.id, want ? 'draws.bonus' : 'draws.bonusHide', { n: r.n, tiers: r.tiers, at: iso(r.at), announce: want }, 'changes() > 0', []),
+  ]);
   return getEventAdminData(ctx, user, ev.id);
 }
 

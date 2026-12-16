@@ -16,11 +16,18 @@ export interface EventRow {
   bonus_draws?: string;
 }
 
-/** 一輪全體加抽：發放當下已抽中 prizeIds 的人（excluded）不加，其他人（含之後才來的）都 +n */
+/**
+ * 一輪全體加抽（預約）：at 起生效，每人 +n；在 at 之前抽中 prizeIds 任一項的人不加。
+ * announce：生效前在活動頁預告。live：已經過了生效時間、版本號加過了（讓開著頁面的人更新）。
+ */
 export interface BonusRound {
-  id: string; n: number; prizeIds: string[]; tiers: string[]; excluded: { id: string; name: string }[];
-  at: number; byName: string; revokedAt?: number | null;
+  id: string; n: number; prizeIds: string[]; tiers: string[]; prizes: { tier: string; name: string }[];
+  at: number; createdAt: number; byName: string; announce: boolean; key: string;
+  revokedAt?: number | null; live?: number;
 }
+
+/** 判斷全體加抽要的抽獎紀錄欄位 */
+export type MineDraw = { prize_id: string; time: number };
 
 export interface PrizeRow {
   id: string; event_id: string; sort: number; tier: string; name: string; remaining: number; image_url: string;
@@ -106,19 +113,31 @@ export function bonusRounds(ev: EventRow): BonusRound[] {
   return Array.isArray(a) ? (a as BonusRound[]) : [];
 }
 
-/** 這個人從全體加抽拿到幾抽 */
-export function bonusFor(ev: EventRow, discordId: string) {
+/** 這一輪有沒有排除這個人：生效前抽中過指定獎項 */
+export function bonusExcludes(r: BonusRound, mine: MineDraw[]) {
+  return mine.some((d) => d.time < r.at && r.prizeIds.includes(d.prize_id));
+}
+
+/** 已生效、沒撤回的輪次 */
+export function activeRounds(ev: EventRow, now: number) {
+  return bonusRounds(ev).filter((r) => !r.revokedAt && r.at <= now);
+}
+
+/** 這個人從全體加抽拿到幾抽（mine：這個人在這個活動的抽獎紀錄） */
+export function bonusFor(ev: EventRow, mine: MineDraw[], now: number) {
   let n = 0;
-  for (const r of bonusRounds(ev)) {
-    if (r.revokedAt || (Array.isArray(r.excluded) && r.excluded.some((x) => x.id === discordId))) continue;
-    n += Math.floor(Number(r.n)) || 0;
-  }
+  for (const r of activeRounds(ev, now)) if (!bonusExcludes(r, mine)) n += Math.floor(Number(r.n)) || 0;
   return n;
 }
 
-export function drawQuota(ev: EventRow, discordId: string) {
+export function personalExtra(ev: EventRow, discordId: string) {
   const x = extraDraws(ev)[discordId];
-  return Math.max(0, drawsPerUser(ev) + (x ? Math.floor(Number(x.n)) || 0 : 0) + bonusFor(ev, discordId));
+  return x ? Math.floor(Number(x.n)) || 0 : 0;
+}
+
+/** 可抽次數 = 基本 + 個人加抽 + 全體加抽（與 events.ts 的 QUOTA_SQL 相同規則） */
+export function drawQuota(ev: EventRow, discordId: string, mine: MineDraw[], now: number) {
+  return Math.max(0, drawsPerUser(ev) + personalExtra(ev, discordId) + bonusFor(ev, mine, now));
 }
 
 export function publicEvent(ev: EventRow, status: string) {
