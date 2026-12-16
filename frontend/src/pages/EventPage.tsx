@@ -92,10 +92,9 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     if (!Number.isFinite(nextBonusAt)) return;
     const wait = nextBonusAt - Date.now() + 500 + Math.random() * 3000;
     if (wait > 2 ** 31 - 1) return;
-    // 裝置時鐘比伺服器快時，第一次可能讀得太早：之後每 20 秒再讀一次，最多 3 次（生效後 nextBonusAt 變了就停）
-    const ts: number[] = [];
-    for (let k = 0; k < 4; k++) ts.push(window.setTimeout(() => forceRefetch.current(), Math.max(0, wait) + k * 20_000));
-    return () => ts.forEach((t) => window.clearTimeout(t));
+    // 即時連線正常時伺服器（房間鬧鐘）也會叫大家重讀；這裡是斷線時的備援，只讀一次
+    const t = window.setTimeout(() => forceRefetch.current(), Math.max(0, wait));
+    return () => window.clearTimeout(t);
   }, [nextBonusAt]);
   // 即時更新：別人抽完一兩秒內就推過來（Cloudflare 版才有）；定時更新留著當備援
   useEffect(() => {

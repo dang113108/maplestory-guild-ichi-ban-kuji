@@ -450,7 +450,7 @@ function noDrawsLeft(quota: number) {
 const QUOTA_SQL = `MAX(0, e.draws_per_user + COALESCE(CAST(json_extract(e.extra_draws, '$."' || ?2 || '".n') AS INTEGER), 0)
   + COALESCE((SELECT SUM(CAST(json_extract(b.value, '$.n') AS INTEGER)) FROM json_each(e.bonus_draws) b
       WHERE json_extract(b.value, '$.revokedAt') IS NULL AND json_extract(b.value, '$.at') <= ?6
-        AND NOT EXISTS (SELECT 1 FROM draws xd WHERE xd.event_id = ?1 AND xd.discord_id = ?2 AND xd.time < json_extract(b.value, '$.at')
+        AND NOT EXISTS (SELECT 1 FROM draws xd WHERE xd.event_id = ?1 AND xd.discord_id = ?2 AND +xd.time < json_extract(b.value, '$.at')
           AND xd.prize_id IN (SELECT value FROM json_each(json_extract(b.value, '$.prizeIds'))))), 0))`;
 
 /**
