@@ -213,8 +213,10 @@ export async function mockApi(action: string, p: any): Promise<any> {
       picked.remaining--;
       const dr = { id: 'me' + Date.now(), reqId: p.reqId, eventId: 'ev1', time: iso(Date.now()), discordId: ME.id, name: ME.name, prizeId: picked.id, tier: picked.tier, prizeName: picked.name, guild: 'penguin' };
       // 自己挑款式的賞（?rich 的 C賞）：先不給款式，等 draw.chooseVariant
-      const pv = picked as unknown as { choose?: boolean; variants?: { id: string; imageUrl: string; remaining: number; name?: string }[] };
-      if (pv.choose && pv.variants?.length) Object.assign(dr, { variantPending: true, choices: pv.variants, chooseCount: 1 }); // 正式資料可能一次挑多款；這裡只模擬挑一款
+      // 跟正式後端一樣：一張籤挑 perDraw 個；?distinct 時不能重複挑同一款
+      const pv = picked as unknown as { choose?: boolean; perDraw?: number; variants?: { id: string; imageUrl: string; remaining: number; name?: string }[] };
+      const per = pv.perDraw || 1;
+      if (pv.choose && pv.variants?.length) Object.assign(dr, { variantPending: true, choices: pv.variants, chooseCount: per, chooseDistinct: per > 1 && new URLSearchParams(location.search).has('distinct') });
       myDraws.unshift(dr);
       return { draw: dr, imageUrl: picked.imageUrl, prizes, drawsLeft: myLeft() };
     }
@@ -222,8 +224,8 @@ export async function mockApi(action: string, p: any): Promise<any> {
       type Ch = { id: string; imageUrl: string; name?: string };
       const d = myDraws.find((x) => x.id === p.drawId) as unknown as Record<string, unknown> & { choices?: Ch[] };
       if (!d?.choices) throw Object.assign(new Error('找不到這張籤'), { code: 'NOT_FOUND' });
-      const ids = p.variantIds === 'random' ? [d.choices[0].id] : (p.variantIds as string[]);
-      const got = d.choices.filter((c: Ch) => ids.includes(c.id));
+      const ids = p.variantIds === 'random' ? d.choices.slice(0, Number(d.chooseCount) || 1).map((c: Ch) => c.id) : (p.variantIds as string[]);
+      const got = ids.map((id) => d.choices!.find((c: Ch) => c.id === id)).filter((c): c is Ch => !!c);
       Object.assign(d, { variantPending: false, choices: undefined, imageUrl: got[0]?.imageUrl, imageUrls: got.map((c: Ch) => c.imageUrl), variantNames: got.map((c: Ch) => c.name) });
       // 正式後端每次回傳新物件：這裡也複製一份，避免和畫面上的狀態共用同一個物件
       return { draw: { ...d }, prizes };
