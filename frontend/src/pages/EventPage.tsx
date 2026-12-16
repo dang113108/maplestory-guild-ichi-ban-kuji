@@ -351,9 +351,11 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
           ? needRoles(d.requiredRoles)
           : !left
             ? '籤已經全部抽完了'
-            : myDraws.length
-              ? `還可以抽 ${drawsLeft} 次・再點一張籤`
-              : `你有 ${drawsLeft} 次・拖曳轉動籤箱，點一張籤抽出來`;
+            : drawsLeft <= 0
+              ? '你沒有抽獎次數'
+              : myDraws.length
+                ? `還可以抽 ${drawsLeft} 次・再點一張籤`
+                : '拖曳轉動籤箱・點一張籤抽出來';
 
   return (
     <section className="page event">
@@ -435,7 +437,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
             <span className="counter__total">/ {total} 張</span>
           </div>
           {/* 有資格就顯示（還沒抽過、只有 1 抽也提示） */}
-          {quota >= 1 && ev.status === 'open' && d.hasRole && (
+          {quota >= 1 && ev.status === 'open' && (asMember || d.hasRole) && (
             <div className={`draws-left ${drawsLeft ? '' : 'is-empty'}`}>
               {drawsLeft ? (
                 <>
