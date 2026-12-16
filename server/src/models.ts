@@ -14,6 +14,7 @@ export interface EventRow {
   test_mode?: number;
   /** 全體加抽（0010）：BonusRound[] 的 JSON */
   bonus_draws?: string;
+  gift_msgs?: string;
 }
 
 /**

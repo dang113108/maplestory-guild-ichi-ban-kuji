@@ -37,7 +37,7 @@ export default function WeatherGallery() {
           </div>
         ))}
       </div>
-      {play && <Celebration key={play.key} effect={play.e} box={boxOf(m, play.e)} text={giftText('貓尾草', 2)} onDone={() => setPlay(null)} />}
+      {play && <Celebration key={play.key} effect={play.e} box={boxOf(m, play.e)} text={giftText(undefined, { by: '貓尾草', me: '小楓', n: 2, left: 3, top: 'A賞' })} onDone={() => setPlay(null)} />}
     </div>
   );
 }

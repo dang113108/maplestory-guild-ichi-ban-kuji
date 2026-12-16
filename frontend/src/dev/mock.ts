@@ -1,10 +1,11 @@
 import { b64url, hmacSha256 } from './hmac';
+import { GIFT_MAX_LINES, type GiftMsgs, cleanGiftLine, giftLineError } from '../lib/giftMsg';
 /* 只在 `npm run dev` 並加上 ?mock 時使用的假後端，正式版不會打包進去 */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const now = Date.now();
 const iso = (ms: number) => new Date(ms).toISOString();
-const ME = { id: '282776073937223690', name: '測試擁有者', avatar: '' };
+const ME = { id: '282776073937223690', name: new URLSearchParams(location.search).has('longname') ? '超級無敵長的冒險者名字' : '測試擁有者', avatar: '' };
 
 const prizes = [
   { id: 'p1', tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 1, total: 2, imageUrl: 'https://kuji.common-cats-tail.fyi/apple-touch-icon-180.png' },
@@ -106,8 +107,14 @@ const myGift = () => {
   const rs = activeRounds().filter((r) => !skippedBy(r, ME.id));
   const last = [...rs].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[rs.length - 1];
   const left = Math.min(rs.reduce((n, r) => n + r.n, 0), myLeft());
-  return last && left > 0 ? { id: last.id, at: Date.parse(last.at), n: last.n, by: last.byName, left } : null;
+  return last && left > 0 ? { id: last.id, at: Date.parse(last.at), n: last.n, by: last.byName, left, ...(giftMsgs.lines.length ? { msgs: giftMsgs } : {}) } : null;
 };
+// 祝賀訊息（?giftmsg：一開始就有兩句自訂）
+let giftMsgs: GiftMsgs = new URLSearchParams(location.search).has('giftmsg')
+  ? { useDefault: true, lines: ['{{發放人}} 請 {{抽獎人}} 再抽 {{加幾抽}} 次', '{{抽獎人}}，{{最大獎}} 還在等你'] }
+  : new URLSearchParams(location.search).has('giftlong')
+  ? { useDefault: false, lines: ['{{發放人}}請{{抽獎人}}再抽{{加幾抽}}次衝{{最大獎}}'] }
+  : { useDefault: true, lines: [] };
 let closed = false;
 // 測試模式（網址加 &test 一開始就是測試模式）
 let testMode = new URLSearchParams(location.search).has('test');
@@ -162,7 +169,7 @@ const publicBonus = () =>
       if (live) for (const d of allDraws()) if (r.prizeIds.includes(d.prizeId) && Date.parse(d.time) < Date.parse(r.at)) ex.set(d.discordId, d.name);
       return { n: r.n, tiers: r.tiers, at: r.at, live, excluded: [...ex.values()] };
     });
-const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: new URLSearchParams(location.search).has('ro') ? { prize: false, access: false, readOnly: true } : { prize: true, access: true }, prizes, draws: [...myDraws, ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles], extraDraws: Object.entries(extra).map(([id, x]) => ({ discordId: id, name: x.name, extra: x.n, used: mineOf(id).length, quota: quotaOf(id) })), bonusRounds: bonusRounds.map((r) => ({ ...r, live: Date.parse(r.at) <= Date.now() })), quotaTable: quotaTable() });
+const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: new URLSearchParams(location.search).has('ro') ? { prize: false, access: false, readOnly: true } : { prize: true, access: true }, prizes, draws: [...myDraws, ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles], extraDraws: Object.entries(extra).map(([id, x]) => ({ discordId: id, name: x.name, extra: x.n, used: mineOf(id).length, quota: quotaOf(id) })), bonusRounds: bonusRounds.map((r) => ({ ...r, live: Date.parse(r.at) <= Date.now() })), quotaTable: quotaTable(), giftMsgs });
 
 export async function mockApi(action: string, p: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 250));
@@ -257,6 +264,21 @@ export async function mockApi(action: string, p: any): Promise<any> {
       if (bonusRounds.some((r) => !r.revokedAt && (r as any).key === key && (Date.parse(r.at) > Date.now() || Date.parse(r.createdAt) > Date.now() - 5000))) throw Object.assign(new Error('已經有相同的預約了'), { code: 'BAD_REQUEST' });
       const picked = prizes.filter((x) => ids.includes(x.id));
       bonusRounds.push({ id: String(Date.now()), n: Number(p.n), prizeIds: ids, tiers: [...new Set(picked.map((x) => x.tier))], prizes: picked.map((x) => ({ tier: x.tier, name: x.name })), at: iso(at), createdAt: iso(Date.now()), byName: ME.name, announce: !!p.announce, live: false, revokedAt: null, key } as any);
+      return adminData();
+    }
+    case 'event.setGiftMsgs': {
+      // 跟正式後端同一套規則
+      const lines: string[] = [];
+      for (const [i, raw] of ((p.lines as unknown[]) || []).entries()) {
+        const l = cleanGiftLine(raw);
+        if (!l) continue;
+        const bad = giftLineError(l);
+        if (bad) throw Object.assign(new Error(`第 ${i + 1} 句${bad}`), { code: 'BAD_REQUEST' });
+        if (!lines.includes(l)) lines.push(l);
+      }
+      if (lines.length > GIFT_MAX_LINES) throw Object.assign(new Error(`自訂訊息最多 ${GIFT_MAX_LINES} 句`), { code: 'BAD_REQUEST' });
+      if (p.useDefault === false && !lines.length) throw Object.assign(new Error('不用預設訊息時，至少要有一句自訂訊息'), { code: 'BAD_REQUEST' });
+      giftMsgs = { useDefault: p.useDefault !== false || !lines.length, lines };
       return adminData();
     }
     case 'draws.bonusRevoke': {

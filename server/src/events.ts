@@ -10,6 +10,7 @@ import { type Actor } from './log.ts';
 import { VARIANT_PENDING, drawVariantIds, drawVariantImgs, isDistinct, parseVariants, perDraw, pickVariants, variantCapacity, variantNames } from './variants.ts';
 import { type ApiError, REQ_ID_RE, err, iso, random52, uuid } from './util.ts';
 import { rateLimit } from './ratelimit.ts';
+import { parseGiftMsgs } from './giftMsg.ts';
 import { pushEvent } from './realtime.ts';
 
 export const EVENT_PAGE_SIZE = 12;
@@ -377,7 +378,12 @@ export async function getEvent(ctx: Ctx, user: SessionUser, eventId: unknown, kn
   const got = mineRounds.reduce((n, r) => n + (Math.floor(Number(r.n)) || 0), 0);
   // 最新生效的那一輪（照生效時間，不照建立順序）
   const last = [...mineRounds].sort((a, b) => a.at - b.at)[mineRounds.length - 1];
-  const bonusGift = last && Math.min(got, drawsLeft) > 0 ? { id: last.id, at: last.at, n: last.n, by: last.byName, left: Math.min(got, drawsLeft) } : null;
+  // 自訂祝賀訊息：有設定才帶（只用預設就不帶，省流量）
+  const msgs = last ? parseGiftMsgs(ev.gift_msgs) : null;
+  const bonusGift =
+    last && Math.min(got, drawsLeft) > 0
+      ? { id: last.id, at: last.at, n: last.n, by: last.byName, left: Math.min(got, drawsLeft), ...(msgs && msgs.lines.length ? { msgs } : {}) }
+      : null;
   return {
     version: pub.version,
     bonusGift,

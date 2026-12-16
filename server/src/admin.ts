@@ -5,6 +5,7 @@ import {
 } from './auth.ts';
 import { secretPrint, signUploadTicket } from './crypto.ts';
 import { activateBonus } from './events.ts';
+import { GIFT_MAX_LINES, cleanGiftLine, giftLineError, parseGiftMsgs } from './giftMsg.ts';
 import { DISCORD_API } from './discord.ts';
 import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
 import {
@@ -56,6 +57,7 @@ export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: un
       const mine = mineOf.get(id) || [];
       return { discordId: id, name: names[id] || extra[id].name || '', extra: Math.floor(Number(extra[id].n)) || 0, used: mine.length, quota: drawQuota(ev, id, mine, ctx.now) };
     });
+    data.giftMsgs = parseGiftMsgs(ev.gift_msgs);
     data.bonusRounds = bonusRounds(ev).map((r) => ({
       id: r.id, n: r.n, prizeIds: r.prizeIds, tiers: r.tiers, prizes: r.prizes, at: iso(r.at), createdAt: iso(r.createdAt), byName: r.byName,
       announce: !!r.announce, live: r.at <= ctx.now, revokedAt: r.revokedAt ? iso(r.revokedAt) : null,
@@ -425,6 +427,34 @@ export async function setBonusAnnounce(ctx: Ctx, user: SessionUser, eventId: unk
     logStmtIf(ctx, user, ev.id, want ? 'draws.bonus' : 'draws.bonusHide', { n: r.n, tiers: r.tiers, at: iso(r.at), announce: want }, 'changes() > 0', []),
   ]);
   if (!res[0].meta.changes) throw err('BAD_REQUEST', '沒有改到：這一輪剛生效或被取消了，請重新整理');
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/** 加抽祝賀訊息：要不要用預設訊息＋自訂訊息（最多 10 句）。不公開，只記在後台操作紀錄 */
+export async function setGiftMsgs(ctx: Ctx, user: SessionUser, eventId: unknown, useDefault: unknown, lines: unknown) {
+  if (!Array.isArray(lines)) throw err('BAD_REQUEST', '自訂訊息格式不正確');
+  if (lines.length > GIFT_MAX_LINES * 3) throw err('BAD_REQUEST', `自訂訊息最多 ${GIFT_MAX_LINES} 句`);
+  const clean: string[] = [];
+  lines.forEach((raw, i) => {
+    if (typeof raw !== 'string') throw err('BAD_REQUEST', `第 ${i + 1} 句格式不正確`);
+    const l = cleanGiftLine(raw.slice(0, 500));
+    if (!l) return; // 空白句略過
+    const bad = giftLineError(l);
+    if (bad) throw err('BAD_REQUEST', `第 ${i + 1} 句${bad}`);
+    if (!clean.includes(l)) clean.push(l);
+  });
+  if (clean.length > GIFT_MAX_LINES) throw err('BAD_REQUEST', `自訂訊息最多 ${GIFT_MAX_LINES} 句`);
+  const next = { useDefault: useDefault !== false || !clean.length, lines: clean };
+  if (useDefault === false && !clean.length) throw err('BAD_REQUEST', '不用預設訊息時，至少要有一句自訂訊息');
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  const before = parseGiftMsgs(ev.gift_msgs);
+  if (JSON.stringify(before) !== JSON.stringify(next)) {
+    await ctx.db.batch([
+      ctx.db.prepare('UPDATE events SET gift_msgs = ? WHERE id = ? AND space_id = ?').bind(JSON.stringify(next), ev.id, ctx.space.id),
+      logStmt(ctx, user, ev.id, 'event.setGiftMsgs', { before, after: next }),
+      bumpStmt(ctx, ev.id),
+    ]);
+  }
   return getEventAdminData(ctx, user, ev.id);
 }
 

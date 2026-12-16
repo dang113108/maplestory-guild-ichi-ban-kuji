@@ -5,6 +5,7 @@ import { Field, Panel, SaveBar, useDraft } from "../kit";
 import { RolePicker } from "../RolePicker";
 import { AsyncButton, StatusStamp, useBusy } from "../../ui/controls";
 import { MemberPicker } from "../../ui/MemberPicker";
+import { GiftPanel } from "./GiftMsgs";
 import { useUI } from "../../ui/AppUI";
 import { fmtTime, fromLocalInput, toLocalInput } from "../../lib/format";
 
@@ -186,9 +187,10 @@ export function AccessSection({
 export function QuotaSection({
   data,
   call,
+  me,
   readOnly = false,
 }: SectionProps & { readOnly?: boolean }) {
-  return <DrawsPanel {...{ data, call, readOnly }} />;
+  return <DrawsPanel {...{ data, call, readOnly }} adminName={me.user.name} />;
 }
 
 const sign = (k: number) => (k > 0 ? `+${k}` : String(k));
@@ -469,7 +471,11 @@ function DrawsPanel({
   data,
   call,
   readOnly,
-}: Pick<SectionProps, "data" | "call"> & { readOnly: boolean }) {
+  adminName,
+}: Pick<SectionProps, "data" | "call"> & {
+  readOnly: boolean;
+  adminName: string;
+}) {
   const { ask } = useUI();
   const ev = data.event;
   const base = ev.drawsPerUser ?? 1;
@@ -539,6 +545,8 @@ function DrawsPanel({
 
         <BonusPanel {...{ data, call }} />
       </fieldset>
+
+      <GiftPanel {...{ data, call, readOnly, adminName }} />
 
       <Panel title="抽數總覽" desc="每個人目前的抽數；個人加抽直接在表上調。">
         {table && (

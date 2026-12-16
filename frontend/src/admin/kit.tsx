@@ -94,7 +94,7 @@ export function useDraft<T>(server: T, key: string, label: string) {
 }
 
 /** 有未儲存變更時從底部浮出的儲存列 */
-export function SaveBar({ show, busy, onSave, onDiscard, label = '儲存變更' }: { show: boolean; busy: boolean; onSave: () => void; onDiscard: () => void; label?: string }) {
+export function SaveBar({ show, busy, onSave, onDiscard, label = '儲存變更', disabled = false }: { show: boolean; busy: boolean; onSave: () => void; onDiscard: () => void; label?: string; disabled?: boolean }) {
   return (
     <AnimatePresence>
       {show && (
@@ -103,7 +103,7 @@ export function SaveBar({ show, busy, onSave, onDiscard, label = '儲存變更' 
           <button type="button" className="btn btn--ghost" onClick={onDiscard} disabled={busy}>
             捨棄
           </button>
-          <button type="button" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} onClick={onSave} disabled={busy} aria-busy={busy || undefined}>
+          <button type="button" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} onClick={onSave} disabled={busy || disabled} aria-busy={busy || undefined}>
             {label}
           </button>
         </motion.div>

@@ -1,3 +1,4 @@
+import type { GiftMsgs } from './lib/giftMsg';
 import type { Theme } from './theme/spec';
 
 export type Status = 'upcoming' | 'open' | 'ended' | 'closed';
@@ -7,6 +8,9 @@ export interface User {
   name: string;
   avatar: string;
 }
+
+/** 自己拿到、還沒用完的全體加抽（播祝賀特效用）；msgs：活動有自訂祝賀訊息時才有 */
+export type BonusGift = { id: string; /** 生效時間（ms） */ at: number; n: number; by: string; left: number; msgs?: GiftMsgs };
 
 export interface Me {
   user: User;
@@ -210,7 +214,7 @@ export interface EventDetail {
   /** 全體加抽（舊後端沒有） */
   bonus?: PublicBonus[];
   /** 自己拿到、還沒用完的全體加抽（祝賀特效） */
-  bonusGift?: { id: string; /** 生效時間（ms） */ at: number; n: number; by: string; left: number } | null;
+  bonusGift?: BonusGift | null;
 }
 
 export interface DrawResult {
@@ -249,6 +253,7 @@ export interface AdminData {
   savedRoles?: Role[];
   extraDraws?: ExtraDraw[];
   bonusRounds?: BonusRound[];
+  giftMsgs?: GiftMsgs;
   quotaTable?: QuotaTable;
 }
 

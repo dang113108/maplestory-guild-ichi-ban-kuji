@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { BonusGift } from '../types';
+import { GIFT_DEFAULT_MSGS, GIFT_TOP_MAX, type GiftMsgs, clipName, pickGiftLine, renderGift } from '../lib/giftMsg';
 
 /**
  * 祝賀特效（楓之谷天氣道具的素材：frontend/public/weather/）：
@@ -144,9 +146,9 @@ function textWidth(text: string, size: number) {
  * 中段拉到放得下整句字（至少 260 / 手機 120）；整個框依螢幕放大（最多 1.5 倍），
  * 但放大後超過螢幕 94% 就縮小（手機可以小於 1 倍），所以框不會被切、字也不會被截。
  */
-export function NoticeBox({ box, text, scale }: { box: WeatherBox; text: string; scale?: number }) {
+/** vw：用哪個寬度算大小（後台預覽手機寬度用）；沒給就用視窗寬度 */
+export function NoticeBox({ box, text, scale, vw = window.innerWidth }: { box: WeatherBox; text: string; scale?: number; vw?: number }) {
   const h = Math.max(box.l.h, box.m.h, box.r.h);
-  const vw = window.innerWidth;
   const mid = Math.ceil(Math.max(vw <= 600 ? 120 : 260, textWidth(text, box.fontSize || 13) + 16));
   const full = box.l.w + mid + box.r.w;
   const want = scale ?? Math.max(1, Math.min(1.5, Math.round((vw / 640) * 4) / 4));
@@ -162,40 +164,22 @@ export function NoticeBox({ box, text, scale }: { box: WeatherBox; text: string;
   );
 }
 
-/** 祝賀文字：{by} 發放的人、{n} 抽數 */
-const LINES = [
-  '{by} 說：這 {n} 抽我請客，衝 {top}！',
-  '{by}：{top} 還在，再給你 {n} 次機會',
-  '{by}：{top} 在等你，{n} 抽拿去',
-  '{by} 偷偷往你的背包塞了 {n} 次抽獎機會',
-  '{by} 撒了一把幸運草，再抽 {n} 次',
-  '叮咚～{by} 寄來 {n} 抽，請簽收',
-  '{by}：運氣不夠？借你 {n} 抽',
-  '{by} 包了個紅包，裡面是 {n} 抽',
-  '{by} 把好運分你 {n} 抽',
-  '{by} 送你 {n} 抽，抽到大獎記得分',
-  '{by}：手氣借你，{n} 抽拿去',
-  '{by} 拍拍你的肩：再抽 {n} 次吧',
-  '{by} 送的 {n} 抽到貨了，歐氣滿滿',
-  '{by}：抽不到別哭，再 {n} 抽',
-  '{by} 加碼！你多了 {n} 抽',
-  '{by} 投餵了 {n} 抽',
-  '{by} 幫你點了 {n} 抽外送',
-  '{by} 說今天是你的日子，{n} 抽給你',
-  '{by} 的祝福到了：多抽 {n} 次',
-  '{by} 默默替你加了 {n} 抽就走了',
-  '{by}：再試 {n} 次，這次一定行',
-  '{by} 幫你的抽數 +{n}',
-  '{by} 又給了你 {n} 次手氣',
-];
-/** top：籤箱裡還有剩的最大獎（例如「A 賞」）；沒有就不用提到獎名的句子 */
-export function giftText(by: string, n: number, top?: string) {
-  const pool = top ? LINES : LINES.filter((l) => !l.includes('{top}'));
-  const t = pool[Math.floor(Math.random() * pool.length)];
-  // 名字太長先截短：手機上整行放不下時，被「…」吃掉的才不會是抽數
-  const name = [...(by || '管理員')];
-  const who = name.length > 8 ? name.slice(0, 8).join('') + '…' : name.join('');
-  return t.replace('{by}', () => who).replace('{n}', String(n)).replace('{top}', () => top || '');
+export type GiftInfo = { by: string; me: string; n: number; left: number; top?: string };
+
+/** 代入變數：名字太長先截短（手機上整行放不下時，被「…」吃掉的才不會是抽數） */
+export function fillGift(line: string, v: GiftInfo) {
+  return renderGift(line, {
+    發放人: clipName(v.by || '管理員'),
+    抽獎人: clipName(v.me || '你'),
+    加幾抽: String(v.n),
+    還能抽: String(v.left),
+    最大獎: clipName(v.top || '', GIFT_TOP_MAX),
+  });
+}
+
+/** 祝賀文字：照活動設定（預設／自訂）隨機挑一句。沒有剩下的大獎就不用提到最大獎的句子 */
+export function giftText(msgs: GiftMsgs | undefined, v: GiftInfo) {
+  return fillGift(pickGiftLine(msgs || GIFT_DEFAULT_MSGS, !!v.top), v);
 }
 
 /** 籤箱裡還有剩的最大獎（獎項照名次排，SP 不算） */
@@ -206,9 +190,18 @@ export function topLeft(prizes: { tier: string; remaining: number; sp?: boolean 
   return /^[A-Za-z0-9]+$/.test(t) ? `${t}賞` : t; // 「A」補成「A賞」；「頭獎」「A賞」照用
 }
 
-/** 隨機挑一個特效（素材缺圖的略過）與它在遊戲裡配的訊息框 */
-export function pickEffect(m: WeatherManifest): { effect: WeatherEffect; box: WeatherBox | undefined } {
-  const ok = m.effects.filter((e) => piecesOf(e).length > 0);
+/** 這段文字放進這個框，在這個寬度下縮到最小（0.5 倍）還放得下嗎 */
+export function boxFits(box: WeatherBox | undefined, text: string, vw = window.innerWidth) {
+  if (!box) return true;
+  const mid = Math.ceil(Math.max(vw <= 600 ? 120 : 260, textWidth(text, box.fontSize || 13) + 16));
+  return (box.l.w + mid + box.r.w) * 0.5 <= vw * 0.94;
+}
+
+/** 隨機挑一個特效（素材缺圖的略過）與它在遊戲裡配的訊息框；給了文字就只挑放得下的框（兩邊裝飾很寬的框在手機上放不下長句） */
+export function pickEffect(m: WeatherManifest, text?: string, vw?: number): { effect: WeatherEffect; box: WeatherBox | undefined } {
+  const drawable = m.effects.filter((e) => piecesOf(e).length > 0);
+  const fit = text === undefined ? drawable : drawable.filter((e) => boxFits(boxOf(m, e), text, vw));
+  const ok = fit.length ? fit : drawable;
   const effect = ok[Math.floor(Math.random() * ok.length)];
   return { effect, box: effect ? boxOf(m, effect) : undefined };
 }
@@ -221,7 +214,7 @@ export function boxOf(m: WeatherManifest, e: WeatherEffect) {
 /**
  * 活動頁：自己拿到、還沒用完的全體加抽 → 播一次祝賀特效（打開頁面播；這頁開著時又拿到新的一輪再播）
  */
-export function BonusGiftFx({ gift, top }: { gift: { id: string; at: number; n: number; by: string; left: number } | null | undefined; top?: string }) {
+export function BonusGiftFx({ gift, top, me, drawsLeft }: { gift: BonusGift | null | undefined; top?: string; me: string; drawsLeft: number }) {
   // 播過的最新一輪生效時間：只有「更新的一輪」出現才再播（撤回最新一輪、退回舊的那輪時不重播）
   const [shown, setShown] = useState(0);
   const [fx, setFx] = useState<{ effect: WeatherEffect; box: WeatherBox | undefined; text: string; key: string } | null>(null);
@@ -232,9 +225,10 @@ export function BonusGiftFx({ gift, top }: { gift: { id: string; at: number; n: 
       .then((m) => {
         if (!alive) return;
         setShown(Number(gift.at));
-        const { effect, box } = pickEffect(m);
         // 抽數講「現在還剩幾抽加抽」（多輪、先用掉一些時跟實際對得上）
-        if (effect) setFx({ effect, box, text: giftText(gift.by, gift.left, top), key: gift.id });
+        const text = giftText(gift.msgs, { by: gift.by, me, n: gift.left, left: drawsLeft, top });
+        const { effect, box } = pickEffect(m, text);
+        if (effect) setFx({ effect, box, text, key: gift.id });
       })
       .catch(() => {}); // 素材讀不到就先不播（下次活動資料更新再試）
     return () => {
@@ -246,14 +240,14 @@ export function BonusGiftFx({ gift, top }: { gift: { id: string; at: number; n: 
 }
 
 /** 開發用：活動頁網址加 ?fxloop，一直隨機輪播所有特效（每輪不重複，播完重新洗牌） */
-export function FxLoop({ top }: { top?: string }) {
+export function FxLoop({ top, msgs }: { top?: string; msgs?: GiftMsgs }) {
   const [m, setM] = useState<WeatherManifest | null>(null);
   const [i, setI] = useState(0);
   const order = useMemo(() => (m ? [...m.effects].sort(() => Math.random() - 0.5) : []), [m, Math.floor(i / Math.max(1, m?.effects.length || 1))]);
   useEffect(() => void loadWeather().then(setM), []);
   // 文字每輪固定（頁面重新 render 時不換句）
   const n = useMemo(() => 1 + Math.floor(Math.random() * 3), [i]);
-  const text = useMemo(() => giftText('測試擁有者', n, top), [n, top]);
+  const text = useMemo(() => giftText(msgs, { by: '測試擁有者', me: '小楓', n, left: n + 1, top }), [n, top, msgs]);
   if (!m || !order.length) return null;
   const e = order[i % order.length];
   const name = [...new Set(e.items.map((x) => x.name).filter(Boolean))].join('、') || e.node;

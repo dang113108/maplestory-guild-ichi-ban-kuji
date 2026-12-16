@@ -1765,3 +1765,96 @@
 .draws-base input[type='number'] {
   width: 72px;
 }
+
+/* 祝賀訊息 */
+.gift-form {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.gift-defaults summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--indigo, #2b4a7a);
+}
+.gift-defaults ol {
+  margin: 6px 0 0;
+  padding-left: 22px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: rgba(33, 26, 20, 0.75);
+}
+.gift-lines {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding-left: 22px;
+}
+.gift-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gift-line input {
+  flex: 1;
+  min-width: 0;
+}
+.gift-lines li.is-bad input {
+  border-color: var(--red, #b8322a);
+}
+.gift-line__count {
+  flex: none;
+  width: 44px;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(33, 26, 20, 0.55);
+}
+.gift-line__count.is-over,
+.gift-line__err {
+  color: var(--red, #b8322a);
+}
+.gift-line__err {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+.gift-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.gift-preview {
+  margin-top: 16px;
+  display: grid;
+  gap: 8px;
+}
+.gift-preview__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.gift-preview__stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 70px;
+  padding: 14px 8px 48px; /* 框會依螢幕放大（往下長），下方多留空間 */
+  overflow: hidden;
+  background: linear-gradient(#6d93c4, #b9d3ee);
+}
+.gift-preview__stage.is-phone {
+  margin: 0 auto;
+  padding-bottom: 14px;
+}
+.gift-preview__stage .wx-box {
+  position: relative;
+  top: 0;
+  left: 0;
+  translate: none;
+  animation: none;
+}
