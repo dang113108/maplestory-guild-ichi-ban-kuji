@@ -427,6 +427,21 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
               <small>共 {quota} 次</small>
             </div>
           )}
+          {ev.status === 'open' && (d.bonus || []).length > 0 && (
+            <ul className="bonus-notice">
+              {d.bonus!.map((b, i) => (
+                <li key={i}>
+                  {!b.live && <span>{fmtTime(b.at)} 起</span>}
+                  <b>全體加抽 +{b.n}</b>
+                  {b.tiers.length > 0 && (
+                    <small>
+                      {b.live ? '' : '之前'}抽中 {b.tiers.join('、')} 的除外{b.live && b.excluded.length > 0 ? `：${b.excluded.join('、')}` : ''}
+                    </small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           {unopened.length > 0 && (
             <button className="btn btn--primary unopened-btn" onClick={openUnopened}>
               你有 {unopened.length} 張籤還沒開・開籤

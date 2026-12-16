@@ -1603,3 +1603,76 @@
   display: block;
   margin-top: 4px;
 }
+.bonus-when {
+  margin-top: 10px;
+}
+.bonus-when input {
+  padding: 4px 6px;
+}
+.bonus-announce {
+  margin-top: 8px;
+}
+/* 抽數總覽 */
+.quota-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-bottom: 10px;
+}
+.quota-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.quota-tools input[type='search'] {
+  width: 180px;
+  padding: 5px 8px;
+}
+.quota-table-wrap {
+  max-height: 420px;
+  overflow: auto;
+  border: 1.5px solid rgba(33, 26, 20, 0.25);
+}
+.quota-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.quota-table th {
+  position: sticky;
+  top: 0;
+  background: var(--paper, #f3ead8);
+  text-align: left;
+  font-weight: 700;
+}
+.quota-table th,
+.quota-table td {
+  padding: 5px 8px;
+  border-bottom: 1px dashed rgba(33, 26, 20, 0.2);
+  white-space: nowrap;
+}
+.quota-table td:first-child {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quota-table tr.is-done td {
+  color: rgba(33, 26, 20, 0.5);
+}
+.quota-input {
+  width: 48px;
+  padding: 3px 4px;
+  text-align: center;
+}
+.quota-table input.quota-input {
+  flex: none;
+  width: 48px;
+  min-width: 0;
+  height: 26px;
+}
+.quota-table .draws-actions {
+  gap: 4px;
+}

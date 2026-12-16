@@ -33,8 +33,12 @@ export const ACTION_LABELS: Record<string, string> = {
   'createGrant.save': '一次建立權限',
   'event.setDrawsPerUser': '設定每人抽數',
   'draws.grant': '個人加抽',
-  'draws.bonus': '全體加抽',
-  'draws.bonusRevoke': '撤回全體加抽',
+  'draws.bonus': '預約全體加抽',
+  'draws.bonus.private': '預約全體加抽（不預告）',
+  'draws.bonusLive': '全體加抽生效',
+  'draws.bonusRevoke': '取消全體加抽',
+  'draws.bonusRevoke.private': '取消全體加抽（未公開）',
+  'draws.bonusHide': '取消預告全體加抽',
   'draw.message': '抽完留言',
   'draw.clearMessage': '刪除留言',
   'event.testStart': '開啟測試模式',
@@ -50,7 +54,7 @@ export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
   { key: 'draw', label: '抽獎', actions: ['draw', 'draw.variant', 'draw.choose'] },
   { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.migrate.fix', 'event.update', 'event.close', 'event.reopen', 'event.openNow', 'event.testStart', 'event.testEnd', 'event.testKeep'] },
   { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
-  { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant', 'draws.bonus', 'draws.bonusRevoke', 'test.reset', 'test.reset.item', 'test.draw.delete'] },
+  { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant', 'draws.bonus', 'draws.bonus.private', 'draws.bonusLive', 'draws.bonusRevoke', 'draws.bonusRevoke.private', 'draws.bonusHide', 'test.reset', 'test.reset.item', 'test.draw.delete'] },
   { key: 'message', label: '留言', actions: ['draw.message', 'draw.clearMessage'] },
   { key: 'perm', label: '權限', actions: ['event.setRoles', 'eventAdmin.save', 'eventAdmin.temp', 'eventAdmin.tempEnd', 'defaultAdmin.save', 'sessionAdmin.save', 'roles.forget', 'eventCreator.save', 'createGrant.save'] },
   { key: 'session', label: '登入憑證', actions: ['session.revoke', 'session.revokeUser'] },
@@ -91,13 +95,15 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
       const s = (n: number) => (n > 0 ? `+${n}` : n < 0 ? String(n) : '不加抽');
       return `給 ${who()} ${s(d.before)} → ${s(d.after)}`;
     }
-    case 'draws.bonus': {
-      const ex = Array.isArray(d.excluded) ? (d.excluded as { id: string; name: string }[]) : [];
-      if (!d.tiers?.length) return `每人 +${d.n}`;
-      return `每人 +${d.n}，已抽中 ${d.tiers.join('、')} 的除外${ex.length ? `（${ex.length} 人：${ex.map((x) => x.name || x.id).join('、')}）` : '（目前沒有人）'}`;
-    }
+    case 'draws.bonus':
+    case 'draws.bonus.private':
+    case 'draws.bonusHide':
+      return `${fmtTime(d.at)} 起每人 +${d.n}${d.tiers?.length ? `，之前抽中 ${d.tiers.join('、')} 的除外` : ''}`;
+    case 'draws.bonusLive':
+      return `每人 +${d.n}${d.tiers?.length ? `，${fmtTime(d.at)} 前抽中 ${d.tiers.join('、')} 的除外` : ''}`;
     case 'draws.bonusRevoke':
-      return `撤回 +${d.n}${d.tiers?.length ? `（排除 ${d.tiers.join('、')}）` : ''}`;
+    case 'draws.bonusRevoke.private':
+      return `${d.live ? '撤回' : '取消預約'} ${fmtTime(d.at)} 起每人 +${d.n}${d.tiers?.length ? `（排除 ${d.tiers.join('、')}）` : ''}`;
     case 'event.create':
       return `「${d.name || ''}」${fmtTime(d.startAt)} ～ ${fmtTime(d.endAt)}${d.viaGrant ? '（用掉一次建立權限）' : ''}`;
     case 'event.migrate':
@@ -227,7 +233,10 @@ export function logLevel(l: LogItem): LogLevel {
     case 'draw.redo':
     case 'draws.grant':
     case 'draws.bonus':
+    case 'draws.bonus.private':
+    case 'draws.bonusLive':
     case 'draws.bonusRevoke':
+    case 'draws.bonusRevoke.private':
     case 'event.setDrawsPerUser':
     case 'draws.reset':
     case 'draws.reset.item':

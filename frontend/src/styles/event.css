@@ -3505,3 +3505,26 @@ button.blog__item {
   font-weight: 900;
   font-size: 16px;
 }
+/* 全體加抽公告 */
+.bonus-notice {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border: 2px dashed var(--ink);
+  background: var(--paper);
+  font-size: 14px;
+}
+.bonus-notice li + li {
+  margin-top: 6px;
+}
+.bonus-notice b {
+  margin: 0 6px 0 0;
+  color: var(--vermilion);
+}
+.bonus-notice span {
+  margin-right: 6px;
+}
+.bonus-notice small {
+  display: block;
+  color: var(--ink-2);
+}

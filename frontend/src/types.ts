@@ -207,6 +207,8 @@ export interface EventDetail {
   perms: Perms;
   publicLog: LogPage;
   publicDraws: Draw[];
+  /** 全體加抽（舊後端沒有） */
+  bonus?: PublicBonus[];
 }
 
 export interface DrawResult {
@@ -245,18 +247,39 @@ export interface AdminData {
   savedRoles?: Role[];
   extraDraws?: ExtraDraw[];
   bonusRounds?: BonusRound[];
+  quotaTable?: QuotaTable;
 }
 
-/** 一輪全體加抽：excluded 是發放當下已抽中 prizeIds 的人 */
+/** 一輪全體加抽（預約）：at 起生效，生效前抽中 prizeIds 的人不加 */
 export interface BonusRound {
   id: string;
   n: number;
   prizeIds: string[];
   tiers: string[];
-  excluded: { id: string; name: string }[];
+  prizes: { tier: string; name: string }[];
   at: string;
+  createdAt: string;
   byName: string;
+  announce: boolean;
+  live: boolean;
   revokedAt: string | null;
+}
+
+/** 後台抽數總覽 */
+export interface QuotaTable {
+  base: number;
+  /** 還沒抽過的人可抽幾次 */
+  fresh: number;
+  rows: { discordId: string; name: string; base: number; bonus: number; skipped: string[]; personal: number; quota: number; used: number }[];
+}
+
+/** 活動頁的全體加抽：已生效的（排除名單只列已開籤的）和預告中的 */
+export interface PublicBonus {
+  n: number;
+  tiers: string[];
+  at: string;
+  live: boolean;
+  excluded: string[];
 }
 
 export interface ExtraDraw {

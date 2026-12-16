@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { SectionProps } from '../ManagePage';
-import type { BonusRound, ExtraDraw, Role } from '../../types';
+import type { BonusRound, Role } from '../../types';
 import { Field, Panel, SaveBar, useDraft } from '../kit';
 import { RolePicker } from '../RolePicker';
 import { AsyncButton, StatusStamp, useBusy } from '../../ui/controls';
 import { MemberPicker } from '../../ui/MemberPicker';
 import { useUI } from '../../ui/AppUI';
-import { fmtTime } from '../../lib/format';
+import { fmtTime, fromLocalInput } from '../../lib/format';
 
 export function AccessSection({ data, call }: SectionProps) {
   const { ask } = useUI();
@@ -130,61 +130,120 @@ export function AccessSection({ data, call }: SectionProps) {
   );
 }
 
-/** 加抽名單的一列：可直接填數字，或 +1／−1 */
-function ExtraRow({ x, grant }: { x: ExtraDraw; grant: (id: string, name: string, v: number) => Promise<boolean> }) {
-  const [v, setV] = useState(String(x.extra));
-  const name = x.name || x.discordId;
+const sign = (k: number) => (k > 0 ? `+${k}` : String(k));
+
+/** 個人加抽：−1／數字／+1，Enter 或「設定」送出 */
+function PersonalCell({ id, name, value, quota, grant }: { id: string; name: string; value: number; quota: number; grant: (id: string, name: string, v: number) => Promise<boolean> }) {
+  const [v, setV] = useState(String(value));
   const n = Number(v);
-  const valid = v !== '' && Number.isInteger(n) && n >= -100 && n <= 100;
-  const changed = valid && n !== x.extra;
+  const changed = v !== '' && Number.isInteger(n) && n >= -100 && n <= 100 && n !== value;
+  const send = (k: number) => grant(id, name, k).then((ok) => !ok && setV(String(value)));
   return (
-    <li className="extra-row">
-      <span>
-        {name}
-        <span className="muted small">
-          {' '}
-          已抽 {x.used} / {x.quota}
-        </span>
-      </span>
-      <span className="draws-actions">
-        <AsyncButton small disabled={x.quota <= 0 || x.extra <= -100} onClick={() => grant(x.discordId, name, x.extra - 1)}>
-          −1
+    <span className="draws-actions">
+      <AsyncButton small disabled={quota <= 0 || value <= -100} onClick={() => send(value - 1)} aria-label={`${name} 少一抽`}>
+        −
+      </AsyncButton>
+      <input
+        className="quota-input"
+        type="number"
+        min={-100}
+        max={100}
+        value={v}
+        aria-label={`${name} 個人加抽`}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && changed) {
+            e.preventDefault();
+            void send(n);
+          }
+        }}
+      />
+      <AsyncButton small disabled={value >= 100} onClick={() => send(value + 1)} aria-label={`${name} 多一抽`}>
+        +
+      </AsyncButton>
+      {changed && (
+        <AsyncButton small tone="primary" onClick={() => send(n)}>
+          設定
         </AsyncButton>
-        <label className="extra-row__input">
-          <span>加</span>
-          <input
-            type="number"
-            min={-100}
-            max={100}
-            value={v}
-            aria-label={`${name} 加幾抽`}
-            onChange={(e) => setV(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && changed) {
-                e.preventDefault();
-                void grant(x.discordId, name, n).then((ok) => !ok && setV(String(x.extra)));
-              }
-            }}
-          />
-          <span>抽</span>
-        </label>
-        <AsyncButton small disabled={x.extra >= 100} onClick={() => grant(x.discordId, name, x.extra + 1)}>
-          +1
-        </AsyncButton>
-        {changed && (
-          <AsyncButton small tone="primary" onClick={() => grant(x.discordId, name, n).then((ok) => !ok && setV(String(x.extra)))}>
-            設定
-          </AsyncButton>
-        )}
-        <AsyncButton small tone="danger" onClick={() => grant(x.discordId, name, 0)}>
-          取消
-        </AsyncButton>
-      </span>
-    </li>
+      )}
+    </span>
   );
 }
 
-/** 抽數：全體每人幾抽 ＋ 個人加抽。都會寫進公開紀錄 */
+type QuotaFilter = 'all' | 'left' | 'done' | 'skipped';
+const FILTERS: [QuotaFilter, string][] = [
+  ['all', '全部'],
+  ['left', '還有剩'],
+  ['done', '用完'],
+  ['skipped', '被排除過'],
+];
+
+/** 抽數總覽：每人基本／全體加抽／個人加抽／共／已抽／剩 */
+function QuotaTable({ data, grant }: { data: SectionProps['data']; grant: (id: string, name: string, v: number) => Promise<boolean> }) {
+  const t = data.quotaTable;
+  const [q, setQ] = useState('');
+  const [f, setF] = useState<QuotaFilter>('all');
+  if (!t) return null;
+  const rounds = data.bonusRounds || [];
+  const roundText = (id: string) => {
+    const r = rounds.find((x) => x.id === id);
+    return r ? `${fmtTime(r.at)} ${sign(r.n)}（排除 ${r.tiers.join('、')}）` : '';
+  };
+  const rows = t.rows
+    .filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()) || r.discordId.includes(q))
+    .filter((r) => (f === 'left' ? r.quota > r.used : f === 'done' ? r.used > 0 && r.quota <= r.used : f === 'skipped' ? r.skipped.length > 0 : true))
+    .sort((a, b) => b.used - a.used || a.name.localeCompare(b.name));
+  return (
+    <>
+      <div className="quota-tools">
+        <input type="search" placeholder="搜尋名字" value={q} onChange={(e) => setQ(e.target.value)} />
+        {FILTERS.map(([k, label]) => (
+          <button key={k} type="button" className="bonus-tier" aria-pressed={f === k} onClick={() => setF(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="quota-table-wrap">
+        <table className="quota-table">
+          <thead>
+            <tr>
+              <th>名字</th>
+              <th>基本</th>
+              <th>全體</th>
+              <th>個人</th>
+              <th>共</th>
+              <th>已抽</th>
+              <th>剩</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.discordId} className={r.quota <= r.used ? 'is-done' : ''}>
+                <td>{r.name || r.discordId}</td>
+                <td>{r.base}</td>
+                <td title={r.skipped.map(roundText).join('\n')}>
+                  {r.bonus ? sign(r.bonus) : '—'}
+                  {r.skipped.length > 0 && <small className="muted">（排除 {r.skipped.length} 輪）</small>}
+                </td>
+                <td>
+                  <PersonalCell key={`${r.discordId}:${r.personal}`} id={r.discordId} name={r.name || r.discordId} value={r.personal} quota={r.quota} grant={grant} />
+                </td>
+                <td>
+                  <b>{r.quota}</b>
+                </td>
+                <td>{r.used}</td>
+                <td>{Math.max(0, r.quota - r.used)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!rows.length && <p className="muted small">沒有符合的人。</p>}
+      </div>
+    </>
+  );
+}
+
+/** 抽數：總覽＋基本抽數＋預約全體加抽＋個人加抽。都會寫進公開紀錄 */
 function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const { ask } = useUI();
   const ev = data.event;
@@ -194,20 +253,22 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const [resetKey, setResetKey] = useState(0);
   const [extra, setExtra] = useState('1');
   const [busy, run] = useBusy();
-  const list = data.extraDraws || [];
-  const users = (data.users || []).filter((u) => !list.some((x) => x.discordId === u.discordId));
-  const target = who;
+  const table = data.quotaTable;
+  const known = table?.rows || [];
+  const users = data.users || [];
+  const pending = (data.bonusRounds || []).filter((r) => !r.revokedAt && Date.parse(r.at) > Date.now());
 
   const saveBase = async () => {
     const v = Number(n);
     if (v === base) return;
-    const ok = await ask(`每人可抽次數改成 ${v} 次？\n此變更會公開在活動頁紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
+    const ok = await ask(`每人基本抽數改成 ${v} 抽？\n此變更會公開在活動頁紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
     if (ok) await call('event.setDrawsPerUser', { n: v }, '已更新抽數');
   };
   const grant = async (discordId: string, name: string, v: number) => {
-    const before = list.find((x) => x.discordId === discordId)?.extra ?? 0;
-    const s = (k: number) => (k > 0 ? `+${k}` : String(k));
-    const msg = v === 0 ? `取消「${name}」的加抽？` : `「${name}」加抽 ${before ? `${s(before)} → ` : ''}${s(v)}（共 ${Math.max(0, base + v + bonusOf(data.bonusRounds, discordId))} 抽）？`;
+    const row = known.find((x) => x.discordId === discordId);
+    const before = row?.personal ?? 0;
+    const total = row ? row.quota - before + v : (table?.fresh ?? base) + v;
+    const msg = v === 0 ? `取消「${name}」的個人加抽？` : `「${name}」個人加抽 ${before ? `${sign(before)} → ` : ''}${sign(v)}（共 ${Math.max(0, total)} 抽）？`;
     const ok = await ask(`${msg}\n此變更會公開在活動頁紀錄。`, [{ label: '確定', value: true, tone: 'primary' }]);
     if (ok) await call('draws.grant', { discordId, n: v, name }, '已更新加抽');
     return !!ok;
@@ -215,8 +276,22 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
 
   return (
     <Panel title="抽數" desc="變更都會公開在活動頁紀錄。">
+      {table && (
+        <div className="quota-summary">
+          <b>還沒抽過的人：每人 {table.fresh} 抽</b>
+          {pending.map((r) => (
+            <span key={r.id} className="small">
+              {fmtTime(r.at)} 起 {sign(r.n)}
+              {r.tiers.length ? `（排除 ${r.tiers.join('、')}）` : ''}
+            </span>
+          ))}
+        </div>
+      )}
+      <QuotaTable data={data} grant={grant} />
+
+      <h3 className="draws-sub">基本抽數</h3>
       <div className="draws-base">
-        <Field label="每人基本抽數">
+        <Field label="每人">
           <input type="number" min={0} max={100} value={n} onChange={(e) => setN(e.target.value)} />
         </Field>
         <AsyncButton tone="primary" disabled={String(base) === n || n === ''} onClick={saveBase}>
@@ -226,26 +301,17 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
 
       <BonusPanel {...{ data, call }} />
 
-      <h3 className="draws-sub">個人加抽</h3>
-      {list.length ? (
-        <ul className="role-list">
-          {list.map((x) => (
-            <ExtraRow key={`${x.discordId}:${x.extra}`} x={x} grant={grant} />
-          ))}
-        </ul>
-      ) : (
-        <p className="muted small">目前沒有人加抽。</p>
-      )}
+      <h3 className="draws-sub">個人加抽（不在表上的人）</h3>
       <form
         className="add-row"
         onSubmit={(e) => {
           e.preventDefault();
           const v = Number(extra);
-          if (!target || !v) return;
-          // 已經在加抽名單上的人（貼 ID 進來的）也用名單上的名字
-          const name = users.find((u) => u.discordId === target)?.name || list.find((x) => x.discordId === target)?.name || target;
+          if (!who || !v) return;
+          const name = users.find((u) => u.discordId === who)?.name || known.find((x) => x.discordId === who)?.name || who;
+          const cur = known.find((x) => x.discordId === who)?.personal ?? 0;
           run(async () => {
-            if (await grant(target, name, v)) {
+            if (await grant(who, name, cur + v)) {
               setWho('');
               setResetKey((k) => k + 1);
               setExtra('1');
@@ -259,7 +325,7 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
         <Field label="加幾抽">
           <input type="number" min={-100} max={100} value={extra} onChange={(e) => setExtra(e.target.value)} />
         </Field>
-        <button type="submit" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy || !target || !Number(extra)}>
+        <button type="submit" className={`btn btn--primary ${busy ? 'is-busy' : ''}`} disabled={busy || !who || !Number(extra)}>
           加抽
         </button>
       </form>
@@ -267,12 +333,14 @@ function DrawsPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   );
 }
 
-/** 這個人從全體加抽拿到幾抽（與伺服器 bonusFor 相同） */
-function bonusOf(rounds: BonusRound[] | undefined, id: string) {
-  return (rounds || []).reduce((n, r) => (r.revokedAt || r.excluded.some((x) => x.id === id) ? n : n + r.n), 0);
-}
+const WHEN: [string, string][] = [
+  ['5', '5 分鐘後'],
+  ['30', '30 分鐘後'],
+  ['60', '1 小時後'],
+  ['at', '指定時間'],
+];
 
-/** 全體加抽：每人 +N，可排除發放當下已抽中指定獎項的人 */
+/** 全體加抽（預約）：生效時間起每人 +N，生效前抽中指定賞的人不加 */
 function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const { ask } = useUI();
   const prizes = data.prizes;
@@ -280,41 +348,55 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
   const [n, setN] = useState('1');
   // 預設沿用上一輪排除的獎項
   const [picked, setPick] = useState<string[]>(() => rounds[rounds.length - 1]?.prizeIds || []);
-  // 獎項被刪掉的話自動拿掉
   const pick = picked.filter((id) => prizes.some((p) => p.id === id));
+  const [when, setWhen] = useState('5');
+  const [at, setAt] = useState('');
+  const [announce, setAnnounce] = useState(true);
   const [open, setOpen] = useState('');
   const [busy, run] = useBusy();
   const v = Number(n);
-  const valid = Number.isInteger(v) && v >= 1 && v <= 100;
+  const valid = Number.isInteger(v) && v >= 1 && v <= 100 && (when !== 'at' || !!at);
+  const testMode = !!data.event.testMode;
 
-  const excluded = new Map<string, string>();
-  for (const d of [...data.draws].reverse()) if (d.discordId && d.prizeId && pick.includes(d.prizeId) && !excluded.has(d.discordId)) excluded.set(d.discordId, d.name);
-  const names = [...excluded.values()];
+  /** 這一輪排除的人：生效時間（還沒到就用現在）前抽中指定獎項 */
+  const excludedBy = (ids: string[], until: number) => {
+    const m = new Map<string, string>();
+    for (const d of [...data.draws].reverse()) if (d.discordId && d.prizeId && ids.includes(d.prizeId) && Date.parse(d.time) < until) m.set(d.discordId, d.name);
+    return [...m.values()];
+  };
+  const names = pick.length ? excludedBy(pick, Infinity) : [];
   const tiers = [...new Set(prizes.filter((p) => pick.includes(p.id)).map((p) => p.tier))];
   const toggle = (id: string) => setPick(pick.includes(id) ? pick.filter((x) => x !== id) : [...pick, id]);
   const dupTier = (t: string) => prizes.filter((p) => p.tier === t).length > 1;
+  const live = rounds.filter((r) => !r.revokedAt);
 
   const grant = () =>
     run(async () => {
-      const who = pick.length ? `，排除已抽中 ${tiers.join('、')} 的 ${names.length} 人` : '';
-      const ok = await ask(`全體加抽 +${v}${who}？\n此變更會公開在活動頁紀錄。`, [{ label: '發放', value: true, tone: 'primary' }]);
-      if (ok) await call('draws.bonus', { n: v, prizeIds: pick }, '已發放加抽');
+      const whenText = when === 'at' ? fmtTime(fromLocalInput(at)) + ' 起' : `${WHEN.find((x) => x[0] === when)?.[1]}生效`;
+      const now = live.length ? `\n\n目前已有：\n${live.map((r) => `・${fmtTime(r.at)} ${sign(r.n)}${r.tiers.length ? `（排除 ${r.tiers.join('、')}）` : ''}`).join('\n')}` : '';
+      const msg = `全體加抽 ${sign(v)}，${whenText}${tiers.length ? `\n生效前抽中 ${tiers.join('、')} 的人不加` : ''}${announce ? '\n生效前在活動頁預告' : ''}${now}`;
+      const ok = await ask(msg, [{ label: '預約', value: true, tone: 'primary' }]);
+      if (ok) await call('draws.bonus', { n: v, prizeIds: pick, announce, ...(when === 'at' ? { at: fromLocalInput(at) } : { delayMin: Number(when) }) }, '已預約加抽');
     });
   const revoke = async (r: BonusRound) => {
-    const ok = await ask(`撤回「+${r.n}${r.tiers.length ? `・排除 ${r.tiers.join('、')}` : ''}」？\n已經抽到的獎不會收回。`, [{ label: '撤回', value: true, tone: 'danger' }]);
-    if (ok) await call('draws.bonusRevoke', { roundId: r.id }, '已撤回');
+    const isLive = Date.parse(r.at) <= Date.now();
+    const ok = await ask(
+      `${isLive ? '撤回' : '取消預約'}「${sign(r.n)}${r.tiers.length ? `・排除 ${r.tiers.join('、')}` : ''}」？${isLive ? '\n已經抽到的獎不會收回。' : ''}`,
+      [{ label: isLive ? '撤回' : '取消預約', value: true, tone: 'danger' }],
+    );
+    if (ok) await call('draws.bonusRevoke', { roundId: r.id }, isLive ? '已撤回' : '已取消預約');
   };
 
   return (
     <>
       <h3 className="draws-sub">全體加抽</h3>
-      {data.event.testMode && <p className="muted small">測試模式中不能發。</p>}
+      {testMode && <p className="muted small">測試模式中不能預約。</p>}
       <div className="bonus-form">
         <Field label="加幾抽">
           <input type="number" min={1} max={100} value={n} onChange={(e) => setN(e.target.value)} />
         </Field>
         <div className="bonus-tiers">
-          <span className="muted small">排除已抽中</span>
+          <span className="muted small">排除生效前抽中</span>
           {prizes.map((p) => (
             <button key={p.id} type="button" className="bonus-tier" aria-pressed={pick.includes(p.id)} title={p.name} onClick={() => toggle(p.id)}>
               {p.tier}
@@ -323,48 +405,62 @@ function BonusPanel({ data, call }: Pick<SectionProps, 'data' | 'call'>) {
           ))}
         </div>
       </div>
+      <div className="bonus-tiers bonus-when">
+        <span className="muted small">生效</span>
+        {WHEN.map(([k, label]) => (
+          <button key={k} type="button" className="bonus-tier" aria-pressed={when === k} onClick={() => setWhen(k)}>
+            {label}
+          </button>
+        ))}
+        {when === 'at' && <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />}
+      </div>
+      <label className="check bonus-announce">
+        <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} />
+        <span>生效前在活動頁預告</span>
+      </label>
       <p className="bonus-preview small">
-        {pick.length && names.length ? (
-          <>
-            排除 {names.length} 人：{names.join('、')}
-            {valid && <b>・其他人 +{v}</b>}
-          </>
-        ) : (
-          <>
-            {pick.length ? '目前沒人抽中這些賞・' : ''}
-            {valid && <b>所有人 +{v}</b>}
-          </>
-        )}
+        {pick.length ? (names.length ? `目前會排除 ${names.length} 人：${names.join('、')}` : '目前沒人抽中這些賞') : '所有人都加'}
       </p>
-      <AsyncButton tone="primary" disabled={!valid || busy || !!data.event.testMode} onClick={grant}>
-        發放
+      <AsyncButton tone="primary" disabled={!valid || busy || testMode} onClick={grant}>
+        預約
       </AsyncButton>
 
       {rounds.length > 0 && (
         <ul className="role-list bonus-list">
-          {[...rounds].reverse().map((r) => (
-            <li key={r.id} className={r.revokedAt ? 'is-off' : ''}>
-              <span>
-                <b>+{r.n}</b> {r.tiers.length ? `排除 ${r.tiers.join('、')}` : '所有人'}
-                {r.excluded.length > 0 && (
-                  <button type="button" className="link-btn small" onClick={() => setOpen(open === r.id ? '' : r.id)}>
-                    {r.excluded.length} 人
-                  </button>
-                )}
-                <span className="muted small">
-                  {' '}
-                  {fmtTime(r.at)}・{r.byName}
-                  {r.revokedAt && '・已撤回'}
+          {[...rounds].reverse().map((r) => {
+            const isLive = Date.parse(r.at) <= Date.now();
+            const ex = r.tiers.length ? excludedBy(r.prizeIds, Date.parse(r.at)) : [];
+            return (
+              <li key={r.id} className={r.revokedAt ? 'is-off' : ''}>
+                <span>
+                  <b>{sign(r.n)}</b> {r.tiers.length ? `排除 ${r.tiers.join('、')}` : '所有人'}
+                  {ex.length > 0 && (
+                    <button type="button" className="link-btn small" onClick={() => setOpen(open === r.id ? '' : r.id)}>
+                      {ex.length} 人
+                    </button>
+                  )}
+                  <span className="muted small">
+                    {' '}
+                    {fmtTime(r.at)} {r.revokedAt ? (isLive ? '・已撤回' : '・已取消') : isLive ? '・已生效' : '生效'}・{r.byName}
+                  </span>
+                  {open === r.id && <span className="bonus-names small">{ex.join('、')}</span>}
                 </span>
-                {open === r.id && <span className="bonus-names small">{r.excluded.map((x) => x.name || x.id).join('、')}</span>}
-              </span>
-              {!r.revokedAt && (
-                <AsyncButton small tone="danger" onClick={() => revoke(r)}>
-                  撤回
-                </AsyncButton>
-              )}
-            </li>
-          ))}
+                {!r.revokedAt && (
+                  <span className="draws-actions">
+                    {!isLive && (
+                      <label className="check small">
+                        <input type="checkbox" checked={r.announce} disabled={testMode} onChange={(e) => void call('draws.bonusAnnounce', { roundId: r.id, on: e.target.checked }, e.target.checked ? '已預告' : '已取消預告')} />
+                        <span>預告</span>
+                      </label>
+                    )}
+                    <AsyncButton small tone="danger" disabled={testMode} onClick={() => revoke(r)}>
+                      {isLive ? '撤回' : '取消預約'}
+                    </AsyncButton>
+                  </span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </>

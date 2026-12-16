@@ -92,7 +92,15 @@ if (location.search.includes('many')) {
   myDraws = Array.from({ length: 14 }, (_, i) => { const pz = prizes[(i * 3 + 1) % prizes.length]; return { id: 'm' + i, eventId: 'ev1', time: iso(now - i * 60_000), discordId: ME.id, name: ME.name, prizeId: pz.id, tier: pz.tier, prizeName: pz.name }; });
 }
 const bestMine = () => [...myDraws].sort((a, b) => prizes.findIndex((p) => p.id === a.prizeId) - prizes.findIndex((p) => p.id === b.prizeId))[0];
-const myQuota = () => Math.max(0, perUser + (extra[ME.id]?.n || 0));
+// 全體加抽（本機模擬：「N 分鐘後」縮成 N 秒，方便看生效）
+const bonusRounds: import('../types').BonusRound[] = [];
+const allDraws = (): any[] => [...myDraws, ...draws];
+const mineOf = (id: string) => allDraws().filter((d) => d.discordId === id);
+const activeRounds = () => bonusRounds.filter((r) => !r.revokedAt && Date.parse(r.at) <= Date.now());
+const skippedBy = (r: import('../types').BonusRound, id: string) => mineOf(id).some((d) => r.prizeIds.includes(d.prizeId) && Date.parse(d.time) < Date.parse(r.at));
+const bonusOf = (id: string) => activeRounds().reduce((n, r) => (skippedBy(r, id) ? n : n + r.n), 0);
+const quotaOf = (id: string) => Math.max(0, perUser + (extra[id]?.n || 0) + bonusOf(id));
+const myQuota = () => quotaOf(ME.id);
 const myLeft = () => Math.max(0, myQuota() - myDraws.length);
 let closed = false;
 // 測試模式（網址加 &test 一開始就是測試模式）
@@ -128,8 +136,27 @@ const logs = { items: [
   { time: iso(now - 7200_000), actorName: ME.name, action: 'prize.update', detail: JSON.stringify({ before: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 3 }, after: { tier: 'A賞', name: '楓葉金幣大抱枕', remaining: 2 } }) },
   { time: iso(now - 9000_000), actorName: ME.name, action: 'prize.reorder', detail: JSON.stringify({ after: ['A賞 楓葉金幣大抱枕', 'B賞 菇菇寶貝公仔'] }) }], total: 4, offset: 0, pageSize: 100 };
 
-const bonusRounds: import('../types').BonusRound[] = [];
-const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: { prize: true, access: true }, prizes, draws: [...myDraws, ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles], extraDraws: Object.entries(extra).map(([id, x]) => ({ discordId: id, name: x.name, extra: x.n, used: id === ME.id ? myDraws.length : 0, quota: Math.max(0, perUser + x.n) })), bonusRounds });
+const quotaTable = () => {
+  const who = new Map<string, string>();
+  for (const u of users) who.set(u.discordId, u.name);
+  for (const d of allDraws()) if (d.discordId && !who.has(d.discordId)) who.set(d.discordId, d.name);
+  for (const [id, x] of Object.entries(extra)) if (!who.has(id)) who.set(id, x.name);
+  return {
+    base: perUser,
+    fresh: perUser + activeRounds().reduce((n, r) => n + r.n, 0),
+    rows: [...who].map(([id, name]) => ({ discordId: id, name, base: perUser, bonus: bonusOf(id), skipped: activeRounds().filter((r) => skippedBy(r, id)).map((r) => r.id), personal: extra[id]?.n || 0, quota: quotaOf(id), used: mineOf(id).length })),
+  };
+};
+const publicBonus = () =>
+  bonusRounds
+    .filter((r) => !r.revokedAt && (r.announce || Date.parse(r.at) <= Date.now()))
+    .map((r) => {
+      const live = Date.parse(r.at) <= Date.now();
+      const ex = new Map<string, string>();
+      if (live) for (const d of allDraws()) if (r.prizeIds.includes(d.prizeId) && Date.parse(d.time) < Date.parse(r.at)) ex.set(d.discordId, d.name);
+      return { n: r.n, tiers: r.tiers, at: r.at, live, excluded: [...ex.values()] };
+    });
+const adminData = () => ({ event: { ...event(), allowedRoles: roles, showToAll, closed }, perms: { prize: true, access: true }, prizes, draws: [...myDraws, ...draws], admins, users, logs, guildRoles: null, savedRoles: [...savedRoles], extraDraws: Object.entries(extra).map(([id, x]) => ({ discordId: id, name: x.name, extra: x.n, used: mineOf(id).length, quota: quotaOf(id) })), bonusRounds: bonusRounds.map((r) => ({ ...r, live: Date.parse(r.at) <= Date.now() })), quotaTable: quotaTable() });
 
 export async function mockApi(action: string, p: any): Promise<any> {
   await new Promise((r) => setTimeout(r, 250));
@@ -165,6 +192,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
         perms: { prize: true, access: true },
         publicLog: logs,
         publicDraws: publicDraws(),
+        bonus: publicBonus(),
       };
     case 'event.draw': {
       await new Promise((r) => setTimeout(r, 700));
@@ -202,14 +230,21 @@ export async function mockApi(action: string, p: any): Promise<any> {
       return adminData();
     case 'draws.bonus': {
       const ids: string[] = p.prizeIds || [];
-      const seen = new Map<string, string>();
-      for (const d of [...myDraws, ...draws].reverse()) if (d.discordId && ids.includes(d.prizeId) && !seen.has(d.discordId)) seen.set(d.discordId, d.name);
-      bonusRounds.push({ id: String(Date.now()), n: Number(p.n), prizeIds: ids, tiers: [...new Set(prizes.filter((x) => ids.includes(x.id)).map((x) => x.tier))], excluded: [...seen].map(([id, name]) => ({ id, name })), at: iso(Date.now()), byName: ME.name, revokedAt: null });
+      const at = p.at ? Date.parse(p.at) : Date.now() + Number(p.delayMin) * 1000;
+      const key = p.n + ':' + [...ids].sort().join(',');
+      if (bonusRounds.some((r) => !r.revokedAt && Date.parse(r.at) > Date.now() && (r as any).key === key)) throw Object.assign(new Error('已經有相同的預約了'), { code: 'BAD_REQUEST' });
+      const picked = prizes.filter((x) => ids.includes(x.id));
+      bonusRounds.push({ id: String(Date.now()), n: Number(p.n), prizeIds: ids, tiers: [...new Set(picked.map((x) => x.tier))], prizes: picked.map((x) => ({ tier: x.tier, name: x.name })), at: iso(at), createdAt: iso(Date.now()), byName: ME.name, announce: !!p.announce, live: false, revokedAt: null, key } as any);
       return adminData();
     }
     case 'draws.bonusRevoke': {
       const r = bonusRounds.find((x) => x.id === p.roundId);
       if (r) r.revokedAt = iso(Date.now());
+      return adminData();
+    }
+    case 'draws.bonusAnnounce': {
+      const r = bonusRounds.find((x) => x.id === p.roundId);
+      if (r) r.announce = !!p.on;
       return adminData();
     }
     case 'draws.grant':
