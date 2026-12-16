@@ -190,7 +190,7 @@ function publicBonus(ev: EventRow, rows: { discord_id: string; name: string; pri
  * 預約的全體加抽到了生效時間：標成 live 並加版本號，開著活動頁的人才會重新拿到可抽次數與公告，
  * 同時寫一筆公開紀錄（預約時沒預告的，這時才公開）。回傳有沒有改到。
  */
-export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
+async function activateBatch(ctx: Ctx, ev: EventRow): Promise<boolean> {
   // 測試模式中先不標（結束測試後再標）；抽數本身照時間算，不靠這個旗標
   if (ev.test_mode) return false;
   const rounds = bonusRounds(ev);
@@ -217,6 +217,19 @@ export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
     console.warn('activateBonus failed:', String((e as Error)?.message || e));
     return false;
   }
+}
+
+/** 標完所有到期的輪次（一批 20 輪；超過 100 輪不可能，最多 5 批） */
+export async function activateBonus(ctx: Ctx, ev: EventRow): Promise<boolean> {
+  let changed = false;
+  for (let k = 0; k < 5; k++) {
+    if (!(await activateBatch(ctx, ev))) break;
+    changed = true;
+    const fresh = await ctx.db.prepare('SELECT * FROM events WHERE id = ?').bind(ev.id).first<EventRow>();
+    if (!fresh) break;
+    ev = fresh;
+  }
+  return changed;
 }
 
 function cacheKey(ctx: Ctx, eventId: string, version: number) {

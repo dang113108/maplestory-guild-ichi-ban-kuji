@@ -285,3 +285,12 @@ test('全體加抽：生效後把結束時間改到生效前，看頁面時仍�
   const c = (w.d1.db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event_id = ? AND action = 'draws.bonusLive'").get(ev) as { c: number }).c;
   assert.equal(c, 1);
 });
+
+test('全體加抽：超過 20 輪同時到期，一次全部標成生效', async () => {
+  const { w, bonus, get } = await setup();
+  for (let k = 1; k <= 25; k++) ok(await bonus(k, [], { delayMin: 5 }));
+  w.advance(6 * MIN);
+  const b = (await get(DAVE)).bonus as Bonus[];
+  assert.equal(b.length, 25);
+  assert.ok(b.every((x) => x.live));
+});
