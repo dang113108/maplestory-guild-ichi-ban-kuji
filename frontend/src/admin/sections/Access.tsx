@@ -213,8 +213,23 @@ function PersonalCell({
     v !== "" && Number.isInteger(n) && n >= -100 && n <= 100 && n !== value;
   const send = (k: number) =>
     grant(id, name, k).then((ok) => !ok && setV(String(value)));
+  const dirty = v !== String(value);
   return (
     <span className="draws-actions">
+      {/* 改了數字才出現：反悔就按這個回到原本的值（Esc 也可以） */}
+      <span
+        className={`quota-undo ${dirty ? "" : "is-idle"}`}
+        aria-hidden={!dirty}
+      >
+        <button
+          type="button"
+          className="btn btn--small btn--ghost"
+          disabled={!dirty}
+          onClick={() => setV(String(value))}
+        >
+          取消
+        </button>
+      </span>
       <AsyncButton
         small
         disabled={quota <= 0 || value <= -100}
@@ -224,7 +239,7 @@ function PersonalCell({
         −
       </AsyncButton>
       <input
-        className={`quota-input ${v !== String(value) ? "is-dirty" : ""}`}
+        className={`quota-input ${dirty ? "is-dirty" : ""}`}
         type="number"
         min={-100}
         max={100}
@@ -353,7 +368,7 @@ function QuotaTable({
             <col />
             <col style={{ width: 84 }} />
             <col style={{ width: 140 }} />
-            <col style={{ width: 248 }} />
+            <col style={{ width: 264 }} />
             <col style={{ width: 76 }} />
             <col style={{ width: 64 }} />
             <col style={{ width: 64 }} />

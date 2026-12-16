@@ -1629,7 +1629,7 @@
 .quota-table {
   font-variant-numeric: tabular-nums;
   table-layout: fixed;
-  min-width: 772px;
+  min-width: 788px;
 }
 /* 數字欄：標頭和內容都置中，上下對齊 */
 .quota-table th:not(:first-child),
@@ -1694,8 +1694,15 @@
   border-color: var(--red, #b8322a);
   background: #fff7e6;
 }
-.quota-set.is-idle {
+.quota-set.is-idle,
+.quota-undo.is-idle {
   visibility: hidden;
+}
+.quota-table .quota-undo {
+  position: absolute;
+  right: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
 }
 .quota-table tbody td {
   height: 50px; /* 跟有按鈕的列一樣高，空列補位才對得齊 */

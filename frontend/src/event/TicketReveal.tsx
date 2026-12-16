@@ -212,7 +212,11 @@ export function TicketReveal({
         )}
         {peeled && got.variantPending && !!got.choices?.length && onChoose && (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }}>
-            <VariantChooser choices={got.choices || []} count={got.chooseCount || 1} distinct={!!got.chooseDistinct} onChoose={async (id) => setGot(await onChoose(id))}
+            <VariantChooser choices={got.choices || []} count={got.chooseCount || 1} distinct={!!got.chooseDistinct} onChoose={async (id) => {
+                setGot(await onChoose(id));
+                // 從「還沒挑款式」提示回來挑完：提示收起來、換回原本的按鈕
+                setAskPick(false);
+              }}
               onRefresh={async () => {
                 const c = await onRefreshChoices?.();
                 if (c) setGot((g) => ({ ...g, choices: c }));

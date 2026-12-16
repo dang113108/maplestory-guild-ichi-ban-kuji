@@ -212,8 +212,20 @@ export async function mockApi(action: string, p: any): Promise<any> {
       if (!myLeft()) throw Object.assign(new Error('你的抽獎次數已經用完了'), { code: 'ALREADY_DRAWN' });
       picked.remaining--;
       const dr = { id: 'me' + Date.now(), reqId: p.reqId, eventId: 'ev1', time: iso(Date.now()), discordId: ME.id, name: ME.name, prizeId: picked.id, tier: picked.tier, prizeName: picked.name, guild: 'penguin' };
+      // 自己挑款式的賞（?rich 的 C賞）：先不給款式，等 draw.chooseVariant
+      const pv = picked as unknown as { choose?: boolean; variants?: { id: string; imageUrl: string; remaining: number; name?: string }[] };
+      if (pv.choose && pv.variants?.length) Object.assign(dr, { variantPending: true, choices: pv.variants, chooseCount: 1 });
       myDraws.unshift(dr);
       return { draw: dr, imageUrl: picked.imageUrl, prizes, drawsLeft: myLeft() };
+    }
+    case 'draw.chooseVariant': {
+      type Ch = { id: string; imageUrl: string; name?: string };
+      const d = myDraws.find((x) => x.id === p.drawId) as unknown as Record<string, unknown> & { choices?: Ch[] };
+      if (!d?.choices) throw Object.assign(new Error('找不到這張籤'), { code: 'NOT_FOUND' });
+      const ids = p.variantIds === 'random' ? [d.choices[0].id] : (p.variantIds as string[]);
+      const got = d.choices.filter((c: Ch) => ids.includes(c.id));
+      Object.assign(d, { variantPending: false, choices: undefined, imageUrl: got[0]?.imageUrl, imageUrls: got.map((c: Ch) => c.imageUrl), variantNames: got.map((c: Ch) => c.name) });
+      return { draw: d, prizes };
     }
     case 'draw.message': {
       // 抽完留言廣播：記在自己那張籤上，之後讀活動時廣播紀錄、特效廣播都看得到
