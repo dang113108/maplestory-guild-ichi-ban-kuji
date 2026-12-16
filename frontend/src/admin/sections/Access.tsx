@@ -216,7 +216,7 @@ function PersonalCell({
   const dirty = v !== String(value);
   return (
     <span className="draws-actions">
-      {/* 改了數字才出現：反悔就按這個回到原本的值（Esc 也可以） */}
+      {/* 改了數字才出現：反悔就按這個回到原本的值（Esc 也可以），焦點回到輸入框 */}
       <span
         className={`quota-undo ${dirty ? "" : "is-idle"}`}
         aria-hidden={!dirty}
@@ -225,9 +225,16 @@ function PersonalCell({
           type="button"
           className="btn btn--small btn--ghost"
           disabled={!dirty}
-          onClick={() => setV(String(value))}
+          aria-label={`${name} 還原`}
+          onClick={(e) => {
+            setV(String(value));
+            e.currentTarget
+              .closest(".draws-actions")
+              ?.querySelector<HTMLInputElement>(".quota-input")
+              ?.focus();
+          }}
         >
-          取消
+          還原
         </button>
       </span>
       <AsyncButton

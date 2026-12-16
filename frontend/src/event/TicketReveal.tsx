@@ -6,6 +6,7 @@ import { BCAST_MSG_LINES, normalizeMsg, wrapMsg } from '../lib/bcastText';
 import { BcastLine } from './BcastLine';
 import { VariantChooser } from './VariantChooser';
 import { ZoomImg } from '../ui/ZoomImg';
+import { useUI } from '../ui/AppUI';
 
 /* ------------------------------------------------------------------ */
 /* 開籤：把封條往左撕開，露出賞別。                                        */
@@ -97,6 +98,9 @@ export function TicketReveal({
   // 還沒挑款式就要離開：先問，確定就隨機給（給完留在畫面上讓他看到拿到什麼）
   const [askPick, setAskPick] = useState(false);
   const [randomBusy, setRandomBusy] = useState(false);
+  const { showError } = useUI();
+  // 提示只在真的還沒挑時顯示：不管從哪條路挑完（直接挑、隨機、重讀），提示都會自己收起
+  const showPick = askPick && !!got.variantPending && !!got.choices?.length;
   const guard = (go: () => void) => () => {
     if (got.variantPending && got.choices?.length && onChoose) setAskPick(true);
     else if (onMessage && !msgSent) setLeaving(() => go);
@@ -108,6 +112,11 @@ export function TicketReveal({
     try {
       setGot(await onChoose('random'));
       setAskPick(false);
+    } catch (e) {
+      // 多半是剛好挑好了或款式被拿完：顯示原因，重讀可挑的款式
+      showError(e);
+      const c = await onRefreshChoices?.().catch(() => undefined);
+      if (c) setGot((g) => ({ ...g, choices: c }));
     } finally {
       setRandomBusy(false);
     }
@@ -116,14 +125,14 @@ export function TicketReveal({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !peeled) return;
-      if (askPick) setAskPick(false);
+      if (showPick) setAskPick(false);
       else if (leaving) setLeaving(null);
       else guard(onClose)();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [peeled, onClose, leaving, msgSent, askPick, got]);
+  }, [peeled, onClose, leaving, msgSent, showPick, got]);
 
   return (
     <motion.div className="reveal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -232,7 +241,7 @@ export function TicketReveal({
             }} onTyped={setMsgTyped} />}
 
         <div className="reveal__actions">
-          {peeled && askPick ? (
+          {peeled && showPick ? (
             <div className="reveal__leave" role="alertdialog" aria-label="還沒挑款式">
               <p>還沒挑款式，離開的話會隨機給，之後不能換</p>
               <div className="reveal__btns">
