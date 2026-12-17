@@ -604,7 +604,7 @@ function DrawsPanel({
       });
     });
 
-  // 資料更新了（別人改過、下方表單加抽、套用失敗後重抓）：改到一半的以新值為基準；
+  // 資料更新了（別人改過、套用失敗後重抓）：改到一半的以新值為基準；
   // 新值剛好等於要改的值就不用改了，不然標出「剛被改成 X」
   const [moved, setMoved] = useState<Record<string, number>>({});
   useEffect(() => {
