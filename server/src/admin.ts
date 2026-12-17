@@ -735,6 +735,48 @@ function restockTarget(prize: PrizeRow | null, d: DrawRow): { variants: Variant[
   return { variants: vs, idx };
 }
 
+/** 一次最多改幾張籤的領獎狀態 */
+export const CLAIM_MAX = 200;
+export const CLAIM_STATES = ['', 'sent', 'done'] as const;
+
+/**
+ * 領獎狀態：drawIds 這幾張籤改成 state（'' 還沒領／'sent' 已寄出／'done' 已領）。
+ * 還沒挑款式的籤不能標（不知道要發哪一款）；本來就是這個狀態的略過。只記管理紀錄，不進公開紀錄
+ */
+export async function setDrawClaim(ctx: Ctx, user: SessionUser, eventId: unknown, drawIds: unknown, state: unknown) {
+  const st = String(state ?? '');
+  if (!(CLAIM_STATES as readonly string[]).includes(st)) throw err('BAD_REQUEST', '領獎狀態不正確');
+  if (!Array.isArray(drawIds) || !drawIds.length) throw err('BAD_REQUEST', '沒有選擇要改的籤');
+  if (drawIds.length > CLAIM_MAX) throw err('BAD_REQUEST', `一次最多改 ${CLAIM_MAX} 張`);
+  const ids = [...new Set(drawIds.map((x) => String(x || '')))];
+  if (ids.some((x) => !x || x.length > 64)) throw err('BAD_REQUEST', '籤的編號不正確');
+  const { ev } = await requirePerm(ctx, user, eventId, 'prize');
+  const rows = (
+    await ctx.db
+      .prepare('SELECT * FROM draws WHERE event_id = ? AND id IN (SELECT value FROM json_each(?))')
+      .bind(ev.id, JSON.stringify(ids))
+      .all<DrawRow>()
+  ).results;
+  if (rows.length < ids.length) throw err('NOT_FOUND', '有籤已經被刪除了，請重新整理');
+  if (st && rows.some((d) => d.variant_id === VARIANT_PENDING)) throw err('BAD_REQUEST', '有籤還沒挑款式，挑完才能標領獎');
+  const todo = rows.filter((d) => (d.claim || '') !== st);
+  if (todo.length) {
+    const detail = {
+      state: st,
+      draws: todo.map((d) => ({ id: d.id, name: d.name, tier: d.tier, prizeName: d.prize_name, before: d.claim || '' })),
+    };
+    await ctx.db.batch([
+      // 寫入時再擋一次還沒挑款式的（這段時間不會變回待挑，只是保險）
+      ctx.db
+        .prepare(`UPDATE draws SET claim = ?1, claim_at = ?2, claim_by = ?3 WHERE event_id = ?4 AND id IN (SELECT value FROM json_each(?5)) AND claim != ?1${st ? ` AND variant_id != '${VARIANT_PENDING}'` : ''}`)
+        .bind(st, st ? ctx.now : null, st ? user.name : '', ev.id, JSON.stringify(todo.map((d) => d.id))),
+      logStmtIf(ctx, user, ev.id, 'draws.claim', detail, 'changes() > 0', []),
+      bumpStmt(ctx, ev.id),
+    ]);
+  }
+  return getEventAdminData(ctx, user, ev.id);
+}
+
 /** 刪除某張籤的留言（特效廣播）。原本的內容會留在管理紀錄裡 */
 export async function clearDrawMessage(ctx: Ctx, user: SessionUser, eventId: unknown, drawId: unknown) {
   const { ev } = await requirePerm(ctx, user, eventId, 'prize');

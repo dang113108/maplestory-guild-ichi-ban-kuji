@@ -160,7 +160,7 @@ type PublicData = {
   admins: Awaited<ReturnType<typeof listEventAdmins>>;
   organizer: Organizer;
   publicLog: Awaited<ReturnType<typeof publicLog>>;
-  publicDraws: { time: string; name: string; tier: string; prizeName: string; message?: string; guild?: string; imageUrl?: string; imageUrls?: string[]; variantNames?: string[]; variantPending?: boolean }[];
+  publicDraws: { time: string; name: string; tier: string; prizeName: string; message?: string; guild?: string; imageUrl?: string; imageUrls?: string[]; variantNames?: string[]; variantPending?: boolean; claim?: string }[];
   /** 全體加抽：已生效的（含排除名單，只列已開籤的），和要預告的預約 */
   bonus: PublicBonus[];
   /** 款式名字（只在伺服器端用） */
@@ -249,7 +249,7 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
   }
   const [verRes, drawsRes, prizesRes, adminsRes, orgRes, ...logRes] = await ctx.db.batch([
     ctx.db.prepare('SELECT version, bonus_draws FROM events WHERE id = ? AND space_id = ?').bind(ev.id, ctx.space.id),
-    ctx.db.prepare('SELECT time, discord_id, name, tier, prize_name, prize_id, message, guild_tag, variant_id, variant_img, revealed_at FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
+    ctx.db.prepare('SELECT time, discord_id, name, tier, prize_name, prize_id, message, guild_tag, variant_id, variant_img, revealed_at, claim FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
     // 已抽／待挑張數直接從上面讀到的抽籤紀錄算（不用每個獎品再 COUNT 一次 draws）
     ctx.db.prepare('SELECT * FROM prizes WHERE event_id = ? ORDER BY sp, sort, id').bind(ev.id),
     adminsStmt(ctx, ev.id),
@@ -258,7 +258,7 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
   ]);
   const version = (verRes.results[0] as { version: number } | undefined)?.version ?? ev.version;
   const names = variantNames(prizesRes.results as PrizeRow[]);
-  type Row = { time: number; discord_id: string; name: string; tier: string; prize_name: string; prize_id: string; message: string; guild_tag: string; variant_id: string; variant_img: string; revealed_at: number | null };
+  type Row = { time: number; discord_id: string; name: string; tier: string; prize_name: string; prize_id: string; message: string; guild_tag: string; variant_id: string; variant_img: string; revealed_at: number | null; claim: string };
   const rows = drawsRes.results as Row[];
   const drawn = new Map<string, number>();
   const pending = new Map<string, number>();
@@ -281,6 +281,8 @@ export async function eventPublicData(ctx: Ctx, ev: EventRow): Promise<PublicDat
     }
     // 自己挑款式、開了籤還沒挑（先留言就離開）：前端不要拿獎項封面頂替，免得像是拿到封面那款
     if (d.variant_id === VARIANT_PENDING) pd.variantPending = true;
+    // 領獎狀態（已寄出／已領）
+    if (d.claim) pd.claim = d.claim;
     return pd;
   });
   const data: PublicData = {

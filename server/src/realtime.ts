@@ -8,7 +8,7 @@ import { REVEAL_DUE_HEADER } from './room.ts';
 
 /** 只影響公開資料（中獎牆、獎池、公開紀錄、管理員）：直接推資料，前端就地更新 */
 // 抽獎：剩餘張數即時推；中獎牆那筆等本人開籤（draw.reveal）再推
-const PUSH_ACTIONS = new Set(['event.draw', 'draw.reveal', 'draw.message', 'draw.chooseVariant', 'draw.clearMessage', 'prize.save', 'prize.delete', 'prize.reorder']);
+const PUSH_ACTIONS = new Set(['event.draw', 'draw.reveal', 'draw.message', 'draw.chooseVariant', 'draw.clearMessage', 'prize.save', 'prize.delete', 'prize.reorder', 'draws.claim']);
 /** 可能影響每個人自己的狀態（抽數、能不能抽、活動時間、外觀）：叫前端重新讀一次 */
 const REFETCH_ACTIONS = new Set(['event.update', 'event.setClosed', 'event.openNow', 'event.setTestMode', 'event.setRoles', 'event.setDrawsPerUser', 'draws.grant', 'draws.bonus', 'draws.bonusRevoke', 'draws.bonusAnnounce', 'draw.delete', 'draws.reset', 'event.setTheme', 'eventAdmin.save']);
 

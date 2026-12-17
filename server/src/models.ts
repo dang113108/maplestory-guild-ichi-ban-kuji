@@ -41,6 +41,8 @@ export interface DrawRow {
   variant_id: string; variant_img: string;
   /** 公開時間；null = 還沒公開（本人還沒開籤） */
   revealed_at?: number | null; redo_times?: number;
+  /** 領獎：'' 還沒領、'sent' 已寄出、'done' 已領 */
+  claim?: string; claim_at?: number | null; claim_by?: string;
 }
 
 export type Role = { id: string; label: string };
@@ -411,6 +413,7 @@ export function serializeDraw(d: DrawRow, names?: Record<string, string>) {
     variantPending: d.variant_id === VARIANT_PENDING,
     /** 還沒公開：本人開籤後要通知伺服器（draw.reveal） */
     ...(d.revealed_at === null ? { held: true } : {}),
+    ...(d.claim ? { claim: d.claim, claimAt: d.claim_at ? iso(d.claim_at) : '', claimBy: d.claim_by || '' } : {}),
   };
 }
 
