@@ -61,9 +61,12 @@ draws.push(
   { id: 'd11', eventId: 'ev1', time: iso(now - 30 * 60_000), discordId: draws[0].discordId, name: draws[0].name, prizeId: 'p4', tier: prizes[3].tier, prizeName: prizes[3].name },
   { id: 'd12', eventId: 'ev1', time: iso(now - 20 * 60_000), discordId: draws[0].discordId, name: draws[0].name, prizeId: 'p5', tier: prizes[4].tier, prizeName: prizes[4].name },
 );
+// 還沒開的籤（只有管理頁看得到，不上中獎牆、不能標領獎）
+draws.push({ id: 'd13', eventId: 'ev1', time: iso(now - 2 * 60_000), discordId: draws[10].discordId, name: draws[10].name, prizeId: 'p2', tier: prizes[1].tier, prizeName: prizes[1].name, held: true });
 for (const [i, c] of [[1, 'done'], [2, 'sent'], [5, 'done'], [11, 'done']] as const) Object.assign(draws[i], { claim: c, claimAt: iso(now - 600_000), claimBy: '副會長' });
 const publicDraws = () =>
   [...myDraws, ...draws]
+    .filter((d) => !d.held)
     .sort((a, b) => (a.time < b.time ? 1 : -1))
     .map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}), ...(d.claim ? { claim: d.claim } : {}), ...(d.imageUrls ? { imageUrl: d.imageUrl, imageUrls: d.imageUrls, variantNames: d.variantNames } : {}), ...(d.variantPending ? { variantPending: true } : {}), ...(d.guild ? { guild: d.guild } : {}) }));
 
@@ -335,6 +338,7 @@ export async function mockApi(action: string, p: any): Promise<any> {
     case 'draws.claim': {
       const all = allDraws();
       const hit = all.filter((x) => p.drawIds.includes(x.id));
+      if (p.state && hit.some((x) => x.held)) throw Object.assign(new Error('有籤抽到的人還沒開，開了才能標領獎'), { code: 'BAD_REQUEST' });
       if (p.state && hit.some((x) => x.variantPending)) throw Object.assign(new Error('有籤還沒挑款式，挑完才能標領獎'), { code: 'BAD_REQUEST' });
       for (const x of hit) {
         if (p.state) Object.assign(x, { claim: p.state, claimAt: iso(Date.now()), claimBy: ME.name });
