@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { SectionProps } from "../ManagePage";
 import type { AdminData, BonusRound, Role } from "../../types";
 import { api } from "../../api/client";
-import { Field, Panel, SaveBar, useDraft } from "../kit";
+import { Panel, SaveBar, useDraft } from "../kit";
 import { RolePicker } from "../RolePicker";
 import { AsyncButton, StatusStamp, useBusy } from "../../ui/controls";
-import { MemberPicker } from "../../ui/MemberPicker";
 import { useUI } from "../../ui/AppUI";
 import { fmtTime, fromLocalInput, toLocalInput } from "../../lib/format";
 
@@ -456,13 +455,7 @@ function QuotaTable({
                   </td>
                   <td>{r.used}</td>
                   <td>
-                    {changed && left(after) !== left(r.quota) ? (
-                      <span className="quota-change">
-                        {left(r.quota)} → <b>{left(after)}</b>
-                      </span>
-                    ) : (
-                      left(r.quota)
-                    )}
+                    {changed ? left(after) : left(r.quota)}
                   </td>
                 </tr>
               );
@@ -505,7 +498,7 @@ function QuotaTable({
   );
 }
 
-/** 抽數：總覽＋基本抽數＋預約全體加抽＋個人加抽。都會寫進公開紀錄 */
+/** 抽數：基本抽數＋預約全體加抽＋總覽（個人加抽）。都會寫進公開紀錄 */
 function DrawsPanel({
   data,
   call,
@@ -518,13 +511,8 @@ function DrawsPanel({
   const ev = data.event;
   const base = ev.drawsPerUser ?? 1;
   const [n, setN] = useState(String(base));
-  const [who, setWho] = useState("");
-  const [resetKey, setResetKey] = useState(0);
-  const [extra, setExtra] = useState("1");
-  const [busy, run] = useBusy();
   const table = data.quotaTable;
   const known = table?.rows || [];
-  const users = data.users || [];
   const pending = (data.bonusRounds || []).filter(
     (r) => !r.revokedAt && Date.parse(r.at) > Date.now(),
   );
@@ -658,20 +646,6 @@ function DrawsPanel({
     );
     if (ok) await call("event.setDrawsPerUser", { n: v }, "已更新抽數");
   };
-  const grant = async (discordId: string, name: string, v: number) => {
-    const row = known.find((x) => x.discordId === discordId);
-    const before = row?.personal ?? 0;
-    const total = row ? row.quota - before + v : (table?.fresh ?? base) + v;
-    const msg =
-      v === 0
-        ? `取消「${name}」的個人加抽？`
-        : `「${name}」個人加抽 ${before ? `${sign(before)} → ` : ""}${sign(v)}（共 ${Math.max(0, total)} 抽）？`;
-    const ok = await ask(`${msg}\n此變更會公開在活動頁紀錄。`, [
-      { label: "確定", value: true, tone: "primary" },
-    ]);
-    if (ok) await call("draws.grant", { discordId, n: v, name }, "已更新加抽");
-    return !!ok;
-  };
 
   return (
     <>
@@ -736,49 +710,6 @@ function DrawsPanel({
           onDiscard={() => setEdits({})}
         />
 
-        <fieldset className="ro-fieldset" disabled={readOnly}>
-          <h3 className="draws-sub">個人加抽（加在現有值上）</h3>
-          <form
-            className="add-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const v = Number(extra);
-              if (!who || !v) return;
-              const name =
-                users.find((u) => u.discordId === who)?.name ||
-                known.find((x) => x.discordId === who)?.name ||
-                who;
-              const cur = known.find((x) => x.discordId === who)?.personal ?? 0;
-              run(async () => {
-                if (await grant(who, name, cur + v)) {
-                  setWho("");
-                  setResetKey((k) => k + 1);
-                  setExtra("1");
-                }
-              });
-            }}
-          >
-            <Field label="成員">
-              <MemberPicker key={resetKey} users={users} onChange={setWho} />
-            </Field>
-            <Field label="加幾抽">
-              <input
-                type="number"
-                min={-100}
-                max={100}
-                value={extra}
-                onChange={(e) => setExtra(e.target.value)}
-              />
-            </Field>
-            <button
-              type="submit"
-              className={`btn btn--primary ${busy ? "is-busy" : ""}`}
-              disabled={busy || !who || !Number(extra)}
-            >
-              加抽
-            </button>
-          </form>
-        </fieldset>
       </Panel>
     </>
   );
