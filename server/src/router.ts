@@ -104,6 +104,7 @@ export async function route(ctx: Ctx, user: SessionUser, action: string, p: P): 
     case 'event.setRoles': return A.setEventRoles(ctx, user, p.eventId, p.roles, p.showToAll);
     case 'event.setDrawsPerUser': return A.setDrawsPerUser(ctx, user, p.eventId, p.n);
     case 'draws.grant': return A.grantDraws(ctx, user, p.eventId, p.discordId, p.n, p.name);
+    case 'draws.grantMany': return A.grantDrawsMany(ctx, user, p.eventId, p.items);
     case 'draws.bonus': return A.grantBonus(ctx, user, p.eventId, p);
     case 'draws.bonusAnnounce': return A.setBonusAnnounce(ctx, user, p.eventId, p.roundId, p.on);
     case 'draws.bonusRevoke': return A.revokeBonus(ctx, user, p.eventId, p.roundId);

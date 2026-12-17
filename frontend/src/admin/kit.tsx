@@ -72,7 +72,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  * 換頁、切換區塊前會提醒。伺服器資料更新後草稿自動重設。
  */
 export function useDraft<T>(server: T, key: string, label: string) {
-  const { markDirty, clearDirty } = useUI();
+  const { markDirty, clearDirty, dirtyKeys } = useUI();
   const [draft, setDraft] = useState<T>(server);
   const base = useRef<T>(server);
   const serverJson = JSON.stringify(server);
@@ -85,8 +85,18 @@ export function useDraft<T>(server: T, key: string, label: string) {
   const isDirty = !same(draft, base.current);
   useEffect(() => {
     if (isDirty) markDirty(key, label);
-    else clearDirty();
+    else clearDirty(key);
   }, [isDirty, key, label, markDirty, clearDirty]);
+  // 別的地方確認「捨棄變更」把這塊清掉了：草稿也跟著丟掉
+  const marked = useRef(false);
+  const listed = dirtyKeys.includes(key);
+  useEffect(() => {
+    if (listed) marked.current = true;
+    else if (marked.current) {
+      marked.current = false;
+      if (isDirty) setDraft(base.current);
+    }
+  }, [listed, isDirty]);
 
   const patch = (p: Partial<T>) => setDraft((d) => ({ ...d, ...p }));
   const reset = () => setDraft(base.current);
@@ -94,11 +104,13 @@ export function useDraft<T>(server: T, key: string, label: string) {
 }
 
 /** 有未儲存變更時從底部浮出的儲存列 */
-export function SaveBar({ show, busy, onSave, onDiscard, label = '儲存變更', disabled = false }: { show: boolean; busy: boolean; onSave: () => void; onDiscard: () => void; label?: string; disabled?: boolean }) {
+export function SaveBar({ show, busy, onSave, onDiscard, label = '儲存變更', disabled = false, stackKey }: { show: boolean; busy: boolean; onSave: () => void; onDiscard: () => void; label?: string; disabled?: boolean; /** 同一頁有好幾條儲存列時（各自的 dirty key）往上疊，不會蓋住彼此 */ stackKey?: string }) {
+  const { dirtyKeys } = useUI();
+  const i = stackKey ? Math.max(0, dirtyKeys.indexOf(stackKey)) : 0;
   return (
     <AnimatePresence>
       {show && (
-        <motion.div className="savebar" role="region" aria-label="未儲存的變更" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 34 }}>
+        <motion.div className="savebar" style={i ? { bottom: 18 + i * 64 } : undefined} role="region" aria-label="未儲存的變更" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 34 }}>
           <span className="savebar__msg">變更尚未儲存</span>
           <button type="button" className="btn btn--ghost" onClick={onDiscard} disabled={busy}>
             捨棄

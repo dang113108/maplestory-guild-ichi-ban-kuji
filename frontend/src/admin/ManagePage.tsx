@@ -34,7 +34,7 @@ const SECTIONS: { key: SectionKey; label: string; group: string; need: 'any' | '
   { key: 'look', label: '外觀', group: '活動', need: 'prize' },
   { key: 'prizes', label: '獎品', group: '獎品與抽獎', need: 'prize' },
   { key: 'draws', label: '抽獎紀錄', group: '獎品與抽獎', need: 'any' },
-  { key: 'quota', label: '抽數', group: '獎品與抽獎', need: 'access' },
+  { key: 'quota', label: '抽數調整', group: '獎品與抽獎', need: 'access' },
   { key: 'access', label: '開放與資格', group: '權限', need: 'access' },
   { key: 'admins', label: '管理員', group: '權限', need: 'access' },
   { key: 'logs', label: '操作紀錄', group: '權限', need: 'access' },
@@ -56,9 +56,11 @@ export function ManagePage({ eventId, section, me }: { eventId: string; section:
 
   const call = useCallback<AdminCall>(
     async (action, payload, okMsg, dirtyKey) => {
-      if (!(await confirmLeave(dirtyKey))) throw cancelled();
+      // 有 dirtyKey：存的是自己這一塊，同一頁其他還沒儲存的不受影響、不用問；沒有：先確認要不要捨棄
+      if (!dirtyKey && !(await confirmLeave())) throw cancelled();
       const d = await api<AdminData>(action, { ...payload, eventId });
-      clearDirty();
+      // 只清這次儲存的那一塊（其他還沒儲存的在 confirmLeave 已經問過了）
+      if (dirtyKey) clearDirty(dirtyKey);
       setData(d);
       if (okMsg) toast(okMsg);
       return d;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SectionProps } from "../ManagePage";
 import type { BonusRound, Role } from "../../types";
 import { Field, Panel, SaveBar, useDraft } from "../kit";
@@ -195,30 +195,41 @@ export function QuotaSection({
 
 const sign = (k: number) => (k > 0 ? `+${k}` : String(k));
 
-/** 個人加抽：−1／數字／+1，Enter 或「設定」送出 */
+/** 抽數總覽上還沒套用的個人加抽：discordId → { from：改的時候原本的值, v：輸入框的字 } */
+type QuotaEdits = Record<string, { from: number; v: string }>;
+const editOk = (v: string) => {
+  const n = Number(v);
+  return v.trim() !== "" && Number.isInteger(n) && n >= -100 && n <= 100;
+};
+
+/** 個人加抽：−／數字／+ 只改畫面上的值，改完全部再按下方「套用」一次送出 */
 function PersonalCell({
-  id,
   name,
   value,
-  quota,
-  grant,
+  edit,
+  total,
+  onChange,
 }: {
-  id: string;
   name: string;
+  /** 伺服器上目前的個人加抽 */
   value: number;
-  quota: number;
-  grant: (id: string, name: string, v: number) => Promise<boolean>;
+  /** 改過的字（沒改過是 undefined） */
+  edit: string | undefined;
+  /** 照現在輸入的值算出來的總抽數 */
+  total: number;
+  onChange: (v: string | undefined) => void;
 }) {
-  const [v, setV] = useState(String(value));
+  const v = edit ?? String(value);
   const n = Number(v);
-  const changed =
-    v !== "" && Number.isInteger(n) && n >= -100 && n <= 100 && n !== value;
-  const send = (k: number) =>
-    grant(id, name, k).then((ok) => !ok && setV(String(value)));
-  const dirty = v !== String(value);
+  const valid = editOk(v);
+  const dirty = edit !== undefined;
+  const step = (k: number) => {
+    const next = (valid ? n : value) + k;
+    onChange(next === value ? undefined : String(next));
+  };
   return (
     <span className="draws-actions">
-      {/* 改了數字才出現：反悔就按這個回到原本的值（Esc 也可以），焦點回到輸入框 */}
+      {/* 改了數字才出現：回到原本的值（Esc 也可以），焦點回到輸入框 */}
       <span
         className={`quota-undo ${dirty ? "" : "is-idle"}`}
         aria-hidden={!dirty}
@@ -229,7 +240,7 @@ function PersonalCell({
           disabled={!dirty}
           aria-label={`${name} 還原`}
           onClick={(e) => {
-            setV(String(value));
+            onChange(undefined);
             e.currentTarget
               .closest(".draws-actions")
               ?.querySelector<HTMLInputElement>(".quota-input")
@@ -239,54 +250,42 @@ function PersonalCell({
           還原
         </button>
       </span>
-      <AsyncButton
-        small
-        disabled={quota <= 0 || value <= -100}
-        onClick={() => send(value - 1)}
+      <button
+        type="button"
+        className="btn btn--small"
+        disabled={total <= 0 || (valid && n <= -100)}
+        onClick={() => step(-1)}
         aria-label={`${name} 少一抽`}
       >
         −
-      </AsyncButton>
+      </button>
       <input
-        className={`quota-input ${dirty ? "is-dirty" : ""}`}
+        className={`quota-input ${dirty ? "is-dirty" : ""} ${valid ? "" : "is-bad"}`}
         type="number"
         min={-100}
         max={100}
         value={v}
         aria-label={`${name} 個人加抽`}
-        onChange={(e) => setV(e.target.value)}
+        aria-invalid={!valid}
+        onChange={(e) =>
+          onChange(
+            e.target.value === String(value) ? undefined : e.target.value,
+          )
+        }
         onFocus={(e) => e.target.select()}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && changed) {
-            e.preventDefault();
-            void send(n);
-          } else if (e.key === "Escape") {
-            setV(String(value));
-          }
+          if (e.key === "Escape") onChange(undefined);
         }}
       />
-      <AsyncButton
-        small
-        disabled={value >= 100}
-        onClick={() => send(value + 1)}
+      <button
+        type="button"
+        className="btn btn--small"
+        disabled={valid && n >= 100}
+        onClick={() => step(1)}
         aria-label={`${name} 多一抽`}
       >
         +
-      </AsyncButton>
-      {/* 一直佔位，改了數字才出現，表格不會左右跳 */}
-      <span
-        className={`quota-set ${changed ? "" : "is-idle"}`}
-        aria-hidden={!changed}
-      >
-        <AsyncButton
-          small
-          tone="primary"
-          disabled={!changed}
-          onClick={() => send(n)}
-        >
-          設定
-        </AsyncButton>
-      </span>
+      </button>
     </span>
   );
 }
@@ -304,11 +303,13 @@ const FILTERS: [QuotaFilter, string][] = [
 /** 抽數總覽：每人基本抽數／全體加抽／個人加抽／總抽數／已抽／剩餘 */
 function QuotaTable({
   data,
-  grant,
+  edits,
+  setEdit,
   readOnly,
 }: {
   data: SectionProps["data"];
-  grant: (id: string, name: string, v: number) => Promise<boolean>;
+  edits: QuotaEdits;
+  setEdit: (id: string, from: number, v: string | undefined) => void;
   readOnly: boolean;
 }) {
   const t = data.quotaTable;
@@ -377,10 +378,10 @@ function QuotaTable({
             <col />
             <col style={{ width: 84 }} />
             <col style={{ width: 140 }} />
-            <col style={{ width: 264 }} />
-            <col style={{ width: 76 }} />
+            <col style={{ width: 196 }} />
+            <col style={{ width: 96 }} />
             <col style={{ width: 64 }} />
-            <col style={{ width: 64 }} />
+            <col style={{ width: 84 }} />
           </colgroup>
           <thead>
             <tr>
@@ -394,40 +395,68 @@ function QuotaTable({
             </tr>
           </thead>
           <tbody>
-            {shown.map((r) => (
-              <tr
-                key={r.discordId}
-                className={r.quota <= r.used ? "is-done" : ""}
-              >
-                <td>{r.name || r.discordId}</td>
-                <td>{r.base}</td>
-                <td title={r.skipped.map(roundText).join("\n")}>
-                  {r.bonus ? sign(r.bonus) : "—"}
-                  {r.skipped.length > 0 && (
-                    <small className="muted">
-                      （排除 {r.skipped.length} 輪）
-                    </small>
-                  )}
-                </td>
-                <td>
-                  <fieldset className="ro-fieldset" disabled={readOnly}>
-                    <PersonalCell
-                      key={`${r.discordId}:${r.personal}`}
-                      id={r.discordId}
-                      name={r.name || r.discordId}
-                      value={r.personal}
-                      quota={r.quota}
-                      grant={grant}
-                    />
-                  </fieldset>
-                </td>
-                <td>
-                  <b>{r.quota}</b>
-                </td>
-                <td>{r.used}</td>
-                <td>{Math.max(0, r.quota - r.used)}</td>
-              </tr>
-            ))}
+            {shown.map((r) => {
+              const e = edits[r.discordId];
+              const changed = !!e && editOk(e.v) && Number(e.v) !== r.personal;
+              // 改了之後的總抽數（基本＋全體加抽不變，只換個人加抽）
+              const after = Math.max(
+                0,
+                r.quota -
+                  r.personal +
+                  (e && editOk(e.v) ? Number(e.v) : r.personal),
+              );
+              const left = (q: number) => Math.max(0, q - r.used);
+              return (
+                <tr
+                  key={r.discordId}
+                  className={`${r.quota <= r.used && !changed ? "is-done" : ""} ${e ? "is-edited" : ""}`}
+                >
+                  <td>{r.name || r.discordId}</td>
+                  <td>{r.base}</td>
+                  <td title={r.skipped.map(roundText).join("\n")}>
+                    {r.bonus ? sign(r.bonus) : "—"}
+                    {r.skipped.length > 0 && (
+                      <small className="muted">
+                        （排除 {r.skipped.length} 輪）
+                      </small>
+                    )}
+                  </td>
+                  <td>
+                    <fieldset className="ro-fieldset" disabled={readOnly}>
+                      <PersonalCell
+                        name={r.name || r.discordId}
+                        value={r.personal}
+                        edit={e?.v}
+                        total={after}
+                        onChange={(v) => setEdit(r.discordId, r.personal, v)}
+                      />
+                    </fieldset>
+                  </td>
+                  <td>
+                    {changed ? (
+                      <span
+                        className="quota-change"
+                        title={`原本 ${r.quota} 抽`}
+                      >
+                        {r.quota} → <b>{after}</b>
+                      </span>
+                    ) : (
+                      <b>{r.quota}</b>
+                    )}
+                  </td>
+                  <td>{r.used}</td>
+                  <td>
+                    {changed && left(after) !== left(r.quota) ? (
+                      <span className="quota-change">
+                        {left(r.quota)} → <b>{left(after)}</b>
+                      </span>
+                    ) : (
+                      left(r.quota)
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
             {/* 最後一頁補空列，高度固定、換頁按鈕不跳 */}
             {pages > 1 &&
               Array.from({ length: PAGE - shown.length }, (_, i) => (
@@ -491,6 +520,78 @@ function DrawsPanel({
     (r) => !r.revokedAt && Date.parse(r.at) > Date.now(),
   );
 
+  // 抽數總覽上的個人加抽：改完全部再一次套用；換頁、篩選都保留
+  const { markDirty, clearDirty, dirtyKeys } = useUI();
+  const [edits, setEdits] = useState<QuotaEdits>({});
+  const setEdit = (id: string, from: number, v: string | undefined) =>
+    setEdits((m) => {
+      const next = { ...m };
+      if (v === undefined) delete next[id];
+      else next[id] = { from: m[id]?.from ?? from, v };
+      return next;
+    });
+  const editIds = Object.keys(edits);
+  const badEdit = editIds.some((id) => !editOk(edits[id].v));
+  const realEdits = editIds.filter(
+    (id) => editOk(edits[id].v) && Number(edits[id].v) !== edits[id].from,
+  );
+  const quotaDirty = editIds.length > 0;
+  useEffect(() => {
+    if (quotaDirty) markDirty("quota", "抽數調整");
+    else clearDirty("quota");
+  }, [quotaDirty, markDirty, clearDirty]);
+  // 別的地方確認「捨棄變更」：改到一半的也丟掉
+  const quotaMarked = useRef(false);
+  const quotaListed = dirtyKeys.includes("quota");
+  useEffect(() => {
+    if (quotaListed) quotaMarked.current = true;
+    else if (quotaMarked.current) {
+      quotaMarked.current = false;
+      setEdits({});
+    }
+  }, [quotaListed]);
+  const [applying, runApply] = useBusy();
+  const applyEdits = () =>
+    runApply(async () => {
+      const rows = realEdits.map((id) => {
+        const r = known.find((x) => x.discordId === id);
+        const from = edits[id].from;
+        const n = Number(edits[id].v);
+        const total = r ? Math.max(0, r.quota - r.personal + n) : n;
+        return { id, name: r?.name || id, from, n, total };
+      });
+      if (!rows.length) {
+        setEdits({});
+        return;
+      }
+      const lines = rows
+        .slice(0, 12)
+        .map(
+          (x) =>
+            `・${x.name}：${sign(x.from)} → ${sign(x.n)}（共 ${x.total} 抽）`,
+        );
+      if (rows.length > 12) lines.push(`…還有 ${rows.length - 12} 人`);
+      const ok = await ask(
+        `套用 ${rows.length} 人的個人加抽？\n${lines.join("\n")}\n此變更會公開在活動頁紀錄。`,
+        [{ label: "套用", value: true, tone: "primary" }],
+      );
+      if (!ok) return;
+      await call(
+        "draws.grantMany",
+        {
+          items: rows.map((x) => ({
+            discordId: x.id,
+            from: x.from,
+            n: x.n,
+            name: x.name,
+          })),
+        },
+        `已套用 ${rows.length} 人的加抽`,
+        "quota",
+      );
+      setEdits({});
+    });
+
   const saveBase = async () => {
     const v = Number(n);
     if (v === base) return;
@@ -498,7 +599,8 @@ function DrawsPanel({
       `每人基本抽數改成 ${v} 抽？\n此變更會公開在活動頁紀錄。`,
       [{ label: "確定", value: true, tone: "primary" }],
     );
-    if (ok) await call("event.setDrawsPerUser", { n: v }, "已更新抽數");
+    if (ok)
+      await call("event.setDrawsPerUser", { n: v }, "已更新抽數", "drawsBase");
   };
   const grant = async (discordId: string, name: string, v: number) => {
     const row = known.find((x) => x.discordId === discordId);
@@ -511,7 +613,13 @@ function DrawsPanel({
     const ok = await ask(`${msg}\n此變更會公開在活動頁紀錄。`, [
       { label: "確定", value: true, tone: "primary" },
     ]);
-    if (ok) await call("draws.grant", { discordId, n: v, name }, "已更新加抽");
+    if (ok)
+      await call(
+        "draws.grant",
+        { discordId, n: v, name },
+        "已更新加抽",
+        "grantForm",
+      );
     return !!ok;
   };
 
@@ -548,7 +656,7 @@ function DrawsPanel({
 
       <GiftPanel {...{ data, call, readOnly, adminName }} />
 
-      <Panel title="抽數總覽" desc="每個人目前的抽數；個人加抽直接在表上調。">
+      <Panel title="抽數總覽" desc="個人加抽可以改好幾個人，最後再一起套用。">
         {table && (
           <div className="quota-summary">
             <b>還沒抽過的人：每人 {table.fresh} 抽</b>
@@ -560,7 +668,25 @@ function DrawsPanel({
             ))}
           </div>
         )}
-        <QuotaTable data={data} grant={grant} readOnly={readOnly} />
+        <QuotaTable
+          data={data}
+          edits={edits}
+          setEdit={setEdit}
+          readOnly={readOnly}
+        />
+        <SaveBar
+          show={quotaDirty && !readOnly}
+          busy={applying}
+          stackKey="quota"
+          disabled={badEdit}
+          label={
+            badEdit
+              ? "有數字要修正（-100～100）"
+              : `套用 ${realEdits.length} 人的加抽`
+          }
+          onSave={applyEdits}
+          onDiscard={() => setEdits({})}
+        />
 
         <fieldset className="ro-fieldset" disabled={readOnly}>
           <h3 className="draws-sub">個人加抽（加在現有值上）</h3>
@@ -690,6 +816,7 @@ function BonusPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
               : { delayMin: Number(when) }),
           },
           soon ? "已發放加抽" : "已預約加抽",
+          "bonus",
         );
     });
   const revoke = async (r: BonusRound) => {
@@ -703,6 +830,7 @@ function BonusPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
         "draws.bonusRevoke",
         { roundId: r.id },
         isLive ? "已撤回" : "已取消預約",
+        "bonus",
       );
   };
 
@@ -867,6 +995,7 @@ function BonusPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
                                     "draws.bonusAnnounce",
                                     { roundId: r.id, on: e.target.checked },
                                     e.target.checked ? "已預告" : "已取消預告",
+                                    "bonus",
                                   )
                                 }
                               />

@@ -42,7 +42,7 @@ export function GiftPanel({
   const { draft, setDraft, patch, isDirty, reset } = useDraft<GiftMsgs>(
     server,
     "giftMsgs",
-    "祝賀訊息",
+    "加抽訊息",
   );
   const [busy, run] = useBusy();
 
@@ -75,7 +75,7 @@ export function GiftPanel({
       const d = await call(
         "event.setGiftMsgs",
         { off: draft.off, lines: draft.lines },
-        "已儲存祝賀訊息",
+        "已儲存加抽訊息",
         "giftMsgs",
       );
       // 伺服器整理過的內容（去空白句、統一寫法）可能跟原本一樣：直接換成伺服器的版本，儲存列才會收起來
@@ -109,7 +109,7 @@ export function GiftPanel({
   };
 
   return (
-    <Panel title="祝賀訊息" desc="拿到加抽的人打開活動頁時，會隨機看到一句。">
+    <Panel title="加抽訊息" desc="拿到加抽的人打開活動頁時，會隨機看到一句。">
       <fieldset className="ro-fieldset" disabled={readOnly}>
         <div className="gift-form">
           <label className="check">
@@ -259,10 +259,11 @@ export function GiftPanel({
       <SaveBar
         show={isDirty && !readOnly}
         busy={busy}
+        stackKey="giftMsgs"
         disabled={!canSave}
         onSave={save}
         onDiscard={reset}
-        label={canSave ? "儲存祝賀訊息" : "有訊息要修正"}
+        label={canSave ? "儲存加抽訊息" : "有訊息要修正"}
       />
     </Panel>
   );
@@ -315,10 +316,11 @@ function GiftPreview({
   }, []);
 
   const top = topLeft(data.prizes);
-  // 範例：抽獎人用表上第一個不是自己的人
-  const other =
-    data.quotaTable?.rows.find((r) => r.name && r.name !== adminName)?.name ||
-    "小楓";
+  // 範例：發放人是登入的管理員自己；抽獎人從表上其他人輪流換（按「換一句」會換人）
+  const others = (data.quotaTable?.rows || [])
+    .map((r) => r.name)
+    .filter((n) => n && n !== adminName);
+  const other = others.length ? others[idx % others.length] : "小楓";
   const vars = { by: adminName, me: other, n: 1, left: 2, top };
   // 跟活動頁同一套挑法（giftPool）：自訂、預設都列出來輪流看
   const pool = useMemo(() => {

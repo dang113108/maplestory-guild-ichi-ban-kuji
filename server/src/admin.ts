@@ -7,7 +7,7 @@ import { secretPrint, signUploadTicket } from './crypto.ts';
 import { activateBonus } from './events.ts';
 import { GIFT_DEFAULT_LINES, GIFT_MAX_LINES, cleanGiftLine, giftLineError, parseGiftMsgs } from './giftMsg.ts';
 import { DISCORD_API } from './discord.ts';
-import { busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
+import { PUBLIC_LOG_ACTIONS, busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
 import {
   type DrawRow, type EventRow, type PrizeRow, type Role, THEME_KEYS, activeRounds, bonusExcludes, bonusRounds, drawQuota, drawsPerUser, eventStatus, extraDraws, listEventAdmins, listUsers,
   parseRoles, parseTheme, prizeSummary, publicEvent, requireEvent, requirePerm, serializeDraw, userName, userNames, validateEventFields,
@@ -329,6 +329,54 @@ export async function grantDraws(ctx: Ctx, user: SessionUser, eventId: unknown, 
     logStmt(ctx, user, ev.id, 'draws.grant', { target, targetName: targetName || target, before, after: v }),
     bumpStmt(ctx, ev.id),
   ]);
+  return getEventAdminData(ctx, user, ev.id);
+}
+
+/** 一次最多改幾個人的個人加抽 */
+export const GRANT_MANY_MAX = 200;
+
+/**
+ * 一次設定多人的個人加抽（抽數總覽表改完再一起套用）。
+ * items：[{ discordId, from（畫面上原本的值）, n（改成）, name }]；有人的值在這段時間被別人改過就整批不套用，請重新整理
+ * 一次寫完：加抽表一句（json_patch，只動這幾個人）＋公開紀錄每人一列（一句 INSERT）＋版本號
+ */
+export async function grantDrawsMany(ctx: Ctx, user: SessionUser, eventId: unknown, items: unknown) {
+  if (!Array.isArray(items) || !items.length) throw err('BAD_REQUEST', '沒有要套用的加抽');
+  if (items.length > GRANT_MANY_MAX) throw err('BAD_REQUEST', `一次最多改 ${GRANT_MANY_MAX} 人`);
+  const { ev } = await requirePerm(ctx, user, eventId, 'access');
+  const want = new Map<string, { from: number; n: number; name: string }>();
+  for (const it of items as Record<string, unknown>[]) {
+    const id = String(it?.discordId || '').trim();
+    if (!DISCORD_ID_RE.test(id)) throw err('BAD_REQUEST', 'Discord user ID 格式不正確');
+    if (want.has(id)) throw err('BAD_REQUEST', '同一個人出現兩次');
+    want.set(id, { from: int(it.from, -LIMITS.maxDraws, LIMITS.maxDraws, '原本的加抽'), n: int(it.n, -LIMITS.maxDraws, LIMITS.maxDraws, '加抽次數'), name: clip(cleanText(it.name), LIMITS.name) });
+  }
+  const map = extraDraws(ev);
+  const cur = (id: string) => (map[id] ? Math.floor(Number(map[id].n)) || 0 : 0);
+  const moved = [...want].filter(([id, w]) => cur(id) !== w.from);
+  if (moved.length) {
+    const [id] = moved[0];
+    throw err('CONFLICT', `「${(map[id] && map[id].name) || want.get(id)!.name || id}」的個人加抽剛被改過（現在是 ${cur(id)}），請重新整理後再改${moved.length > 1 ? `（共 ${moved.length} 人）` : ''}`);
+  }
+  const patch: Record<string, { n: number; name: string } | null> = {};
+  const logs: string[] = [];
+  const names = await userNames(ctx, [...want.keys()]);
+  for (const [id, w] of want) {
+    if (w.n === w.from) continue;
+    const name = names[id] || w.name || (map[id] && map[id].name) || '';
+    patch[id] = w.n === 0 ? null : { n: w.n, name };
+    logs.push(JSON.stringify({ target: id, targetName: name || id, before: w.from, after: w.n }));
+  }
+  if (logs.length) {
+    await ctx.db.batch([
+      // json_patch：值是 null 的鍵會被拿掉（= 取消加抽），其他人不動
+      ctx.db.prepare('UPDATE events SET extra_draws = json_patch(extra_draws, ?) WHERE id = ? AND space_id = ?').bind(JSON.stringify(patch), ev.id, ctx.space.id),
+      ctx.db
+        .prepare("INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) SELECT ?, ?, ?, ?, ?, 'draws.grant', value, ? FROM json_each(?)")
+        .bind(ctx.space.id, ctx.now, user.id, user.name, ev.id, PUBLIC_LOG_ACTIONS.includes('draws.grant') ? 1 : 0, JSON.stringify(logs)),
+      bumpStmt(ctx, ev.id),
+    ]);
+  }
   return getEventAdminData(ctx, user, ev.id);
 }
 

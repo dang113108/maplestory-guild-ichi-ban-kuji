@@ -330,6 +330,26 @@ test('多抽、加抽、刪除重抽', async (t) => {
     assert.equal(a.extraDraws.some((x: { discordId: string }) => x.discordId === BOB), false);
     assert.equal(a.extraDraws.find((x: { discordId: string }) => x.discordId === ALICE).extra, 2);
   });
+  await t.test('grantMany: batch apply, conflict check, unchanged skipped, logs per person', async () => {
+    const extra = (d: { extraDraws: { discordId: string; extra: number }[] }, id: string) => d.extraDraws.find((x) => x.discordId === id)?.extra ?? 0;
+    fails(await w.as(P_HOST, BOB, 'draws.grantMany', { eventId: ev, items: [{ discordId: ALICE, from: 2, n: 3 }] }), 'FORBIDDEN');
+    fails(await w.as(P_HOST, OWNER, 'draws.grantMany', { eventId: ev, items: [] }), 'BAD_REQUEST');
+    fails(await w.as(P_HOST, OWNER, 'draws.grantMany', { eventId: ev, items: [{ discordId: ALICE, from: 2, n: 3 }, { discordId: ALICE, from: 2, n: 4 }] }), 'BAD_REQUEST');
+    // 畫面上的舊值跟伺服器不一樣（別人剛改過）→ 整批不套用
+    fails(await w.as(P_HOST, OWNER, 'draws.grantMany', { eventId: ev, items: [{ discordId: ALICE, from: 2, n: 5 }, { discordId: BOB, from: 3, n: 1 }] }), 'CONFLICT', /剛被改過/);
+    const logs0 = (await w.q("SELECT * FROM audit_log WHERE action = 'draws.grant'")).length;
+    const a = ok(await w.as(P_HOST, OWNER, 'draws.grantMany', { eventId: ev, items: [{ discordId: ALICE, from: 2, n: 0 }, { discordId: BOB, from: 0, n: 2, name: 'Bob' }, { discordId: OWNER, from: 0, n: 0 }] }));
+    assert.equal(extra(a, ALICE), 0);
+    assert.equal(a.extraDraws.some((x: { discordId: string }) => x.discordId === ALICE), false);
+    assert.equal(extra(a, BOB), 2);
+    // 沒變的（OWNER 0 → 0）不寫紀錄
+    const logs = await w.q("SELECT * FROM audit_log WHERE action = 'draws.grant' ORDER BY id");
+    assert.equal(logs.length, logs0 + 2);
+    assert.deepEqual(JSON.parse(logs[logs.length - 1].detail as string).after, 2);
+    assert.equal(logs[logs.length - 1].public, 1);
+    // 還原成原本的狀態給後面的測試
+    ok(await w.as(P_HOST, OWNER, 'draws.grantMany', { eventId: ev, items: [{ discordId: ALICE, from: 0, n: 2 }, { discordId: BOB, from: 2, n: 0 }] }));
+  });
   await t.test('delete draw needs reason; restock; redo logged once quota reached', async () => {
     const mine = ok(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev })).myDraws;
     fails(await w.as(P_HOST, OWNER, 'draw.delete', { eventId: ev, drawId: mine[0].id, restock: true }), 'BAD_REQUEST');

@@ -1881,3 +1881,14 @@
   text-decoration: underline;
   cursor: pointer;
 }
+.quota-table tr.is-edited td {
+  background: #fff7e6;
+}
+.quota-change {
+  white-space: nowrap;
+  color: var(--red, #b8322a);
+}
+.quota-table input.quota-input.is-bad {
+  border-color: var(--red, #b8322a);
+  outline: 2px solid rgba(184, 50, 42, 0.3);
+}

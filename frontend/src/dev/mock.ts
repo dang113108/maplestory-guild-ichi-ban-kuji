@@ -296,6 +296,17 @@ export async function mockApi(action: string, p: any): Promise<any> {
       if (Number(p.n)) extra[p.discordId] = { n: Number(p.n), name: p.name || p.discordId };
       else delete extra[p.discordId];
       return adminData();
+    case 'draws.grantMany': {
+      const items = p.items as { discordId: string; from: number; n: number; name?: string }[];
+      const cur = (id: string) => extra[id]?.n ?? 0;
+      const moved = items.find((x) => cur(x.discordId) !== x.from);
+      if (moved) throw Object.assign(new Error(`「${moved.name || moved.discordId}」的個人加抽剛被改過（現在是 ${cur(moved.discordId)}），請重新整理後再改`), { code: 'CONFLICT' });
+      for (const x of items) {
+        if (Number(x.n)) extra[x.discordId] = { n: Number(x.n), name: x.name || x.discordId };
+        else delete extra[x.discordId];
+      }
+      return adminData();
+    }
     case 'event.setClosed':
       closed = !!p.closed;
       return adminData();
