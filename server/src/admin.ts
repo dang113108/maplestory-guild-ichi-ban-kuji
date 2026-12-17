@@ -4,7 +4,7 @@ import {
   ACTIVE_ADMIN, canCreateEvents, canManageSessions, createAccess, hasCreateGrant, isOwner, liveRoles, requireCreator, requireFullCreator, requireOwner,
 } from './auth.ts';
 import { secretPrint, signUploadTicket } from './crypto.ts';
-import { activateBonus } from './events.ts';
+import { UNCHANGED, activateBonus } from './events.ts';
 import { GIFT_DEFAULT_LINES, GIFT_MAX_LINES, cleanGiftLine, giftLineError, parseGiftMsgs } from './giftMsg.ts';
 import { DISCORD_API } from './discord.ts';
 import { PUBLIC_LOG_ACTIONS, busyStats, bumpStmt, logStmt, logStmtIf, readLogs } from './log.ts';
@@ -257,6 +257,8 @@ export async function setEventTestMode(ctx: Ctx, user: SessionUser, eventId: unk
     else {
       const n = (await ctx.db.prepare('SELECT COUNT(*) AS n FROM draws WHERE event_id = ?').bind(ev.id).first<{ n: number }>())?.n || 0;
       await ctx.db.batch([
+        // 測試時標的領獎狀態不帶進正式活動
+        ctx.db.prepare("UPDATE draws SET claim = '', claim_at = NULL, claim_by = '' WHERE event_id = ?1 AND claim != '' AND (SELECT test_mode FROM events WHERE id = ?1) = 1").bind(ev.id),
         ctx.db.prepare('UPDATE events SET test_mode = 0 WHERE id = ? AND space_id = ? AND test_mode = 1').bind(ev.id, ctx.space.id),
         logStmtIf(ctx, user, ev.id, n ? 'event.testKeep' : 'event.testEnd', { cleared: 0, kept: n }, 'changes() > 0', []),
         bumpStmt(ctx, ev.id),
@@ -759,22 +761,36 @@ export async function setDrawClaim(ctx: Ctx, user: SessionUser, eventId: unknown
   ).results;
   if (rows.length < ids.length) throw err('NOT_FOUND', '有籤已經被刪除了，請重新整理');
   if (st && rows.some((d) => d.variant_id === VARIANT_PENDING)) throw err('BAD_REQUEST', '有籤還沒挑款式，挑完才能標領獎');
+  if (st && rows.some((d) => d.revealed_at === null)) throw err('BAD_REQUEST', '有籤抽到的人還沒開，開了才能標領獎');
   const todo = rows.filter((d) => (d.claim || '') !== st);
+  let changed = false;
   if (todo.length) {
     const detail = {
       state: st,
       draws: todo.map((d) => ({ id: d.id, name: d.name, tier: d.tier, prizeName: d.prize_name, before: d.claim || '' })),
     };
-    await ctx.db.batch([
-      // 寫入時再擋一次還沒挑款式的（這段時間不會變回待挑，只是保險）
+    const res = await ctx.db.batch([
+      // 寫入時再擋一次還沒挑款式、還沒開的（保險）
       ctx.db
-        .prepare(`UPDATE draws SET claim = ?1, claim_at = ?2, claim_by = ?3 WHERE event_id = ?4 AND id IN (SELECT value FROM json_each(?5)) AND claim != ?1${st ? ` AND variant_id != '${VARIANT_PENDING}'` : ''}`)
+        .prepare(`UPDATE draws SET claim = ?1, claim_at = ?2, claim_by = ?3 WHERE event_id = ?4 AND id IN (SELECT value FROM json_each(?5)) AND claim != ?1${st ? ` AND variant_id != '${VARIANT_PENDING}' AND revealed_at IS NOT NULL` : ''}`)
         .bind(st, st ? ctx.now : null, st ? user.name : '', ev.id, JSON.stringify(todo.map((d) => d.id))),
       logStmtIf(ctx, user, ev.id, 'draws.claim', detail, 'changes() > 0', []),
-      bumpStmt(ctx, ev.id),
+      // 真的有改到才加版本號（大家才會重讀）
+      ctx.db.prepare('UPDATE events SET version = version + 1 WHERE id = ? AND space_id = ? AND changes() > 0').bind(ev.id, ctx.space.id),
     ]);
+    changed = (res[0].meta.changes || 0) > 0;
   }
-  return getEventAdminData(ctx, user, ev.id);
+  // 領獎頁點很多下：只回抽獎紀錄與版本號（不回整份管理資料）
+  const [verRow, dr, pr] = await ctx.db.batch([
+    ctx.db.prepare('SELECT version FROM events WHERE id = ?').bind(ev.id),
+    ctx.db.prepare('SELECT * FROM draws WHERE event_id = ? ORDER BY time DESC, id DESC').bind(ev.id),
+    ctx.db.prepare('SELECT variants FROM prizes WHERE event_id = ?').bind(ev.id),
+  ]);
+  const names = variantNames(pr.results as { variants: string }[]);
+  const out = { version: (verRow.results[0] as { version: number } | undefined)?.version ?? ev.version, draws: (dr.results as DrawRow[]).map((d) => serializeDraw(d, names)) };
+  // 沒改到：不用通知開著活動頁的人
+  if (!changed) UNCHANGED.add(out);
+  return out;
 }
 
 /** 刪除某張籤的留言（特效廣播）。原本的內容會留在管理紀錄裡 */

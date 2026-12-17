@@ -87,6 +87,8 @@ export function sanitizePublicDetail(json: string): string {
       for (const [k, v] of Object.entries(o)) {
         if (/^(discordId|actorId|target|drawId|prizeId|jti|eventId|id)$/.test(k)) continue;
         if (/^(imageUrl|imageUrls|teaserUrl|variantId|variantIds|variantNames)$/.test(k)) continue;
+        // 領獎狀態只給管理員看（刪除已領的籤時，公開紀錄不帶出來）
+        if (/^(claim|claimAt|claimBy)$/.test(k)) continue;
         if (inVariants && k === 'name') continue;
         out[k] = strip(v, k === 'variants');
       }

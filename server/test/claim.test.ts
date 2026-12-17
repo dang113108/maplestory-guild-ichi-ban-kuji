@@ -64,3 +64,29 @@ test('領獎狀態：還沒挑款式的籤不能標', async () => {
   ok(await w.as(P_HOST, ALICE, 'draw.chooseVariant', { eventId: ev, drawId: r.id, variantIds: [r.choices[0].id] }));
   ok(await w.as(P_HOST, OWNER, 'draws.claim', { eventId: ev, drawIds: [r.id], state: 'sent' }));
 });
+
+test('領獎狀態：還沒開的籤不能標；刪除已領的籤，公開紀錄不帶領獎資訊', async () => {
+  const w = await standardWorld();
+  const ev = await openEvent(w, P_HOST, [['A', 'A賞', 5]]);
+  const r = ok(await w.as(P_HOST, ALICE, 'event.draw', { eventId: ev, reqId: rid() })).draw;
+  fails(await w.as(P_HOST, OWNER, 'draws.claim', { eventId: ev, drawIds: [r.id], state: 'done' }), 'BAD_REQUEST', /還沒開/);
+  ok(await w.as(P_HOST, ALICE, 'draw.reveal', { eventId: ev, drawId: r.id }));
+  ok(await w.as(P_HOST, OWNER, 'draws.claim', { eventId: ev, drawIds: [r.id], state: 'done' }));
+  ok(await w.as(P_HOST, OWNER, 'draw.delete', { eventId: ev, drawId: r.id, restock: true, reason: '測試' }));
+  const pub = ok(await w.as(P_HOST, BOB, 'event.get', { eventId: ev }));
+  const del = pub.publicLog.items.find((l: { action: string }) => l.action === 'draw.delete');
+  assert.ok(del, 'delete is public');
+  assert.ok(!/claim/.test(del.detail), del.detail);
+});
+
+test('領獎狀態：測試模式標的，保留測試籤後清掉', async () => {
+  const w = await standardWorld();
+  const ev = await openEvent(w, P_HOST, [['A', 'A賞', 5]]);
+  ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: true }));
+  const r = ok(await w.as(P_HOST, OWNER, 'event.draw', { eventId: ev, reqId: rid() })).draw;
+  ok(await w.as(P_HOST, OWNER, 'draw.reveal', { eventId: ev, drawId: r.id }));
+  ok(await w.as(P_HOST, OWNER, 'draws.claim', { eventId: ev, drawIds: [r.id], state: 'done' }));
+  const d = ok(await w.as(P_HOST, OWNER, 'event.setTestMode', { eventId: ev, on: false, clear: false }));
+  assert.equal(d.draws.length, 1);
+  assert.equal(d.draws[0].claim, undefined);
+});
