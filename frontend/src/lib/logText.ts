@@ -41,6 +41,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'draws.bonusHide': '取消預告全體加抽',
   'draw.message': '抽完留言',
   'draw.clearMessage': '刪除留言',
+  'draws.claim': '領獎狀態',
   'event.testStart': '開啟測試模式',
   'event.testEnd': '結束測試模式',
   'event.testKeep': '結束測試模式（保留測試抽的籤）',
@@ -54,7 +55,7 @@ export const LOG_GROUPS: { key: string; label: string; actions: string[] }[] = [
   { key: 'draw', label: '抽獎', actions: ['draw', 'draw.variant', 'draw.choose'] },
   { key: 'event', label: '活動設定', actions: ['event.create', 'event.migrate', 'event.migrate.fix', 'event.update', 'event.close', 'event.reopen', 'event.openNow', 'event.testStart', 'event.testEnd', 'event.testKeep'] },
   { key: 'prize', label: '獎品', actions: ['prize.create', 'prize.update', 'prize.delete', 'prize.reorder'] },
-  { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant', 'draws.bonus', 'draws.bonus.private', 'draws.bonusLive', 'draws.bonusRevoke', 'draws.bonusRevoke.private', 'draws.bonusHide', 'test.reset', 'test.reset.item', 'test.draw.delete'] },
+  { key: 'draws', label: '抽獎紀錄變更', actions: ['draw.delete', 'draw.redo', 'draws.reset', 'draws.reset.item', 'event.setDrawsPerUser', 'draws.grant', 'draws.bonus', 'draws.bonus.private', 'draws.bonusLive', 'draws.bonusRevoke', 'draws.bonusRevoke.private', 'draws.bonusHide', 'test.reset', 'test.reset.item', 'test.draw.delete', 'draws.claim'] },
   { key: 'message', label: '留言', actions: ['draw.message', 'draw.clearMessage'] },
   { key: 'perm', label: '權限', actions: ['event.setRoles', 'eventAdmin.save', 'eventAdmin.temp', 'eventAdmin.tempEnd', 'defaultAdmin.save', 'sessionAdmin.save', 'roles.forget', 'eventCreator.save', 'createGrant.save'] },
   { key: 'session', label: '登入憑證', actions: ['session.revoke', 'session.revokeUser'] },
@@ -89,6 +90,12 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
       return `每人 ${d.before} 抽 → ${d.after} 抽`;
     case 'draw.message':
       return `${p(d)}：「${d.message || ''}」`;
+    case 'draws.claim': {
+      const label: Record<string, string> = { '': '還沒領', sent: '已寄出', done: '已領' };
+      const list = (d.draws || []) as { name?: string; tier?: string; prizeName?: string }[];
+      const names = list.slice(0, 5).map((x) => `${x.name || ''}（${p(x)}）`).join('、');
+      return `${list.length} 張標成「${label[d.state] ?? d.state}」：${names}${list.length > 5 ? ` 等 ${list.length} 張` : ''}`;
+    }
     case 'draw.clearMessage':
       return `刪除 ${d.name || ''} 的留言（${p(d)}）：「${d.message || ''}」`;
     case 'draws.grant': {

@@ -1897,3 +1897,142 @@
   font-size: 11px;
   color: var(--red, #b8322a);
 }
+
+/* ---------------- 領獎 ---------------- */
+.claim-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  margin-bottom: 10px;
+}
+.claim-summary b {
+  font-size: 18px;
+}
+.claim-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.claim-card {
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+  padding: 10px 12px;
+}
+.claim-card.is-done {
+  opacity: 0.6;
+}
+.claim-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 6px;
+}
+.claim-card__name {
+  font-weight: 700;
+}
+.claim-card__count {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.claim-card__all {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.claim-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.claim-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px dashed rgba(33, 26, 20, 0.2);
+}
+.claim-item__chip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: #fff;
+  font-family: var(--mark);
+  font-size: 13px;
+}
+.claim-item__prize {
+  flex: 1;
+  min-width: 0;
+}
+.claim-item__prize .draw-variant {
+  display: inline-flex;
+  margin: 0 0 0 6px;
+}
+.claim-item__prize .sub {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.claim-seg {
+  flex: none;
+  display: inline-flex;
+  border: 1.5px solid var(--ink);
+}
+.claim-seg__btn {
+  padding: 5px 10px;
+  border: 0;
+  border-left: 1.5px solid var(--ink);
+  background: #fffaf0;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.claim-seg__btn:first-child {
+  border-left: 0;
+}
+.claim-seg__btn[aria-checked='true'].is-open {
+  background: var(--ink-2);
+  color: #fff;
+}
+.claim-seg__btn[aria-checked='true'].is-sent {
+  background: var(--indigo);
+  color: #fff;
+}
+.claim-seg__btn[aria-checked='true'].is-done {
+  background: var(--vermilion);
+  color: #fff;
+}
+.claim-seg__btn:disabled {
+  cursor: default;
+}
+.claim-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1.5px solid currentColor;
+  font-size: 12px;
+  font-weight: 700;
+}
+.claim-tag.is-done {
+  color: var(--vermilion);
+}
+.claim-tag.is-sent {
+  color: var(--indigo);
+}
+@media (max-width: 560px) {
+  .claim-item {
+    flex-wrap: wrap;
+  }
+  .claim-item__prize {
+    flex-basis: calc(100% - 40px);
+  }
+  .claim-seg {
+    margin-left: 36px;
+  }
+  .claim-card__all {
+    margin-left: 0;
+  }
+}

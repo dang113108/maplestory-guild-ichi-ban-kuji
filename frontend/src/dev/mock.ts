@@ -56,10 +56,16 @@ if (location.search.includes('rich')) {
     }
   });
 }
+// 領獎狀態：幾張已領／已寄出，小楓多抽了兩張（領獎頁看一個人多張）
+draws.push(
+  { id: 'd11', eventId: 'ev1', time: iso(now - 30 * 60_000), discordId: draws[0].discordId, name: draws[0].name, prizeId: 'p4', tier: prizes[3].tier, prizeName: prizes[3].name },
+  { id: 'd12', eventId: 'ev1', time: iso(now - 20 * 60_000), discordId: draws[0].discordId, name: draws[0].name, prizeId: 'p5', tier: prizes[4].tier, prizeName: prizes[4].name },
+);
+for (const [i, c] of [[1, 'done'], [2, 'sent'], [5, 'done'], [11, 'done']] as const) Object.assign(draws[i], { claim: c, claimAt: iso(now - 600_000), claimBy: '副會長' });
 const publicDraws = () =>
   [...myDraws, ...draws]
     .sort((a, b) => (a.time < b.time ? 1 : -1))
-    .map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}), ...(d.imageUrls ? { imageUrl: d.imageUrl, imageUrls: d.imageUrls, variantNames: d.variantNames } : {}), ...(d.variantPending ? { variantPending: true } : {}), ...(d.guild ? { guild: d.guild } : {}) }));
+    .map((d) => ({ time: d.time, name: d.name, tier: d.tier, prizeName: d.prizeName, ...(d.message ? { message: d.message } : {}), ...(d.claim ? { claim: d.claim } : {}), ...(d.imageUrls ? { imageUrl: d.imageUrl, imageUrls: d.imageUrls, variantNames: d.variantNames } : {}), ...(d.variantPending ? { variantPending: true } : {}), ...(d.guild ? { guild: d.guild } : {}) }));
 
 /**
  * ?mock&live：假裝有別人在抽，每 6 秒一則新廣播推過來（模擬伺服器的即時推送），
@@ -326,6 +332,16 @@ export async function mockApi(action: string, p: any): Promise<any> {
     case 'prize.reorder':
       prizes.sort((a, b) => p.order.indexOf(a.id) - p.order.indexOf(b.id));
       return adminData();
+    case 'draws.claim': {
+      const all = allDraws();
+      const hit = all.filter((x) => p.drawIds.includes(x.id));
+      if (p.state && hit.some((x) => x.variantPending)) throw Object.assign(new Error('有籤還沒挑款式，挑完才能標領獎'), { code: 'BAD_REQUEST' });
+      for (const x of hit) {
+        if (p.state) Object.assign(x, { claim: p.state, claimAt: iso(Date.now()), claimBy: ME.name });
+        else delete x.claim, delete x.claimAt, delete x.claimBy;
+      }
+      return { version: Date.now(), draws: adminData().draws };
+    }
     case 'draw.delete':
       logs.items.unshift({ time: iso(Date.now()), actorName: ME.name, action: 'draw.delete', detail: JSON.stringify({ draw: { name: ME.name }, restocked: p.restock, reason: p.reason, times: 1 }) } as never);
       myDraws = myDraws.filter((x) => x.id !== p.drawId);

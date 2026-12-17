@@ -21,9 +21,13 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
   const [filter, setFilter] = useState({ q: '', exact: false });
   // 公會篩選（聯盟空間）：空字串＝全部
   const [guild, setGuild] = useState('');
+  // 只看還沒領的（已寄出、已領都不算）
+  const [open, setOpen] = useState(false);
   const needle = filter.q.trim().toLowerCase();
-  const filtering = !!needle || !!guild;
-  const match = (d: Draw) => (!guild || d.guild === guild) && (!needle || (filter.exact ? d.name === filter.q : d.name.toLowerCase().includes(needle)));
+  const filtering = !!needle || !!guild || open;
+  const openCount = draws.filter((d) => !d.claim).length;
+  const anyClaim = draws.some((d) => d.claim);
+  const match = (d: Draw) => (!open || !d.claim) && (!guild || d.guild === guild) && (!needle || (filter.exact ? d.name === filter.q : d.name.toLowerCase().includes(needle)));
   const guildCounts = draws.reduce<Record<string, number>>((m, d) => (d.guild ? ((m[d.guild] = (m[d.guild] || 0) + 1), m) : m), {});
   const tierIndex = (d: Draw) => {
     const i = prizes.findIndex((p) => p.tier === d.tier && p.name === d.prizeName);
@@ -51,13 +55,19 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
         <h2 className="section-title">中獎牆</h2>
         <span className="section-sub">已抽出 {draws.length} 張</span>
         <GuildLegend value={guild} onPick={draws.length ? setGuild : undefined} counts={draws.length ? guildCounts : undefined} />
+        {/* 有人領過才出現（還沒開始發獎時不用） */}
+        {anyClaim && (
+          <button type="button" className="board-open" aria-pressed={open} onClick={() => setOpen(!open)}>
+            未領取 {openCount}
+          </button>
+        )}
         {people.length > 0 && <PeopleSearch people={people} myName={myName} filter={filter} onChange={setFilter} />}
       </header>
       <div className={`cork ${bgImage ? 'cork--custom' : ''}`} style={bgImage ? { backgroundImage: `url("${bgImage}")` } : undefined}>
         {!draws.length ? (
           <p className="cork__empty">還沒有人抽獎，第一張籤等你來貼</p>
         ) : filtering && !hits ? (
-          <p className="cork__empty">{needle ? `${guild ? `${guildOf(guild)?.label || '這個公會'}裡` : ''}找不到「${filter.q.trim()}」的籤` : '這個公會還沒有人抽到'}</p>
+          <p className="cork__empty">{needle ? `${guild ? `${guildOf(guild)?.label || '這個公會'}裡` : ''}找不到「${filter.q.trim()}」${open ? '未領取' : ''}的籤` : open ? '沒有未領取的籤' : '這個公會還沒有人抽到'}</p>
         ) : (
           // 篩選時只列出這個人有抽到的賞
           groups
@@ -132,6 +142,7 @@ export function WinnerBoard({ draws, prizes, myName, highlightTime, bgImage }: {
                               <b className={`wticket__tier ${d.tier.replace(/\s+/g, '').length > 2 ? 'is-long' : ''}`} style={{ color }} title={d.tier}>
                                 {d.tier.replace(/\s+/g, '')}
                               </b>
+                              {d.claim && <span className={`wticket__claim is-${d.claim}`}>{d.claim === 'done' ? '已領' : '已寄出'}</span>}
                             </div>
                           </div>
                         </motion.li>

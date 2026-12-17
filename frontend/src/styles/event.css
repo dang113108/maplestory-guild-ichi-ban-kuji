@@ -3712,3 +3712,99 @@ button.blog__item {
   text-shadow: none;
   font-weight: 600;
 }
+
+/* ---- 領獎章：蓋在撕線右邊那一條 ---- */
+.wticket__tear {
+  position: relative;
+}
+.wticket__claim {
+  /* 靠右蓋；手機的撕線那一條比較窄，章會壓過虛線一點 */
+  --s: 40px;
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: var(--s);
+  height: var(--s);
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--paper), inset 0 0 0 2.5px currentColor;
+  background: rgba(246, 236, 214, 0.55);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: calc(var(--s) * 0.33);
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateY(-50%) rotate(-16deg);
+  opacity: 0.88;
+  pointer-events: none;
+}
+.wticket__claim.is-done {
+  color: var(--vermilion);
+}
+.wticket__claim.is-sent {
+  color: var(--indigo);
+  font-size: calc(var(--s) * 0.22);
+  letter-spacing: -0.03em;
+}
+.board-open {
+  padding: 4px 10px;
+  border: 1.5px solid rgba(33, 26, 20, 0.35);
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.board-open[aria-pressed='true'] {
+  border-color: var(--vermilion);
+  background: var(--vermilion);
+  color: #fff;
+}
+
+/* 自己的籤：領獎章、還有幾張沒領 */
+.my-ticket {
+  position: relative;
+}
+.my-ticket__claim {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 2.5px solid currentColor;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 3.5px currentColor;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 17px;
+  transform: rotate(-14deg);
+  opacity: 0.9;
+  pointer-events: none;
+}
+.my-ticket__claim.is-done {
+  color: var(--vermilion);
+}
+.my-ticket__claim.is-sent {
+  color: var(--indigo);
+  font-size: 13px;
+}
+.my-ticket__left {
+  color: var(--vermilion);
+}
+.my-ticket__left.is-done {
+  color: var(--pine);
+}
+.my-ticket__got {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--vermilion);
+}
+.my-ticket__all li.is-done {
+  opacity: 0.55;
+}

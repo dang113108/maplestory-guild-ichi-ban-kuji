@@ -159,7 +159,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
       version.current = m.v;
       setD((cur) =>
         cur
-          ? { ...cur, version: m.v, prizes: pub.prizes, admins: pub.admins, publicDraws: pub.publicDraws, bonus: pub.bonus ?? cur.bonus, publicLog: cur.publicLog.items.length > pub.publicLog.items.length ? cur.publicLog : pub.publicLog }
+          ? { ...cur, ...mergeClaims(cur, pub.publicDraws), version: m.v, prizes: pub.prizes, admins: pub.admins, publicDraws: pub.publicDraws, bonus: pub.bonus ?? cur.bonus, publicLog: cur.publicLog.items.length > pub.publicLog.items.length ? cur.publicLog : pub.publicLog }
           : cur,
       );
     });
@@ -329,6 +329,8 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
     setReveal(pending.current);
   };
   const myDraw = myDraws[0] || null; // 最新一張
+  // 開始發獎了（有人領過）才提示自己還有幾張沒領
+  const claimStarted = d.publicDraws.some((x) => x.claim) || myDraws.some((x) => x.claim);
   const myIdx = myDraw ? d.prizes.findIndex((p) => p.id === myDraw.prizeId) : -1;
   // 有款式：顯示抽到的那一款；否則顯示獎項圖
   // 還沒挑款式：不顯示圖（避免以為拿到封面那款）；保密款式沒挑前也一樣
@@ -472,6 +474,7 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
           )}
           {myDraw ? (
             <div className="my-ticket">
+              {myDraw.claim && <span className={`my-ticket__claim is-${myDraw.claim}`}>{myDraw.claim === 'done' ? '已領' : '已寄出'}</span>}
               <span className="my-ticket__label">{myDraws.length > 1 ? '最新一張' : '你的籤'}</span>
               <span className="my-ticket__tier" style={{ backgroundColor: prizeColor(d.prizes, myIdx) }}>
                 {tierMark(myDraw.tier)}
@@ -491,11 +494,14 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
               <span className="sub">{fmtTime(myDraw.time)}</span>
               {myDraws.length > 1 && (
                 <>
-                  <span className="my-ticket__total">共 {myDraws.length} 張</span>
+                  <span className="my-ticket__total">
+                    共 {myDraws.length} 張
+                    {claimStarted && <ClaimLeft draws={myDraws} />}
+                  </span>
                   {/* 同一種獎合併成一行（依獎品順序，大獎在前），抽很多張也不會拉很長 */}
                   <ul className="my-ticket__all" aria-label="你抽到的全部">
                     {groupDraws(myDraws, d.prizes).map((g) => (
-                      <li key={g.key}>
+                      <li key={g.key} className={g.done === g.n ? 'is-done' : ''}>
                         <span className="my-ticket__chip" style={{ backgroundColor: prizeColor(d.prizes, g.idx) }}>
                           {tierMark(g.tier)}
                         </span>
@@ -503,6 +509,11 @@ export function EventPage({ eventId, me, preview }: { eventId: string; me: Me; p
                           <b>{g.tier}</b> {g.prizeName}
                         </span>
                         {g.n > 1 && <b className="my-ticket__count">×{g.n}</b>}
+                        {(g.done > 0 || g.sent > 0) && (
+                          <span className="my-ticket__got">
+                            {g.done === g.n ? '已領' : [g.done > 0 && `已領 ${g.done}`, g.sent > 0 && `已寄出 ${g.sent}`].filter(Boolean).join('・')}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -606,6 +617,23 @@ function FlatBox({ left, hint, onDraw }: { left: number; hint: string; onDraw: (
   );
 }
 
+/**
+ * 推送來的中獎牆帶著領獎狀態：自己的籤用「時間＋名字」對上中獎牆那張，更新已領／已寄出（改回還沒領也要清掉）。
+ * 還沒公開的籤不在中獎牆上，維持原樣
+ */
+function mergeClaims(cur: EventDetail, pub: Draw[]): Partial<EventDetail> {
+  const claimOf = new Map(pub.map((x) => [x.time + '|' + x.name, x.claim]));
+  const fix = (x: Draw): Draw => {
+    const k = x.time + '|' + x.name;
+    if (!claimOf.has(k)) return x;
+    const c = claimOf.get(k);
+    if ((x.claim || undefined) === (c || undefined)) return x;
+    const { claim: _old, ...rest } = x;
+    return c ? { ...rest, claim: c } : rest;
+  };
+  return { ...(cur.myDraws ? { myDraws: cur.myDraws.map(fix) } : {}), ...(cur.myDraw ? { myDraw: fix(cur.myDraw) } : {}) };
+}
+
 /* 多抽：舊版後端沒有這些欄位時，當成每人一抽 */
 function myDrawsOf(d: EventDetail): Draw[] {
   return d.myDraws ?? (d.myDraw ? [d.myDraw] : []);
@@ -617,17 +645,28 @@ function drawsLeftOf(d: EventDetail): number {
   return d.drawsLeft ?? (d.myDraw ? 0 : 1);
 }
 
+/** 自己還有幾張沒領／已寄出 */
+function ClaimLeft({ draws }: { draws: Draw[] }) {
+  const open = draws.filter((x) => !x.claim).length;
+  const sent = draws.filter((x) => x.claim === 'sent').length;
+  if (!open && !sent) return <b className="my-ticket__left is-done">・全部領完了</b>;
+  return <b className="my-ticket__left">{[open > 0 && `・還有 ${open} 張沒領`, sent > 0 && `・${sent} 張已寄出`].filter(Boolean).join('')}</b>;
+}
+
 /** 我的籤依獎品合併：大獎（獎品清單前面）在前；獎品已被刪除的排最後 */
 function groupDraws(draws: Draw[], prizes: Prize[]) {
-  const map = new Map<string, { key: string; tier: string; prizeName: string; idx: number; n: number }>();
+  const map = new Map<string, { key: string; tier: string; prizeName: string; idx: number; n: number; done: number; sent: number }>();
   for (const m of draws) {
     const key = m.prizeId || `${m.tier}|${m.prizeName}`;
-    const g = map.get(key);
-    if (g) g.n++;
-    else {
+    let g = map.get(key);
+    if (!g) {
       const idx = prizes.findIndex((p) => p.id === m.prizeId);
-      map.set(key, { key, tier: m.tier, prizeName: shownPrizeName(m, idx >= 0 ? prizes[idx] : null), idx, n: 1 });
+      g = { key, tier: m.tier, prizeName: shownPrizeName(m, idx >= 0 ? prizes[idx] : null), idx, n: 0, done: 0, sent: 0 };
+      map.set(key, g);
     }
+    g.n++;
+    if (m.claim === 'done') g.done++;
+    else if (m.claim === 'sent') g.sent++;
   }
   return [...map.values()].sort((a, b) => (a.idx < 0 ? 1e9 : a.idx) - (b.idx < 0 ? 1e9 : b.idx));
 }

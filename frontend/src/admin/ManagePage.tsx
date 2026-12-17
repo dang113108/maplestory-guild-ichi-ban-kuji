@@ -9,6 +9,7 @@ import { OverviewSection } from './sections/Overview';
 import { InfoSection } from './sections/Info';
 import { PrizesSection } from './sections/Prizes';
 import { LookSection } from './sections/Look';
+import { ClaimSection } from './sections/Claim';
 import { DrawsSection } from './sections/Draws';
 import { AccessSection, QuotaSection } from './sections/Access';
 import { GiftPanel } from './sections/GiftMsgs';
@@ -27,7 +28,7 @@ export interface SectionProps {
 
 const SHOW_PREVIEW = false;
 
-type SectionKey = 'overview' | 'info' | 'prizes' | 'look' | 'draws' | 'quota' | 'gift' | 'access' | 'admins' | 'logs';
+type SectionKey = 'overview' | 'info' | 'prizes' | 'look' | 'draws' | 'claim' | 'quota' | 'gift' | 'access' | 'admins' | 'logs';
 
 const SECTIONS: { key: SectionKey; label: string; group: string; need: 'any' | 'prize' | 'access' }[] = [
   { key: 'overview', label: '總覽', group: '活動', need: 'any' },
@@ -35,6 +36,7 @@ const SECTIONS: { key: SectionKey; label: string; group: string; need: 'any' | '
   { key: 'look', label: '外觀', group: '活動', need: 'prize' },
   { key: 'prizes', label: '獎品', group: '獎品與抽獎', need: 'prize' },
   { key: 'draws', label: '抽獎紀錄', group: '獎品與抽獎', need: 'any' },
+  { key: 'claim', label: '領獎', group: '獎品與抽獎', need: 'any' },
   { key: 'quota', label: '抽數調整', group: '獎品與抽獎', need: 'access' },
   { key: 'gift', label: '加抽訊息', group: '獎品與抽獎', need: 'access' },
   { key: 'access', label: '開放與資格', group: '權限', need: 'access' },
@@ -111,6 +113,7 @@ export function ManagePage({ eventId, section, me }: { eventId: string; section:
       <OwnerBanner data={data} call={call} reload={load} />
       {active.key === 'overview' && <OverviewSection {...props} />}
       {active.key === 'draws' && <DrawsSection {...props} />}
+      {active.key === 'claim' && <ClaimSection {...props} />}
       {active.key === 'logs' && <LogsSection {...props} />}
       {/* 開放與資格、抽數：唯讀時自己停用會改到東西的部分（抽數總覽仍可搜尋、篩選、換頁） */}
       {active.key === 'access' && <AccessSection {...props} readOnly={!can(active.need)} />}

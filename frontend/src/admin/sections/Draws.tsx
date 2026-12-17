@@ -4,6 +4,7 @@ import { fmtTime, safeImg } from '../../lib/format';
 import { GuildName } from '../../ui/GuildName';
 import { AsyncButton } from '../../ui/controls';
 import { useUI } from '../../ui/AppUI';
+import { CLAIM_LABEL } from './Claim';
 
 export function DrawsSection({ data, me, call }: SectionProps) {
   const { ask, askText } = useUI();
@@ -65,6 +66,7 @@ export function DrawsSection({ data, me, call }: SectionProps) {
                 </td>
                 <td>
                   <b>{r.tier}</b> {r.prizeName}
+                  {r.claim && <span className={`claim-tag is-${r.claim}`}>{CLAIM_LABEL[r.claim]}</span>}
                   {r.variantPending && <span className="draw-variant is-pending">待挑款式（抽到的人自己挑）</span>}
                   {(r.variantIds?.length ? r.variantIds : r.variantId ? [r.variantId] : []).map((vid, k) => {
                     const u = safeImg(r.imageUrls?.[k] || (k === 0 ? r.imageUrl : ''));
@@ -100,7 +102,7 @@ export function DrawsSection({ data, me, call }: SectionProps) {
                       tone="danger"
                       onClick={async () => {
                         const r2 = await askText(
-                          `刪除「${r.name}」的 ${r.tier} ${r.prizeName}？`,
+                          `${r.claim ? `這張${CLAIM_LABEL[r.claim]}。\n` : ''}刪除「${r.name}」的 ${r.tier} ${r.prizeName}？`,
                           { label: data.event.testMode ? '原因' : '原因（公開）', placeholder: '例如：網路中斷，同意重抽', maxLength: 200 },
                           [
                             { label: '刪除並放回獎品', value: 'restock', tone: 'primary' },

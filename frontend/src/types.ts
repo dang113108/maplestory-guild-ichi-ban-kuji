@@ -127,6 +127,9 @@ export interface PrizeVariant {
   total: number;
 }
 
+/** 領獎狀態：'' 還沒領、'sent' 已寄出、'done' 已領 */
+export type Claim = '' | 'sent' | 'done';
+
 export interface Draw {
   id?: string;
   eventId?: string;
@@ -153,6 +156,11 @@ export interface Draw {
   variantPending?: boolean;
   /** 還沒公開（Cloudflare 版）：開籤後通知伺服器 draw.reveal，才會上中獎牆 */
   held?: boolean;
+  /** 領獎：'sent' 已寄出、'done' 已領；沒有 = 還沒領 */
+  claim?: Claim;
+  /** 管理頁：標的時間與管理員 */
+  claimAt?: string;
+  claimBy?: string;
   /** 還沒挑款式時：可以挑的款式（只有本人拿得到） */
   choices?: { id: string; imageUrl: string; remaining: number; name?: string }[];
   /** 要挑幾個、能不能同款 */
