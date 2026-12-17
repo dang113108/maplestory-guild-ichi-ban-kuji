@@ -119,9 +119,14 @@ function AdminRowView({
   save: (row: AdminRow) => Promise<unknown>;
   remove: () => Promise<unknown>;
 }) {
-  const { markDirty } = useUI();
+  const { markDirty, discarded } = useUI();
   const [p, setP] = useState({ canPrize: a.canPrize, canAccess: a.canAccess });
   useEffect(() => setP({ canPrize: a.canPrize, canAccess: a.canAccess }), [a.canPrize, a.canAccess]);
+  // 別處確認「捨棄變更」時，勾選還原
+  useEffect(() => {
+    if (discarded?.key === 'admins') setP({ canPrize: a.canPrize, canAccess: a.canAccess });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discarded]);
   const self = a.discordId === meId && !isOwner;
   const locked = !!a.isOwner || self;
   const lockWhy = a.isOwner ? '擁有者的權限無法變更' : self ? '不能修改自己的權限' : !canGrantPrize ? '你沒有獎項權限，無法變更' : undefined;
