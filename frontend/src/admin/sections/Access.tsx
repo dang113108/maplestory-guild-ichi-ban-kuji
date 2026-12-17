@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { SectionProps } from "../ManagePage";
-import type { BonusRound, Role } from "../../types";
+import type { AdminData, BonusRound, Role } from "../../types";
+import { api } from "../../api/client";
 import { Field, Panel, SaveBar, useDraft } from "../kit";
 import { RolePicker } from "../RolePicker";
 import { AsyncButton, StatusStamp, useBusy } from "../../ui/controls";
 import { MemberPicker } from "../../ui/MemberPicker";
-import { GiftPanel } from "./GiftMsgs";
 import { useUI } from "../../ui/AppUI";
 import { fmtTime, fromLocalInput, toLocalInput } from "../../lib/format";
 
@@ -187,10 +187,10 @@ export function AccessSection({
 export function QuotaSection({
   data,
   call,
-  me,
+  setData,
   readOnly = false,
 }: SectionProps & { readOnly?: boolean }) {
-  return <DrawsPanel {...{ data, call, readOnly }} adminName={me.user.name} />;
+  return <DrawsPanel {...{ data, call, setData, readOnly }} />;
 }
 
 const sign = (k: number) => (k > 0 ? `+${k}` : String(k));
@@ -509,11 +509,10 @@ function QuotaTable({
 function DrawsPanel({
   data,
   call,
+  setData,
   readOnly,
-  adminName,
-}: Pick<SectionProps, "data" | "call"> & {
+}: Pick<SectionProps, "data" | "call" | "setData"> & {
   readOnly: boolean;
-  adminName: string;
 }) {
   const { ask } = useUI();
   const ev = data.event;
@@ -531,7 +530,7 @@ function DrawsPanel({
   );
 
   // 抽數總覽上的個人加抽：改完全部再一次套用；換頁、篩選都保留
-  const { markDirty, clearDirty, dirtyKeys } = useUI();
+  const { markDirty, clearDirty, dirty } = useUI();
   const [edits, setEdits] = useState<QuotaEdits>({});
   const setEdit = (id: string, from: number, v: string | undefined) =>
     setEdits((m) => {
@@ -546,13 +545,14 @@ function DrawsPanel({
     (id) => editOk(edits[id].v) && Number(edits[id].v) !== edits[id].from,
   );
   const quotaDirty = editIds.length > 0;
+  // 只看 quotaDirty 變化（跟 useDraft 一樣）：不能跟著 dirty 跑，不然別處「捨棄變更」清掉後會馬上又被標回來
   useEffect(() => {
     if (quotaDirty) markDirty("quota", "抽數調整");
-    else clearDirty("quota");
+    else clearDirty();
   }, [quotaDirty, markDirty, clearDirty]);
   // 別的地方確認「捨棄變更」：改到一半的也丟掉
   const quotaMarked = useRef(false);
-  const quotaListed = dirtyKeys.includes("quota");
+  const quotaListed = dirty?.key === "quota";
   useEffect(() => {
     if (quotaListed) quotaMarked.current = true;
     else if (quotaMarked.current) {
@@ -598,14 +598,14 @@ function DrawsPanel({
             })),
           },
           `已套用 ${rows.length} 人的加抽`,
-          "quotaApply",
+          "quota",
         );
       } catch (e) {
         // 有人剛被別人改過：重抓一次資料，改過的列會標出來、原本的值換成新的，確認後再按一次套用
         if ((e as { code?: string })?.code === "CONFLICT")
-          await call("event.adminData", {}, undefined, "quotaReload").catch(
-            () => {},
-          );
+          await api<AdminData>("event.adminData", { eventId: data.event.id })
+            .then(setData)
+            .catch(() => {});
         throw e;
       }
       // 送出的都清掉（沒送出的：值沒變的列）
@@ -656,8 +656,7 @@ function DrawsPanel({
       `每人基本抽數改成 ${v} 抽？\n此變更會公開在活動頁紀錄。`,
       [{ label: "確定", value: true, tone: "primary" }],
     );
-    if (ok)
-      await call("event.setDrawsPerUser", { n: v }, "已更新抽數", "drawsBase");
+    if (ok) await call("event.setDrawsPerUser", { n: v }, "已更新抽數");
   };
   const grant = async (discordId: string, name: string, v: number) => {
     const row = known.find((x) => x.discordId === discordId);
@@ -670,13 +669,7 @@ function DrawsPanel({
     const ok = await ask(`${msg}\n此變更會公開在活動頁紀錄。`, [
       { label: "確定", value: true, tone: "primary" },
     ]);
-    if (ok)
-      await call(
-        "draws.grant",
-        { discordId, n: v, name },
-        "已更新加抽",
-        "grantForm",
-      );
+    if (ok) await call("draws.grant", { discordId, n: v, name }, "已更新加抽");
     return !!ok;
   };
 
@@ -711,8 +704,6 @@ function DrawsPanel({
         <BonusPanel {...{ data, call }} />
       </fieldset>
 
-      <GiftPanel {...{ data, call, readOnly, adminName }} />
-
       <Panel title="抽數總覽" desc="個人加抽可以改好幾個人，最後再一起套用。">
         {table && (
           <div className="quota-summary">
@@ -735,7 +726,6 @@ function DrawsPanel({
         <SaveBar
           show={quotaDirty && !readOnly}
           busy={applying}
-          stackKey="quota"
           disabled={badEdit}
           label={
             badEdit
@@ -874,7 +864,6 @@ function BonusPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
               : { delayMin: Number(when) }),
           },
           soon ? "已發放加抽" : "已預約加抽",
-          "bonus",
         );
     });
   const revoke = async (r: BonusRound) => {
@@ -888,7 +877,6 @@ function BonusPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
         "draws.bonusRevoke",
         { roundId: r.id },
         isLive ? "已撤回" : "已取消預約",
-        "bonus",
       );
   };
 
@@ -1053,7 +1041,6 @@ function BonusPanel({ data, call }: Pick<SectionProps, "data" | "call">) {
                                     "draws.bonusAnnounce",
                                     { roundId: r.id, on: e.target.checked },
                                     e.target.checked ? "已預告" : "已取消預告",
-                                    "bonus",
                                   )
                                 }
                               />

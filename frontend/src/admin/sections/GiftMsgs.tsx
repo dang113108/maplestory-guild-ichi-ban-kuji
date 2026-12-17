@@ -259,7 +259,6 @@ export function GiftPanel({
       <SaveBar
         show={isDirty && !readOnly}
         busy={busy}
-        stackKey="giftMsgs"
         disabled={!canSave}
         onSave={save}
         onDiscard={reset}

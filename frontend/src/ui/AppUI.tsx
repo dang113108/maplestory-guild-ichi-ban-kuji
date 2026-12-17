@@ -24,11 +24,8 @@ interface UI {
   toast(message: string, error?: boolean): void;
   showError(e: unknown): void;
   dirty: Dirty | null;
-  /** 所有還沒儲存的區塊（同一頁可能有好幾個） */
-  dirtyKeys: string[];
   markDirty(key: string, label: string): void;
-  /** 給 key：只清這一塊；不給：全部清掉 */
-  clearDirty(key?: string): void;
+  clearDirty(): void;
   /** 有未儲存的變更時先確認；回傳是否可以繼續 */
   confirmLeave(exceptKey?: string): Promise<boolean>;
   route: string;
@@ -55,14 +52,6 @@ export function AppUIProvider({ children }: { children: ReactNode }) {
   const [toastMsg, setToastMsg] = useState<{ text: string; error: boolean; id: number } | null>(null);
   const [dirty, setDirty] = useState<Dirty | null>(null);
   const dirtyRef = useRef<Dirty | null>(null);
-  // 同一頁可能有好幾塊沒儲存（例如加抽訊息＋抽數調整）：全部記著，dirty 是第一塊
-  const listRef = useRef<Dirty[]>([]);
-  const [dirtyKeys, setDirtyKeys] = useState<string[]>([]);
-  const syncDirty = useCallback(() => {
-    dirtyRef.current = listRef.current[0] || null;
-    setDirty(dirtyRef.current);
-    setDirtyKeys(listRef.current.map((d) => d.key));
-  }, []);
   const [route, setRoute] = useState(location.hash || '#/');
   const toastTimer = useRef<number>(0);
 
@@ -99,31 +88,23 @@ export function AppUIProvider({ children }: { children: ReactNode }) {
     [toast],
   );
 
-  const markDirty = useCallback(
-    (key: string, label: string) => {
-      if (listRef.current.some((d) => d.key === key)) return;
-      listRef.current = [...listRef.current, { key, label }];
-      syncDirty();
-    },
-    [syncDirty],
-  );
+  const markDirty = useCallback((key: string, label: string) => {
+    if (dirtyRef.current?.key === key) return;
+    dirtyRef.current = { key, label };
+    setDirty(dirtyRef.current);
+  }, []);
 
-  const clearDirty = useCallback(
-    (key?: string) => {
-      const next = key === undefined ? [] : listRef.current.filter((d) => d.key !== key);
-      if (next.length === listRef.current.length) return;
-      listRef.current = next;
-      syncDirty();
-    },
-    [syncDirty],
-  );
+  const clearDirty = useCallback(() => {
+    dirtyRef.current = null;
+    setDirty(null);
+  }, []);
 
   const confirmLeave = useCallback(
     async (exceptKey?: string) => {
-      const others = listRef.current.filter((d) => d.key !== exceptKey);
-      if (!others.length) return true;
-      const ok = await ask(`「${others.map((d) => d.label).join('」「')}」還沒儲存，確定捨棄變更？`, [{ label: '捨棄變更', value: true, tone: 'danger' }], '繼續編輯');
-      if (ok) for (const d of others) clearDirty(d.key);
+      const d = dirtyRef.current;
+      if (!d || d.key === exceptKey) return true;
+      const ok = await ask(`「${d.label}」還沒儲存，確定捨棄變更？`, [{ label: '捨棄變更', value: true, tone: 'danger' }], '繼續編輯');
+      if (ok) clearDirty();
       return !!ok;
     },
     [ask, clearDirty],
@@ -171,10 +152,9 @@ export function AppUIProvider({ children }: { children: ReactNode }) {
     clearDirty();
   }, [route, clearDirty]);
 
-
   const value = useMemo<UI>(
-    () => ({ ask, askText, toast, showError, dirty, dirtyKeys, markDirty, clearDirty, confirmLeave, route }),
-    [ask, askText, toast, showError, dirty, dirtyKeys, markDirty, clearDirty, confirmLeave, route],
+    () => ({ ask, askText, toast, showError, dirty, markDirty, clearDirty, confirmLeave, route }),
+    [ask, askText, toast, showError, dirty, markDirty, clearDirty, confirmLeave, route],
   );
 
   const close = (v: unknown) => {
