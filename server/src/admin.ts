@@ -332,6 +332,11 @@ export async function grantDraws(ctx: Ctx, user: SessionUser, eventId: unknown, 
   return getEventAdminData(ctx, user, ev.id);
 }
 
+/** 批次加抽的寫入：每個人現在的值都還等於 from（?4：{id: from}）才寫，一句完成 */
+export const GRANT_MANY_SQL = `UPDATE events SET extra_draws = json_patch(extra_draws, ?1), version = version + 1
+  WHERE id = ?2 AND space_id = ?3
+    AND NOT EXISTS (SELECT 1 FROM json_each(?4) j WHERE COALESCE(CAST(json_extract(events.extra_draws, '$."' || j.key || '".n') AS INTEGER), 0) != j.value)`;
+
 /** 一次最多改幾個人的個人加抽 */
 export const GRANT_MANY_MAX = 200;
 
@@ -368,14 +373,18 @@ export async function grantDrawsMany(ctx: Ctx, user: SessionUser, eventId: unkno
     logs.push(JSON.stringify({ target: id, targetName: name || id, before: w.from, after: w.n }));
   }
   if (logs.length) {
-    await ctx.db.batch([
+    // 寫入時再比一次每個人現在的值（不只靠上面先讀的）：兩位管理員同時套用，後到的那批整批不寫
+    const fromMap = Object.fromEntries([...want].map(([id, w]) => [id, w.from]));
+    const res = await ctx.db.batch([
       // json_patch：值是 null 的鍵會被拿掉（= 取消加抽），其他人不動
-      ctx.db.prepare('UPDATE events SET extra_draws = json_patch(extra_draws, ?) WHERE id = ? AND space_id = ?').bind(JSON.stringify(patch), ev.id, ctx.space.id),
       ctx.db
-        .prepare("INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) SELECT ?, ?, ?, ?, ?, 'draws.grant', value, ? FROM json_each(?)")
+        .prepare(GRANT_MANY_SQL)
+        .bind(JSON.stringify(patch), ev.id, ctx.space.id, JSON.stringify(fromMap)),
+      ctx.db
+        .prepare("INSERT INTO audit_log (space_id, time, actor_id, actor_name, event_id, action, detail, public) SELECT ?, ?, ?, ?, ?, 'draws.grant', value, ? FROM json_each(?) WHERE changes() > 0")
         .bind(ctx.space.id, ctx.now, user.id, user.name, ev.id, PUBLIC_LOG_ACTIONS.includes('draws.grant') ? 1 : 0, JSON.stringify(logs)),
-      bumpStmt(ctx, ev.id),
     ]);
+    if (!res[0].meta.changes) throw err('CONFLICT', '有人的個人加抽剛被別人改過，這次沒有套用，請再確認一次');
   }
   return getEventAdminData(ctx, user, ev.id);
 }

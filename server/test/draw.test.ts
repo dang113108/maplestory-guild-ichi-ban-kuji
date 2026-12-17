@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import { assert, fails, ok } from './assert.ts';
 import { ALICE, BOB, CAROL, DAVE, GUILD, MIN, OWNER, P_HOST, ROLE_A, ROLE_PENGUIN, ROLE_TAVERN, World, openEvent, rid, standardWorld } from './world.ts';
 import { wrapBroadcast } from '../src/events.ts';
+import { GRANT_MANY_SQL } from '../src/admin.ts';
 
 const total = (prizes: { remaining: number }[]) => prizes.reduce((s, p) => s + p.remaining, 0);
 
@@ -347,6 +348,19 @@ test('多抽、加抽、刪除重抽', async (t) => {
     assert.equal(logs.length, logs0 + 2);
     assert.deepEqual(JSON.parse(logs[logs.length - 1].detail as string).after, 2);
     assert.equal(logs[logs.length - 1].public, 1);
+    // 寫入那一句本身也會比對（模擬「先讀時一致、寫入前被別人改掉」）：值不對就 0 列、不動資料
+    const upd = async (from: number) => {
+      const before = (await w.q<{ extra_draws: string }>('SELECT extra_draws FROM events WHERE id = ?', ev))[0].extra_draws;
+      const space = (await w.q<{ space_id: string }>('SELECT space_id FROM events WHERE id = ?', ev))[0].space_id;
+      await w.q(GRANT_MANY_SQL, JSON.stringify({ [BOB]: { n: 9, name: 'Bob' } }), ev, space, JSON.stringify({ [BOB]: from }));
+      const after = (await w.q<{ extra_draws: string }>('SELECT extra_draws FROM events WHERE id = ?', ev))[0].extra_draws;
+      return [before, after];
+    };
+    const [b1, a1] = await upd(7);
+    assert.equal(a1, b1);
+    const [, a2] = await upd(2);
+    assert.equal(JSON.parse(a2)[BOB].n, 9);
+    await w.q(`UPDATE events SET extra_draws = json_set(extra_draws, '$."${BOB}".n', 2) WHERE id = ?`, ev);
     // 還原成原本的狀態給後面的測試
     ok(await w.as(P_HOST, OWNER, 'draws.grantMany', { eventId: ev, items: [{ discordId: ALICE, from: 0, n: 2 }, { discordId: BOB, from: 2, n: 0 }] }));
   });

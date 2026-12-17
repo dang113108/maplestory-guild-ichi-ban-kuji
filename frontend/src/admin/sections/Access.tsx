@@ -304,11 +304,14 @@ const FILTERS: [QuotaFilter, string][] = [
 function QuotaTable({
   data,
   edits,
+  moved,
   setEdit,
   readOnly,
 }: {
   data: SectionProps["data"];
   edits: QuotaEdits;
+  /** 改到一半時被別人改掉的：discordId → 新的值 */
+  moved: Record<string, number>;
   setEdit: (id: string, from: number, v: string | undefined) => void;
   readOnly: boolean;
 }) {
@@ -378,7 +381,7 @@ function QuotaTable({
             <col />
             <col style={{ width: 84 }} />
             <col style={{ width: 140 }} />
-            <col style={{ width: 196 }} />
+            <col style={{ width: 248 }} />
             <col style={{ width: 96 }} />
             <col style={{ width: 64 }} />
             <col style={{ width: 84 }} />
@@ -411,7 +414,14 @@ function QuotaTable({
                   key={r.discordId}
                   className={`${r.quota <= r.used && !changed ? "is-done" : ""} ${e ? "is-edited" : ""}`}
                 >
-                  <td>{r.name || r.discordId}</td>
+                  <td>
+                    {r.name || r.discordId}
+                    {r.discordId in moved && (
+                      <small className="quota-moved">
+                        剛被改成 {sign(moved[r.discordId])}
+                      </small>
+                    )}
+                  </td>
                   <td>{r.base}</td>
                   <td title={r.skipped.map(roundText).join("\n")}>
                     {r.bonus ? sign(r.bonus) : "—"}
@@ -576,21 +586,68 @@ function DrawsPanel({
         [{ label: "套用", value: true, tone: "primary" }],
       );
       if (!ok) return;
-      await call(
-        "draws.grantMany",
-        {
-          items: rows.map((x) => ({
-            discordId: x.id,
-            from: x.from,
-            n: x.n,
-            name: x.name,
-          })),
-        },
-        `已套用 ${rows.length} 人的加抽`,
-        "quota",
-      );
-      setEdits({});
+      try {
+        await call(
+          "draws.grantMany",
+          {
+            items: rows.map((x) => ({
+              discordId: x.id,
+              from: x.from,
+              n: x.n,
+              name: x.name,
+            })),
+          },
+          `已套用 ${rows.length} 人的加抽`,
+          "quotaApply",
+        );
+      } catch (e) {
+        // 有人剛被別人改過：重抓一次資料，改過的列會標出來、原本的值換成新的，確認後再按一次套用
+        if ((e as { code?: string })?.code === "CONFLICT")
+          await call("event.adminData", {}, undefined, "quotaReload").catch(
+            () => {},
+          );
+        throw e;
+      }
+      // 送出的都清掉（沒送出的：值沒變的列）
+      setEdits((m) => {
+        const next = { ...m };
+        for (const x of rows) delete next[x.id];
+        return next;
+      });
     });
+
+  // 資料更新了（別人改過、下方表單加抽、套用失敗後重抓）：改到一半的以新值為基準；
+  // 新值剛好等於要改的值就不用改了，不然標出「剛被改成 X」
+  const [moved, setMoved] = useState<Record<string, number>>({});
+  useEffect(() => {
+    setEdits((m) => {
+      let diff = false;
+      const next = { ...m };
+      const mv: Record<string, number> = {};
+      for (const id of Object.keys(m)) {
+        const r = known.find((x) => x.discordId === id);
+        const cur = r?.personal ?? 0;
+        if (cur === m[id].from) continue;
+        diff = true;
+        if (Number(m[id].v) === cur) delete next[id];
+        else {
+          next[id] = { ...m[id], from: cur };
+          mv[id] = cur;
+        }
+      }
+      if (diff) setMoved((o) => ({ ...o, ...mv }));
+      return diff ? next : m;
+    });
+  }, [known]);
+  // 標記只留在還在改的列上
+  useEffect(() => {
+    setMoved((o) => {
+      const keep = Object.fromEntries(
+        Object.entries(o).filter(([id]) => id in edits),
+      );
+      return Object.keys(keep).length === Object.keys(o).length ? o : keep;
+    });
+  }, [edits]);
 
   const saveBase = async () => {
     const v = Number(n);
@@ -671,8 +728,9 @@ function DrawsPanel({
         <QuotaTable
           data={data}
           edits={edits}
+          moved={moved}
           setEdit={setEdit}
-          readOnly={readOnly}
+          readOnly={readOnly || applying}
         />
         <SaveBar
           show={quotaDirty && !readOnly}
