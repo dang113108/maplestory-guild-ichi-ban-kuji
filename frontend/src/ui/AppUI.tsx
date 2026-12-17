@@ -24,6 +24,8 @@ interface UI {
   toast(message: string, error?: boolean): void;
   showError(e: unknown): void;
   dirty: Dirty | null;
+  /** 最近一次在「捨棄變更？」按了捨棄的區塊（n 每次加一），讓那塊把草稿還原 */
+  discarded: { key: string; n: number } | null;
   markDirty(key: string, label: string): void;
   clearDirty(): void;
   /** 有未儲存的變更時先確認；回傳是否可以繼續 */
@@ -52,6 +54,7 @@ export function AppUIProvider({ children }: { children: ReactNode }) {
   const [toastMsg, setToastMsg] = useState<{ text: string; error: boolean; id: number } | null>(null);
   const [dirty, setDirty] = useState<Dirty | null>(null);
   const dirtyRef = useRef<Dirty | null>(null);
+  const [discarded, setDiscarded] = useState<{ key: string; n: number } | null>(null);
   const [route, setRoute] = useState(location.hash || '#/');
   const toastTimer = useRef<number>(0);
 
@@ -104,7 +107,10 @@ export function AppUIProvider({ children }: { children: ReactNode }) {
       const d = dirtyRef.current;
       if (!d || d.key === exceptKey) return true;
       const ok = await ask(`「${d.label}」還沒儲存，確定捨棄變更？`, [{ label: '捨棄變更', value: true, tone: 'danger' }], '繼續編輯');
-      if (ok) clearDirty();
+      if (ok) {
+        clearDirty();
+        setDiscarded((x) => ({ key: d.key, n: (x?.n ?? 0) + 1 }));
+      }
       return !!ok;
     },
     [ask, clearDirty],
@@ -153,8 +159,8 @@ export function AppUIProvider({ children }: { children: ReactNode }) {
   }, [route, clearDirty]);
 
   const value = useMemo<UI>(
-    () => ({ ask, askText, toast, showError, dirty, markDirty, clearDirty, confirmLeave, route }),
-    [ask, askText, toast, showError, dirty, markDirty, clearDirty, confirmLeave, route],
+    () => ({ ask, askText, toast, showError, dirty, discarded, markDirty, clearDirty, confirmLeave, route }),
+    [ask, askText, toast, showError, dirty, discarded, markDirty, clearDirty, confirmLeave, route],
   );
 
   const close = (v: unknown) => {

@@ -72,7 +72,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  * 換頁、切換區塊前會提醒。伺服器資料更新後草稿自動重設。
  */
 export function useDraft<T>(server: T, key: string, label: string) {
-  const { markDirty, clearDirty } = useUI();
+  const { markDirty, clearDirty, discarded } = useUI();
   const [draft, setDraft] = useState<T>(server);
   const base = useRef<T>(server);
   const serverJson = JSON.stringify(server);
@@ -87,6 +87,11 @@ export function useDraft<T>(server: T, key: string, label: string) {
     if (isDirty) markDirty(key, label);
     else clearDirty();
   }, [isDirty, key, label, markDirty, clearDirty]);
+
+  // 別處確認「捨棄變更」時，草稿還原成伺服器的值（不然儲存列還在、之後離開也不會再提醒）
+  useEffect(() => {
+    if (discarded?.key === key) setDraft(base.current);
+  }, [discarded, key]);
 
   const patch = (p: Partial<T>) => setDraft((d) => ({ ...d, ...p }));
   const reset = () => setDraft(base.current);
