@@ -29,7 +29,7 @@ export async function getEventAdminData(ctx: Ctx, user: SessionUser, eventId: un
     ctx.db.prepare('SELECT variants FROM prizes WHERE event_id = ?').bind(ev.id),
   ]);
   const names = variantNames(pr.results as { variants: string }[]);
-  const draws = (dr.results as DrawRow[]).map((d) => serializeDraw(d, names));
+  const draws = (dr.results as DrawRow[]).map((d) => serializeDraw(d, names, true));
   const data: Record<string, unknown> = {
     version: ev.version,
     // 管理頁：狀態照原本的設定與時間（「活動開關」要看的是結束測試後會怎樣）；testMode 另外給
@@ -752,7 +752,7 @@ export async function setDrawClaim(ctx: Ctx, user: SessionUser, eventId: unknown
   if (drawIds.length > CLAIM_MAX) throw err('BAD_REQUEST', `一次最多改 ${CLAIM_MAX} 張`);
   const ids = [...new Set(drawIds.map((x) => String(x || '')))];
   if (ids.some((x) => !x || x.length > 64)) throw err('BAD_REQUEST', '籤的編號不正確');
-  const { ev } = await requirePerm(ctx, user, eventId, 'prize');
+  const { ev, perms } = await requirePerm(ctx, user, eventId, 'prize');
   const rows = (
     await ctx.db
       .prepare('SELECT * FROM draws WHERE event_id = ? AND id IN (SELECT value FROM json_each(?))')
@@ -787,7 +787,9 @@ export async function setDrawClaim(ctx: Ctx, user: SessionUser, eventId: unknown
     ctx.db.prepare('SELECT variants FROM prizes WHERE event_id = ?').bind(ev.id),
   ]);
   const names = variantNames(pr.results as { variants: string }[]);
-  const out = { version: (verRow.results[0] as { version: number } | undefined)?.version ?? ev.version, draws: (dr.results as DrawRow[]).map((d) => serializeDraw(d, names)) };
+  const out = { version: (verRow.results[0] as { version: number } | undefined)?.version ?? ev.version, draws: (dr.results as DrawRow[]).map((d) => serializeDraw(d, names, true)) } as { version: number; draws: unknown[]; logs?: unknown };
+  // 操作紀錄頁也要看得到剛標的
+  if (perms.access || perms.owner) out.logs = await readLogs(ctx, 'event_id = ?', [ev.id], 0);
   // 沒改到：不用通知開著活動頁的人
   if (!changed) UNCHANGED.add(out);
   return out;

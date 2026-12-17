@@ -340,7 +340,8 @@ export async function mockApi(action: string, p: any): Promise<any> {
         if (p.state) Object.assign(x, { claim: p.state, claimAt: iso(Date.now()), claimBy: ME.name });
         else delete x.claim, delete x.claimAt, delete x.claimBy;
       }
-      return { version: Date.now(), draws: adminData().draws };
+      logs.items.unshift({ time: iso(Date.now()), actorName: ME.name, action: 'draws.claim', detail: JSON.stringify({ state: p.state, draws: hit.map((x) => ({ name: x.name, tier: x.tier, prizeName: x.prizeName })) }) } as never);
+      return { version: Date.now(), draws: adminData().draws, logs };
     }
     case 'draw.delete':
       logs.items.unshift({ time: iso(Date.now()), actorName: ME.name, action: 'draw.delete', detail: JSON.stringify({ draw: { name: ME.name }, restocked: p.restock, reason: p.reason, times: 1 }) } as never);

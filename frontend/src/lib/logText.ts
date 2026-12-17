@@ -93,7 +93,7 @@ export function summarizeLog(l: LogItem & { redo?: LogItem | null }): string {
     case 'draws.claim': {
       const label: Record<string, string> = { '': '還沒領', sent: '已寄出', done: '已領' };
       const list = (d.draws || []) as { name?: string; tier?: string; prizeName?: string }[];
-      const names = list.slice(0, 5).map((x) => `${x.name || ''}（${p(x)}）`).join('、');
+      const names = list.slice(0, 5).map((x) => `${x.name || ''}（${`${x.tier || ''} ${x.prizeName || ''}`.trim()}）`).join('、');
       return `${list.length} 張標成「${label[d.state] ?? d.state}」：${names}${list.length > 5 ? ` 等 ${list.length} 張` : ''}`;
     }
     case 'draw.clearMessage':

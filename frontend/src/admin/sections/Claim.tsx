@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { SectionProps } from '../ManagePage';
-import type { Claim, Draw } from '../../types';
+import type { AdminData, Claim, Draw } from '../../types';
 import { Panel } from '../kit';
 import { fmtTime, prizeColor, tierMark } from '../../lib/format';
 import { GuildName } from '../../ui/GuildName';
@@ -19,6 +19,8 @@ export function ClaimSection({ data, setData }: SectionProps) {
   const [busy, run] = useBusy();
   const [q, setQ] = useState('');
   const [onlyOpen, setOnlyOpen] = useState(true);
+  // 剛標過的人先留在畫面上（按錯「全部已領」還改得回來），換頁再進來才收起
+  const [stay, setStay] = useState<Set<string>>(() => new Set());
   const canEdit = data.perms.prize;
   const prizes = data.prizes;
   const prizeIdx = (d: Draw) => prizes.findIndex((p) => p.id === d.prizeId);
@@ -44,7 +46,7 @@ export function ClaimSection({ data, setData }: SectionProps) {
   const count = (c: Claim) => all.filter((d) => (d.claim || '') === c).length;
   const done = (p: Person) => p.draws.every((d) => d.claim === 'done');
   const needle = q.trim().toLowerCase();
-  const shown = people.filter((p) => (!onlyOpen || !done(p)) && (!needle || p.name.toLowerCase().includes(needle) || p.id.includes(needle)));
+  const shown = people.filter((p) => (!onlyOpen || !done(p) || stay.has(p.id)) && (!needle || p.name.toLowerCase().includes(needle) || p.id.includes(needle)));
 
   const setClaim = (ds: Draw[], state: Claim) =>
     run(async () => {
@@ -56,8 +58,9 @@ export function ClaimSection({ data, setData }: SectionProps) {
         if (!ok) return;
       }
       // 只回抽獎紀錄與版本號（點很多下不用每次重讀整份管理資料）
-      const r = await api<{ version: number; draws: Draw[] }>('draws.claim', { eventId: data.event.id, drawIds: ids, state });
-      setData({ ...data, draws: r.draws });
+      setStay((s) => new Set(s).add(ds[0].discordId || ds[0].name));
+      const r = await api<{ version: number; draws: Draw[]; logs?: AdminData['logs'] }>('draws.claim', { eventId: data.event.id, drawIds: ids, state });
+      setData((cur) => (cur ? { ...cur, draws: r.draws, ...(r.logs ? { logs: r.logs } : {}) } : cur));
       toast(`已標成${CLAIM_LABEL[state]}`);
     });
 
@@ -142,13 +145,12 @@ export function ClaimSection({ data, setData }: SectionProps) {
                         {d.variantPending || d.held ? (
                           <span className="draw-variant is-pending">{d.variantPending ? '還沒挑款式' : '還沒開籤'}</span>
                         ) : (
-                          <span className="claim-seg" role="radiogroup" aria-label={`${p.name} ${d.tier} 領獎狀態`}>
+                          <span className="claim-seg" role="group" aria-label={`${p.name} ${d.tier} 領獎狀態`}>
                             {STATES.map((s) => (
                               <button
                                 key={s || 'open'}
                                 type="button"
-                                role="radio"
-                                aria-checked={cur === s}
+                                aria-pressed={cur === s}
                                 className={`claim-seg__btn is-${s || 'open'}`}
                                 disabled={!canEdit || busy}
                                 onClick={() => cur !== s && setClaim([d], s)}

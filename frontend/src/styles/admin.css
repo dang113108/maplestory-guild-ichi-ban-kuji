@@ -1993,15 +1993,15 @@
 .claim-seg__btn:first-child {
   border-left: 0;
 }
-.claim-seg__btn[aria-checked='true'].is-open {
+.claim-seg__btn[aria-pressed='true'].is-open {
   background: var(--ink-2);
   color: #fff;
 }
-.claim-seg__btn[aria-checked='true'].is-sent {
+.claim-seg__btn[aria-pressed='true'].is-sent {
   background: var(--indigo);
   color: #fff;
 }
-.claim-seg__btn[aria-checked='true'].is-done {
+.claim-seg__btn[aria-pressed='true'].is-done {
   background: var(--vermilion);
   color: #fff;
 }

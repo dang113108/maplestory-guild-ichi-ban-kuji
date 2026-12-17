@@ -23,7 +23,7 @@ export interface SectionProps {
   data: AdminData;
   me: Me;
   call: AdminCall;
-  setData: (d: AdminData) => void;
+  setData: React.Dispatch<React.SetStateAction<AdminData | null>>;
 }
 
 const SHOW_PREVIEW = false;

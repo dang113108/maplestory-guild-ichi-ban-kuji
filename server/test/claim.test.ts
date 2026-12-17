@@ -32,6 +32,9 @@ test('領獎狀態：標已寄出／已領、改回、權限、待挑款式不�
   assert.deepEqual(pub.publicDraws.map((x: { claim?: string }) => x.claim), ['done', 'done']);
   const mine = ok(await w.as(P_HOST, ALICE, 'event.get', { eventId: ev }));
   assert.ok(mine.myDraws.every((x: { claim?: string }) => x.claim === 'done'));
+  // 抽到的人只看得到狀態，看不到是誰標的
+  assert.ok(mine.myDraws.every((x: { claimBy?: string; claimAt?: string }) => x.claimBy === undefined && x.claimAt === undefined));
+  assert.ok(d.logs.items.some((l: { action: string }) => l.action === 'draws.claim'), 'logs returned');
 
   // 重複標同一個狀態：不多寫紀錄、不加版本
   const v1 = d.version;

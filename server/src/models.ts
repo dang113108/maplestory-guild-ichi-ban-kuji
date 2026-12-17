@@ -391,7 +391,8 @@ export async function prizeSummary(ctx: Ctx, eventId: string, full = false) {
 }
 
 /** names：款式名字（選填，有就附上每個款式的名字） */
-export function serializeDraw(d: DrawRow, names?: Record<string, string>) {
+/** admin：管理頁才帶出領獎是誰、什麼時候標的（抽到的人只看得到狀態） */
+export function serializeDraw(d: DrawRow, names?: Record<string, string>, admin = false) {
   const ids = drawVariantIds(d);
   const imgs = drawVariantImgs(d);
   return {
@@ -413,7 +414,7 @@ export function serializeDraw(d: DrawRow, names?: Record<string, string>) {
     variantPending: d.variant_id === VARIANT_PENDING,
     /** 還沒公開：本人開籤後要通知伺服器（draw.reveal） */
     ...(d.revealed_at === null ? { held: true } : {}),
-    ...(d.claim ? { claim: d.claim, claimAt: d.claim_at ? iso(d.claim_at) : '', claimBy: d.claim_by || '' } : {}),
+    ...(d.claim ? { claim: d.claim, ...(admin ? { claimAt: d.claim_at ? iso(d.claim_at) : '', claimBy: d.claim_by || '' } : {}) } : {}),
   };
 }
 
